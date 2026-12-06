@@ -187,10 +187,28 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 .deb-graph-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 10px; margin-top: 6px; }
 .deb-graph-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .deb-graph-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+/* Patient summary — shares the debrief overlay and its print rules (see
+   showPatientSummary()); these are only the bits the debrief has no
+   equivalent for: free-text label/value blocks and a two-column body. */
+.ps-block { font-size: 12px; padding: 3px 0; break-inside: avoid; }
+.ps-block .ps-label { font-weight: 700; color: var(--grey); font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; }
+.ps-block .ps-value { white-space: pre-wrap; }
+.ps-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+@media (max-width: 600px) { .ps-cols { grid-template-columns: 1fr; } }
+.ps-vitals { grid-template-columns: repeat(4, 1fr); }
+.ps-vitals .mv { font-size: 13px; font-weight: 800; }
+.ps-abn { color: var(--red); font-weight: 700; }
 @media print {
+  /* The app shell is a fixed 100dvh, overflow:hidden flex column (line ~23),
+     and showDebrief()/showPatientSummary() also set body overflow:hidden
+     inline. Left alone, print inherits that clip and stops after page 1 —
+     which silently dropped everything below the fold, including the
+     debrief's Verbal Transcript (forced onto page 2 by .deb-pagebreak). */
+  html, body { height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; }
   body > *:not(#debrief-overlay) { display: none !important; }
   #debrief-overlay { position: static !important; overflow: visible !important; }
   #debrief-inner { padding: 0 !important; max-width: none; }
+  .ps-cols { grid-template-columns: 1fr 1fr !important; }
   .deb-topbar-actions { display: none !important; }
   /* Verbal Transcript reads long and is the least "at a glance" section —
      starting it on its own page keeps the clinical-record sections
@@ -323,7 +341,9 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
         </div>
         <div id="info-col">
         <div class="panel" id="scenario-info-panel">
-          <h2>Scenario Info</h2>
+          <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;">Scenario Info
+            <button class="btn btn-secondary" style="font-size:10px;padding:4px 8px;text-transform:none;letter-spacing:0;" onclick="showPatientSummary()" title="Printable one-page reference of the patient's initial presentation (arrival vitals, history, findings) for the assessor to keep on paper">\u{1F5A8} Print Summary</button>
+          </h2>
           <div class="info-tabs" id="info-tabs">
             <button data-tab="dispatch" class="info-tab-btn active" onclick="switchInfoTab('dispatch')">Dispatch</button>
             <button data-tab="history" class="info-tab-btn" onclick="switchInfoTab('history')">History</button>
@@ -1858,6 +1878,178 @@ function showDebrief() {
 function closeDebrief() {
   document.getElementById('debrief-overlay').classList.remove('open');
   document.body.style.overflow = '';
+}
+
+// --- Printable patient summary ---------------------------------------------
+// A paper reference of the patient's INITIAL presentation for the assessor —
+// everything they'd otherwise flick between Scenario Info tabs for, on one
+// sheet they can hold while watching the crew. Deliberately arrival-state
+// only: vitals and the derived appearance/skin/WOB/speech text are computed
+// at t=0 (liveConfig.startTimeMs) via the same getVitalsRaw/compute*Text the
+// live panel uses, NOT at "now", so printing mid-scenario still gives the
+// starting picture rather than a snapshot that's stale by the time it's read.
+// Reuses the debrief overlay and its @media print rules rather than adding a
+// second overlay — the two are never open at once, and closeDebrief() closes
+// either.
+function psBlock(label, value) {
+  const v = (value === null || value === undefined || String(value).trim() === '') ? '—' : escapeHtml(value);
+  return `<div class="ps-block"><div class="ps-label">${escapeHtml(label)}</div><div class="ps-value">${v}</div></div>`;
+}
+function psListBlock(label, arr) {
+  const items = (Array.isArray(arr) ? arr : (arr ? [arr] : [])).filter(Boolean);
+  return `<div class="ps-block"><div class="ps-label">${escapeHtml(label)}</div><div class="ps-value">${items.length ? items.map(i => '• ' + escapeHtml(i)).join('<br>') : '—'}</div></div>`;
+}
+function psVital(label, value) {
+  return `<div class="deb-meta-item"><span class="ml">${escapeHtml(label)}:</span><span class="mv">${escapeHtml(value)}</span></div>`;
+}
+
+function showPatientSummary() {
+  if (!currentScenario || !liveConfig) { alert('Load or create a session first.'); return; }
+  const s = currentScenario;
+  const meta = s.patient_meta || {};
+  const authoredV = s.vitals || {};
+  const t0 = liveConfig.startTimeMs;
+  const v = SimEngine.getVitalsRaw(liveConfig, t0);
+  const r = (x) => Math.round(x);
+  const gcsTotal = r(v.gcsE) + r(v.gcsV) + r(v.gcsM);
+  const rhythm = SimEngine.getRhythmAt(liveConfig, t0) || parseScenarioStartingRhythm(s) || '—';
+  const sat = SimEngine.getSatAt(liveConfig, t0, gcsTotal);
+
+  const vitalsHtml = [
+    psVital('HR', r(v.HR) + ' bpm'),
+    psVital('BP', r(v.BPsys) + '/' + r(v.BPdia) + ' mmHg'),
+    psVital('RR', r(v.RR) + ' /min'),
+    psVital('SpO2', r(v.SpO2) + ' %'),
+    psVital('EtCO2', r(v.EtCO2) + ' mmHg'),
+    psVital('Temp', v.temp.toFixed(1) + ' °C'),
+    psVital('BGL', v.bgl.toFixed(1) + ' mmol/L'),
+    psVital('Ketones', v.ketones.toFixed(1) + ' mmol/L'),
+    psVital('GCS', `${gcsTotal} (E${r(v.gcsE)} V${r(v.gcsV)} M${r(v.gcsM)})`),
+    psVital('Pain', r(v.pain) + '/10'),
+    psVital('Nausea', r(v.nausea) + '/10'),
+    psVital('Rhythm', rhythm),
+    sat != null ? psVital('Agitation (SAT)', '+' + r(sat)) : ''
+  ].join('');
+
+  const hx = s.hx || {};
+  const rsa = s.rsa || {};
+  const ss = s.secondary_survey || {};
+  const ssKeys = Object.keys(ss).filter(k => ssFindingText(ss[k]));
+  const ssHtml = ssKeys.length
+    ? ssKeys.map(k => {
+        const abn = ssIsAbnormal(ss[k]);
+        const label = (SS_LABELS[k] || k);
+        return `<div class="ps-block"><div class="ps-label">${escapeHtml(label)}${abn ? ' <span class="ps-abn">⚠ abnormal</span>' : ''}</div><div class="ps-value">${escapeHtml(ssFindingText(ss[k]))}</div></div>`;
+      }).join('')
+    : '<div class="deb-empty">No secondary survey findings recorded.</div>';
+
+  // Manner: whatever the patient is actually running right now (an assessor
+  // override wins over the authored value, same as the voice prompt) — the
+  // sheet would otherwise contradict what the crew is hearing.
+  const manner = liveConfig.manner || {};
+  const traitKey = PatientVoice.parseTrait(resolvedTrait());
+  const moodKey = resolvedMood();
+  const behav = PatientVoice.parseBehaviouralState(meta.behavioural_state);
+  const cog = PatientVoice.parseCognitiveBaseline(meta.baseline_cognitive_status);
+  const mannerHtml =
+    psBlock('Communication style' + (manner.trait ? ' (assessor override)' : ''),
+      (TRAIT_PICKER_LABELS[traitKey] || traitKey) + (!manner.trait && meta.trait ? ' — ' + meta.trait : '')) +
+    psBlock('Mood / affect' + (manner.mood ? ' (assessor override)' : ''),
+      (MOOD_PICKER_LABELS[moodKey] || moodKey) + (!manner.mood && meta.mood ? ' — ' + meta.mood : '')) +
+    (behav ? psBlock('Acute behavioural state', behav.text) : '') +
+    (cog ? psBlock('Baseline cognition (normal for them)', cog.text) : '');
+
+  const flags = s.flags || {};
+  const redFlags = Array.isArray(flags) ? flags : (flags.red || []);
+  const yellowFlags = Array.isArray(flags) ? [] : (flags.yellow || []);
+  const timeOfDay = authoredV.TimeOfDay && authoredV.TimeOfDay !== '—' ? authoredV.TimeOfDay : '—';
+
+  const html = `
+  <div class="deb-topbar">
+    <h2>\u{1F4C4} Patient Summary — Initial Presentation</h2>
+    <div class="deb-topbar-actions">
+      <button class="btn btn-secondary" onclick="closeDebrief()">← Back</button>
+      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>
+    </div>
+  </div>
+  <div style="font-size:14px;font-weight:800;color:var(--text);margin-bottom:2px">${escapeHtml(s.title || '')}</div>
+  <div style="font-size:12px;color:var(--grey);margin-bottom:8px">${escapeHtml(s.subtitle || '')}</div>
+  <div class="deb-meta">
+    ${psVital('Patient', meta.name || '—')}
+    ${psVital('Age', meta.age != null ? String(meta.age) : '—')}
+    ${psVital('Gender', meta.gender || '—')}
+    ${psVital('Scene time', timeOfDay)}
+    ${psVital('Session', sessionCode || '—')}
+  </div>
+
+  <div class="deb-section">
+    <div class="deb-section-title">Dispatch &amp; Scene</div>
+    ${psBlock('Dispatch', s.dispatch)}
+    ${psBlock('Caller report', s.caller_hx)}
+    ${psBlock('On arrival', s.arrival_hx)}
+  </div>
+
+  <div class="deb-section">
+    <div class="deb-section-title">Vitals on Arrival</div>
+    <div class="deb-meta ps-vitals" style="margin-bottom:0">${vitalsHtml}</div>
+  </div>
+
+  <div class="deb-section">
+    <div class="deb-section-title">Appearance on Arrival</div>
+    <div class="ps-cols">
+      ${psBlock('General appearance', computeAppearanceText(v))}
+      ${psBlock('Skin', computeSkinText(v))}
+      ${psBlock('Work of breathing', computeWobText(v))}
+      ${psBlock('Speech', computeSpeechText(v))}
+      ${psBlock('Breath sounds', rsa.breath_sounds)}
+      ${psBlock('Resp. rhythm', rsa.rhythm)}
+    </div>
+  </div>
+
+  <div class="ps-cols">
+    <div class="deb-section">
+      <div class="deb-section-title">History of Presenting Complaint</div>
+      ${psBlock('Onset / timeline', hx.timeline)}
+      ${psBlock('Nature', hx.nature)}
+      ${psBlock('Aggravating / relieving', hx.aggreliev)}
+      ${psBlock('Associated symptoms', hx.assoc)}
+      ${psBlock('Similar episodes', hx.similar)}
+      ${psBlock('Exposure', s.ps_exposure)}
+      ${psBlock('Social', s.social)}
+    </div>
+    <div class="deb-section">
+      <div class="deb-section-title">Medical Background</div>
+      ${psListBlock('Medical conditions', s.medical_conditions)}
+      ${psListBlock('Medications', s.medications)}
+      ${psBlock('Allergies', s.allergies)}
+      <div class="deb-section-title" style="margin-top:10px">Patient Manner</div>
+      ${mannerHtml}
+    </div>
+  </div>
+
+  <div class="deb-section">
+    <div class="deb-section-title">Secondary Survey Findings</div>
+    <div class="ps-cols">${ssHtml}</div>
+  </div>
+
+  <div class="deb-section">
+    <div class="deb-section-title">Clinical Picture (assessor only)</div>
+    <div class="ps-cols">
+      ${psBlock('Provisional diagnosis', s.provisional)}
+      ${psListBlock('Differential diagnoses', s.ddx)}
+      ${psListBlock('Life threats', s.life_threats)}
+      ${psListBlock('Red flags', redFlags)}
+      ${yellowFlags.length ? psListBlock('Yellow flags', yellowFlags) : ''}
+    </div>
+  </div>
+
+  <div style="text-align:center;font-size:10px;color:var(--grey);margin-top:16px">
+    Patient Summary · initial presentation only — vitals change during the scenario · printed ${new Date().toLocaleDateString()}
+  </div>`;
+
+  document.getElementById('debrief-inner').innerHTML = html;
+  document.getElementById('debrief-overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
 }
 
 // Static, full-duration, non-interactive rendering of the same trajectory
