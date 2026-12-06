@@ -218,6 +218,14 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 .ps-small .ps-block .ps-label { font-size: 9px; }
 .ps-snapshot { margin-top: 2px; }
 .ps-snapshot .deb-section-title { background: #94a3b8; }
+/* The summary opens as a modal over the control screen (the debrief, which
+   shares this overlay, stays full-screen): .ps-modal turns the overlay into a
+   dimmed backdrop and #debrief-inner into the dialog. The dialog scrolls, not
+   the overlay, and the topbar sticks so Print/Close stay reachable. */
+#debrief-overlay.ps-modal { background: rgba(15,23,42,0.55); overflow: hidden; padding: 24px 16px; }
+#debrief-overlay.ps-modal.open { display: flex; align-items: center; justify-content: center; }
+#debrief-overlay.ps-modal #debrief-inner { background: #fff; width: 100%; max-width: 860px; max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.35); padding: 0 22px 22px; }
+#debrief-overlay.ps-modal .deb-topbar { position: sticky; top: 0; z-index: 1; background: #fff; padding: 14px 0 8px; margin-bottom: 8px; border-bottom: 1px solid #e5e9ef; }
 @media print {
   /* The app shell is a fixed 100dvh, overflow:hidden flex column (line ~23),
      and showDebrief()/showPatientSummary() also set body overflow:hidden
@@ -226,8 +234,10 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
      debrief's Verbal Transcript (forced onto page 2 by .deb-pagebreak). */
   html, body { height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; }
   body > *:not(#debrief-overlay) { display: none !important; }
-  #debrief-overlay { position: static !important; overflow: visible !important; }
-  #debrief-inner { padding: 0 !important; max-width: none; }
+  #debrief-overlay { position: static !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
+  #debrief-overlay.open { display: block !important; }
+  #debrief-inner { padding: 0 !important; max-width: none !important; max-height: none !important; overflow: visible !important; box-shadow: none !important; border-radius: 0 !important; }
+  #debrief-overlay .deb-topbar { position: static !important; border: none !important; }
   .ps-cols { grid-template-columns: 1fr 1fr !important; }
   .deb-topbar-actions { display: none !important; }
   /* Verbal Transcript reads long and is the least "at a glance" section —
@@ -502,7 +512,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
      end-of-run record (what was said to the patient / what was assessed /
      what management was given, plus the full trajectory graph). See the
      comment above showDebrief() for why nothing here implies right/wrong. -->
-<div id="debrief-overlay">
+<div id="debrief-overlay" onclick="if (event.target === this && this.classList.contains('ps-modal')) closeDebrief()">
   <div id="debrief-inner"></div>
 </div>
 
@@ -1903,13 +1913,14 @@ function showDebrief() {
   </div>`;
 
   document.getElementById('debrief-inner').innerHTML = html;
+  document.getElementById('debrief-overlay').classList.remove('ps-modal');
   document.getElementById('debrief-overlay').classList.add('open');
   document.body.style.overflow = 'hidden';
   renderDebriefGraph();
 }
 
 function closeDebrief() {
-  document.getElementById('debrief-overlay').classList.remove('open');
+  document.getElementById('debrief-overlay').classList.remove('open', 'ps-modal');
   document.body.style.overflow = '';
 }
 
@@ -2014,7 +2025,7 @@ function showPatientSummary() {
   <div class="deb-topbar">
     <h2>\u{1F4C4} Patient Summary</h2>
     <div class="deb-topbar-actions">
-      <button class="btn btn-secondary" onclick="closeDebrief()">← Back</button>
+      <button class="btn btn-secondary" onclick="closeDebrief()">\u2715 Close</button>
       <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>${iosPrintHintHtml()}
     </div>
   </div>
@@ -2079,7 +2090,7 @@ function showPatientSummary() {
   </div>`;
 
   document.getElementById('debrief-inner').innerHTML = html;
-  document.getElementById('debrief-overlay').classList.add('open');
+  document.getElementById('debrief-overlay').classList.add('ps-modal', 'open');
   document.body.style.overflow = 'hidden';
 }
 
