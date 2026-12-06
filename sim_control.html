@@ -174,7 +174,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 #debrief-inner { max-width: 820px; margin: 0 auto; padding: 20px 16px 40px; }
 .deb-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .deb-topbar h2 { font-size: 16px; font-weight: 800; color: var(--navy); }
-.deb-topbar-actions { display: flex; gap: 8px; }
+.deb-topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .deb-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; font-size: 12px; padding: 10px 14px; background: var(--light); border-radius: 8px; margin-bottom: 14px; border: 1px solid var(--border); }
 .deb-meta-item { display: flex; gap: 6px; }
 .deb-meta-item .ml { font-weight: 700; color: var(--grey); white-space: nowrap; }
@@ -362,7 +362,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
         <div id="info-col">
         <div class="panel" id="scenario-info-panel">
           <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;">Scenario Info
-            <button class="btn btn-secondary" style="font-size:10px;padding:4px 8px;text-transform:none;letter-spacing:0;" onclick="showPatientSummary()" title="Printable one-page reference of the patient's initial presentation (arrival vitals, history, findings) for the assessor to keep on paper">\u{1F5A8} Print Summary</button>
+            <button class="btn btn-secondary" style="font-size:10px;padding:4px 8px;text-transform:none;letter-spacing:0;" onclick="showPatientSummary()" title="Printable one-page reference of the patient's initial presentation (arrival vitals, history, findings) for the assessor to keep on paper">&#x1F5A8; Print Summary</button>
           </h2>
           <div class="info-tabs" id="info-tabs">
             <button data-tab="dispatch" class="info-tab-btn active" onclick="switchInfoTab('dispatch')">Dispatch</button>
@@ -1819,6 +1819,19 @@ async function endScenario() {
   showDebrief();
 }
 
+// Every iOS browser is WebKit underneath, and the non-Safari ones (Chrome,
+// Firefox, Edge) don't wire a page's window.print() to the print dialog — the
+// button silently does nothing (seen on iPad Chrome). Their own Share > Print
+// does work, and the @media print rules above still strip the page down to
+// the open overlay, so point there instead. Safari's window.print() works, so
+// no hint there. iPadOS reports a desktop Mac UA by default, but the iOS
+// Chrome/Firefox/Edge tokens (CriOS/FxiOS/EdgiOS) are still present.
+function iosPrintHintHtml() {
+  if (!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) return '';
+  return '<div style="flex-basis:100%;text-align:right;font-size:11px;color:var(--grey);margin-top:4px;">'
+    + 'Print button not responding? On iPad, use the browser\'s <b>Share</b> icon \u2192 <b>Print</b> instead.</div>';
+}
+
 // --- Debrief ---------------------------------------------------------------
 // A deliberately flat, factual record — three chronological lists (said to
 // the patient / assessed / management given) plus the full trajectory graph
@@ -1851,7 +1864,7 @@ function showDebrief() {
     <h2>\u{1F4CB} Debrief</h2>
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">← Back</button>
-      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>
+      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>${iosPrintHintHtml()}
     </div>
   </div>
   <div style="font-size:14px;font-weight:800;color:var(--text);margin-bottom:2px">${escapeHtml(s.title || '')}</div>
@@ -2002,7 +2015,7 @@ function showPatientSummary() {
     <h2>\u{1F4C4} Patient Summary</h2>
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">← Back</button>
-      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>
+      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>${iosPrintHintHtml()}
     </div>
   </div>
   <div class="ps-title">${escapeHtml(s.title || '')}</div>
