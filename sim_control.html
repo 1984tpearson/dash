@@ -1833,13 +1833,19 @@ async function endScenario() {
 // Firefox, Edge) don't wire a page's window.print() to the print dialog — the
 // button silently does nothing (seen on iPad Chrome). Their own Share > Print
 // does work, and the @media print rules above still strip the page down to
-// the open overlay, so point there instead. Safari's window.print() works, so
-// no hint there. iPadOS reports a desktop Mac UA by default, but the iOS
-// Chrome/Firefox/Edge tokens (CriOS/FxiOS/EdgiOS) are still present.
+// the open overlay, so point there instead.
+// Detected as "any iPad/iPhone", NOT by the CriOS/FxiOS token: iPad Chrome
+// requests desktop sites by default and then sends a plain desktop-Safari Mac
+// UA with no CriOS in it, so the token check never fired on the real device.
+// An iPad in desktop mode is only recognisable as a Mac with a touchscreen.
+// That can't tell Chrome from Safari (where print works), hence the "if
+// nothing happens" wording rather than asserting it's broken.
 function iosPrintHintHtml() {
-  if (!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) return '';
+  const ua = navigator.userAgent;
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 0);
+  if (!isIos) return '';
   return '<div style="flex-basis:100%;text-align:right;font-size:11px;color:var(--grey);margin-top:4px;">'
-    + 'Print button not responding? On iPad, use the browser\'s <b>Share</b> icon \u2192 <b>Print</b> instead.</div>';
+    + 'Nothing happens when you tap Print? In Chrome on iPad, use the <b>Share</b> icon \u2192 <b>Print</b> instead.</div>';
 }
 
 // --- Debrief ---------------------------------------------------------------
