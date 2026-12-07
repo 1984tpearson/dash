@@ -247,6 +247,18 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 #debrief-overlay.ps-modal.open { display: flex; align-items: center; justify-content: center; }
 #debrief-overlay.ps-modal #debrief-inner { background: #fff; width: 100%; max-width: 860px; max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.35); padding: 0 22px 22px; }
 #debrief-overlay.ps-modal .deb-topbar { position: sticky; top: 0; z-index: 1; background: #fff; padding: 14px 0 8px; margin-bottom: 8px; border-bottom: 1px solid #e5e9ef; }
+/* Loading modal for a deep-linked scenario / refreshed session (see
+   handleScenarioDeepLink). body.deep-loading is set by an inline script
+   before first paint, so the session picker never flashes up behind it. */
+#deep-load-modal { display: none; position: fixed; inset: 0; z-index: 400; background: rgba(15,23,42,0.55); align-items: center; justify-content: center; padding: 16px; }
+body.deep-loading #deep-load-modal { display: flex; }
+body.deep-loading #create-panel { visibility: hidden; }
+.dlm-card { background: #fff; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,0.35); padding: 26px 30px; width: 340px; max-width: 100%; text-align: center; font-family: Arial, Helvetica, sans-serif; color: #1e2a36; }
+.dlm-spinner { width: 34px; height: 34px; margin: 0 auto 14px; border: 3px solid #dbe4ee; border-top-color: #0369a1; border-radius: 50%; animation: dlm-spin 0.9s linear infinite; }
+@keyframes dlm-spin { to { transform: rotate(360deg); } }
+.dlm-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
+.dlm-status { font-size: 12px; color: #64748b; min-height: 1.3em; }
+
 @media print {
   /* The app shell is a fixed 100dvh, overflow:hidden flex column (line ~23),
      and showDebrief()/showPatientSummary() also set body overflow:hidden
@@ -295,6 +307,26 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 <script>
   // See the body.embed CSS rule above this topbar for why.
   if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+</script>
+<div id="deep-load-modal" role="status" aria-live="polite">
+  <div class="dlm-card">
+    <div class="dlm-spinner"></div>
+    <div class="dlm-title" id="dlm-title">Loading live scenario</div>
+    <div class="dlm-status" id="dlm-status">Starting up…</div>
+  </div>
+</div>
+<script>
+  // Arriving with a scenario to load (?scenario=, from index.html/generator)
+  // or a session to rejoin (?session=, written by enterSession so a refresh
+  // comes back to the same session): set before first paint so the picker
+  // never flashes up while that loads. See handleScenarioDeepLink().
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const rejoin = /^\d{6}$/.test(q.get('session') || '');
+    if (!q.get('scenario') && !rejoin) return;
+    document.body.classList.add('deep-loading');
+    if (rejoin) document.getElementById('dlm-title').textContent = 'Reconnecting to session ' + q.get('session');
+  })();
 </script>
 <div id="main">
 
@@ -1643,6 +1675,15 @@ function enterSession(code, scenario, cfg) {
   autoEnableGraphSeriesFromOverrides(cfg.overrides);
   document.getElementById('create-panel').style.display = 'none';
   document.getElementById('dashboard').style.display = 'flex';
+  // Put the session in the address bar so a refresh rejoins it (via
+  // handleScenarioDeepLink -> joinSession) instead of dropping back to the
+  // picker. Replaces ?scenario= too, which must NOT survive: re-running it on
+  // refresh would create a second session. Other params (embed=1) are kept.
+  const _q = new URLSearchParams(location.search);
+  _q.delete('scenario');
+  _q.set('session', code);
+  history.replaceState(null, '', location.pathname + '?' + _q.toString());
+  endDeepLoading();
   document.getElementById('mode-switch-wrap').style.display = 'flex';
   document.getElementById('code-display').textContent = code;
   graphViewStartMin = 0;
@@ -5709,34 +5750,73 @@ async function regenerateScenarioTimeline() {
   }
 }
 
-// Arrived here from index.html's "Load as Live Scenario" link option —
-// preselect that scenario and create its session immediately, mirroring how
-// "Load as Verbal Scenario" drops the assessor straight into the assessment
-// view with no extra clicks. The linked scenario is often not one of the 10
-// most recent loadRecentScenarios() just populated, so fetch it directly and
-// splice it into the dropdown if it's missing.
+// Two ways to arrive with something to load instead of the picker, both
+// shown behind the #deep-load-modal loading popup rather than the picker:
+//   ?scenario=<id> — index.html's / generator.html's "Live Scenario" option.
+//     Preselect it and create its session straight away, mirroring how
+//     "Verbal Scenario" drops straight into the assessment view.
+//   ?session=<code> — written into the URL by enterSession(), so a refresh
+//     of a running control tab rejoins the SAME session (via joinSession,
+//     which rebuilds everything from the row) rather than landing back on
+//     the picker or, worse, creating a new one.
+// On any failure the popup closes and the picker shows with the error in
+// #create-status, and the param is dropped so another refresh doesn't retry it.
+function endDeepLoading() {
+  document.body.classList.remove('deep-loading');
+}
+function dropDeepLinkParams() {
+  const q = new URLSearchParams(location.search);
+  q.delete('scenario'); q.delete('session');
+  const qs = q.toString();
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+}
+function failDeepLoading() {
+  dropDeepLinkParams();
+  endDeepLoading();
+}
+// The loading popup mirrors #create-status, which createSession()/joinSession()
+// already narrate into ("Loading scenario…", "Preparing timeline…") — so the
+// popup tracks real progress without either function needing to know about it.
+(function () {
+  const src = document.getElementById('create-status');
+  const dst = document.getElementById('dlm-status');
+  if (!src || !dst) return;
+  new MutationObserver(() => { if (src.textContent) dst.textContent = src.textContent; })
+    .observe(src, { childList: true, characterData: true, subtree: true });
+})();
+
 async function handleScenarioDeepLink() {
   const params = new URLSearchParams(location.search);
+  const sessionParam = params.get('session');
   const scenarioId = params.get('scenario');
-  if (!scenarioId) return;
-  history.replaceState(null, '', location.pathname); // don't recreate the session on refresh
+
+  if (sessionParam && /^\d{6}$/.test(sessionParam)) {
+    document.getElementById('join-code-input').value = sessionParam;
+    await joinSession();
+    if (!sessionCode) failDeepLoading();
+    return;
+  }
+  if (!scenarioId) { endDeepLoading(); return; }
+
   const sel = document.getElementById('scenario-select');
   const alreadyListed = Array.from(sel.options).some(o => o.value === scenarioId);
   if (!alreadyListed) {
     try {
       const rows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(scenarioId)}&select=id,title,subtitle`, { method: 'GET' });
-      if (!rows.length) { document.getElementById('create-status').textContent = 'That scenario could not be found.'; return; }
+      if (!rows.length) { document.getElementById('create-status').textContent = 'That scenario could not be found.'; failDeepLoading(); return; }
       const opt = document.createElement('option');
       opt.value = rows[0].id;
       opt.textContent = rows[0].title + (rows[0].subtitle ? ' — ' + rows[0].subtitle : '');
       sel.prepend(opt);
     } catch (e) {
       document.getElementById('create-status').textContent = 'Could not load that scenario: ' + e.message;
+      failDeepLoading();
       return;
     }
   }
   sel.value = scenarioId;
-  createSession();
+  await createSession();
+  if (!sessionCode) failDeepLoading();
 }
 
 // Background tabs get their setInterval timers throttled by the browser, so
