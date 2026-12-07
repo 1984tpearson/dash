@@ -216,6 +216,22 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 .ps-small .ps-block .ps-label { font-size: 9px; }
 .ps-caveat { font-size: 10px; font-style: italic; color: #64748b; padding: 2px 2px 3px; border-bottom: 1px solid #e5e9ef; }
 .ps-snapshot { margin-top: 2px; }
+/* 12-lead printout (show12LeadPrint). The engine draws at 1x canvas
+   resolution, so it is built at ECG12_BUILD_W wide and scaled down with a
+   transform — effectively a ~1.7x-resolution trace, which is what keeps it
+   crisp on paper. Layout dims are unaffected by transform, hence the outer
+   box sized explicitly to the scaled size. */
+.ecg12-header { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; margin-bottom: 6px; }
+.ecg12-header b { font-weight: 700; }
+.ecg12-box { position: relative; overflow: hidden; border: 1px solid #d6c8b8; }
+.ecg12-box > div { transform-origin: 0 0; }
+/* The engine's own label sizes (9px) are for an unscaled monitor; after the
+   scale-down they'd print at ~5px. */
+#ecg12-container .lead-label-tag { font-size: 17px !important; color: #333 !important; top: 4px !important; left: 6px !important; }
+#ecg12-container .ecg-strip-label { font-size: 15px !important; color: #333 !important; }
+.ecg12-assessor { font-size: 11px; color: #475569; background: #f1f5f9; border-radius: 5px; padding: 5px 8px; margin-bottom: 8px; }
+.ecg12-status { font-size: 11px; color: #64748b; margin-top: 6px; }
+@media print { .ecg12-noprint { display: none !important; } }
 .ps-snapshot .deb-section-title { background: #94a3b8; }
 /* The summary opens as a modal over the control screen (the debrief, which
    shares this overlay, stays full-screen): .ps-modal turns the overlay into a
@@ -371,7 +387,10 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
         <div id="info-col">
         <div class="panel" id="scenario-info-panel">
           <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;">Scenario Info
+            <span style="display:flex;gap:6px;">
             <button class="btn btn-secondary" style="font-size:10px;padding:4px 8px;text-transform:none;letter-spacing:0;" onclick="showPatientSummary()" title="Printable one-page reference of the patient's initial presentation (arrival vitals, history, findings) for the assessor to keep on paper">&#x1F5A8; Print Summary</button>
+            <button class="btn btn-secondary" style="font-size:10px;padding:4px 8px;text-transform:none;letter-spacing:0;" onclick="show12LeadPrint()" title="Records a 12-lead of the rhythm currently on the monitor, on paper-style grid, to print and hand to the crew">&#x1F5A8; Print 12-Lead</button>
+            </span>
           </h2>
           <div class="info-tabs" id="info-tabs">
             <button data-tab="dispatch" class="info-tab-btn active" onclick="switchInfoTab('dispatch')">Dispatch</button>
@@ -518,6 +537,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
+<script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_config_schema.js"></script>
 <script>
@@ -1950,6 +1970,104 @@ function showDebrief() {
 function closeDebrief() {
   document.getElementById('debrief-overlay').classList.remove('open', 'ps-modal');
   document.body.style.overflow = '';
+  release12LeadPrint();
+}
+
+// --- Printable 12-lead -------------------------------------------------------
+// A paper-style 12-lead of whatever rhythm is on the monitor RIGHT NOW, for
+// the assessor to print and hand to the crew when they ask for a printout.
+// Same inputs sim_patient.html's ensureECG() uses — the scripted rhythm
+// (SimEngine.getRhythmAt) falling back to the HR-derived sinus bucket — fed
+// to the same shared ECGEngine, so it shows the same rhythm at the same rate.
+// Not a pixel copy of the student's screen: the engine varies beat morphology
+// slightly per instance and no seed is synced, which is no more than a
+// second real printout would differ by.
+// Recorded the way the engine's own capture mode works: one full sweep (~6s
+// of trace), then frozen. Print is disabled until then so a half-drawn trace
+// can't be printed.
+// The rhythm NAME is shown to the assessor on screen but deliberately left
+// off the paper (.ecg12-noprint) — the printout goes to the crew, and a
+// machine interpretation on it would hand them the answer.
+// Same ~1.85:1 proportions as the engine's default (856x470, which index.html
+// uses): wave heights are fixed in pixels, so a taller build only adds empty
+// grid around them and the trace reads as flat.
+const ECG12_BUILD_W = 1200;
+const ECG12_BUILD_H = 650;
+let _ecg12Inst = null;
+
+function release12LeadPrint() {
+  const inst = _ecg12Inst;
+  _ecg12Inst = null;
+  if (!inst) return;
+  // Not destroy(): that disconnects the engine's visibility observer, and the
+  // observer is what pauses a not-yet-frozen draw loop once its container is
+  // gone. Let it see the removal, then disconnect.
+  setTimeout(() => { if (inst._visObserver) inst._visObserver.disconnect(); }, 1000);
+}
+
+function show12LeadPrint() {
+  if (!currentScenario || !liveConfig) { alert('Load or create a session first.'); return; }
+  if (typeof ECGEngine === 'undefined') { alert('The ECG engine failed to load \u2014 check the connection and reload.'); return; }
+  release12LeadPrint();
+  const s = currentScenario;
+  const meta = s.patient_meta || {};
+  const now = simNow();
+  const hr = Math.round(SimEngine.getVitalsRaw(liveConfig, now).HR);
+  const rhythmStr = SimEngine.getRhythmAt(liveConfig, now) || SimEngine.deriveRhythmFromHR(hr);
+  const mapped = ECGEngine.mapRhythm(rhythmStr, hr);
+  const elapsedMin = liveConfig.hasStarted ? Math.max(0, (now - liveConfig.startTimeMs) / 60000) : 0;
+  const ident = [meta.name, meta.age != null ? String(meta.age) + (typeof meta.age === 'number' ? ' yrs' : '') : '', meta.gender]
+    .filter(Boolean).map(escapeHtml).join(' \u00B7 ');
+
+  const html = `
+  <div class="ps-sheet">
+  <div class="deb-topbar">
+    <h2>\u{1F4C8} 12-Lead ECG</h2>
+    <div class="deb-topbar-actions">
+      <button class="btn btn-secondary" onclick="closeDebrief()">\u2715 Close</button>
+      <button class="btn" id="ecg12-print-btn" onclick="printSheet()" disabled>\u{1F5A8} Print / PDF</button>
+    </div>
+  </div>
+  <div class="ecg12-assessor ecg12-noprint">Rhythm on the monitor: <b>${escapeHtml(rhythmStr)}</b>, HR ${hr} \u2014 shown here for you only, not on the printout.</div>
+  <div class="ecg12-header">
+    <span><b>${ident || 'Patient'}</b></span>
+    <span>${escapeHtml(scenarioFictionalDateTime())}</span>
+    <span>Scenario time T+${elapsedMin.toFixed(0)} min</span>
+    <span>HR <b>${hr}</b></span>
+  </div>
+  <div class="ecg12-box" id="ecg12-box"><div id="ecg12-scale"><div id="ecg12-container"></div></div></div>
+  <div class="ecg12-status ecg12-noprint" id="ecg12-status">Recording 12-lead\u2026</div>
+  <button id="captureBtn" hidden></button>
+  </div>`;
+
+  document.getElementById('debrief-inner').innerHTML = html;
+  const overlay = document.getElementById('debrief-overlay');
+  overlay.classList.add('ps-modal', 'open');
+  document.body.style.overflow = 'hidden';
+
+  // Scale to the dialog's width, capped so it also fits an A4 portrait page.
+  const box = document.getElementById('ecg12-box');
+  const scale = Math.min(700, box.clientWidth || 700) / ECG12_BUILD_W;
+  const scaleEl = document.getElementById('ecg12-scale');
+  scaleEl.style.transform = `scale(${scale})`;
+  box.style.width = Math.floor(ECG12_BUILD_W * scale) + 'px';
+  box.style.height = Math.floor(ECG12_BUILD_H * scale) + 'px';
+  const container = document.getElementById('ecg12-container');
+  container.style.width = ECG12_BUILD_W + 'px';
+
+  const inst = new ECGEngine(container, {
+    mode: '12lead', theme: 'paper', height: ECG12_BUILD_H,
+    onCapture: () => {
+      if (_ecg12Inst !== inst) return;
+      const b = document.getElementById('ecg12-print-btn');
+      if (b) b.disabled = false;
+      const st = document.getElementById('ecg12-status');
+      if (st) st.textContent = 'Recorded. Close and reopen to record a fresh one if the rhythm changes.';
+    }
+  });
+  inst.setRhythm(mapped.key, mapped.bpm, mapped.bbbMode);
+  inst.capture();
+  _ecg12Inst = inst;
 }
 
 // --- Printable patient summary ---------------------------------------------
