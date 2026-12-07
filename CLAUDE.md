@@ -1496,6 +1496,15 @@ so their docs can't be fetched from there. Paste the model's
   in-progress session breaking is a real problem; it is about the authored
   scenario content only.
 
+- **The DASH logo in a page's topbar always links to the homepage**
+  (`index.html`; on index itself it's `goHome()`). Any new page with the
+  logo should do the same. Pages where leaving loses live state confirm
+  first rather than not linking: `sim_control.html` (`confirmLeaveControl`,
+  while a session is running) and `sim_patient.html` (`confirmLeavePatient`,
+  while connected; its link is lifted above `#session-gate` so it still works
+  from the join screen). The generator needs no confirm — its generation
+  overlay covers the logo for the whole run.
+
 - **Keep a casual eye out for dead code — flag it, don't hunt for it.**
   Same posture as the AV-text entry below: while working in a file for
   some other reason, notice unreferenced functions, orphaned CSS, stubs

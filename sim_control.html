@@ -151,6 +151,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
    never costs a row that the tiles didn't already need. */
 .vtile-pair { display: flex; gap: 8px; flex: 1 1 300px; min-width: 260px; }
 #edit-mode-btn.active { background: #0369a1; }
+.topbar-logo-link { display: inline-flex; align-items: center; }
 .topbar-logo-img { height: 26px; width: auto; max-width: 150px; object-fit: contain; flex-shrink: 0; display: block; }
 #topbar #avnav-hamburger { width: 34px; height: 34px; font-size: 15px; }
 /* "AI is thinking" — lives in the topbar (see beginAiWork/endAiWork) so
@@ -284,7 +285,7 @@ body.deep-loading #create-panel { visibility: hidden; }
 <div id="topbar">
   <div style="display:flex;align-items:center;gap:10px;">
     <div id="avnav-slot"></div>
-    <img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img">
+    <a href="index.html" class="topbar-logo-link" onclick="return confirmLeaveControl()" title="Back to DASH home"><img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img"></a>
     <div class="title">Live Scenario — Control</div>
     <div id="mode-switch-wrap" title="Basic: just Management/Controls + Scenario Info, plus a compact trajectory preview. Advanced: the full dashboard with the editable graph and log feed.">
       <span id="mode-label-basic">BASIC</span>
@@ -2013,6 +2014,17 @@ function showDebrief() {
   document.getElementById('debrief-overlay').classList.add('open');
   document.body.style.overflow = 'hidden';
   renderDebriefGraph();
+}
+
+// The topbar logo links home. Leaving mid-session doesn't stop anything on the
+// patient device, but it does detach this control tab — nothing the crew does
+// reaches the Log until someone rejoins (see joinSession's comment for why
+// that matters) — so confirm first, and give the code needed to get back.
+// The browser's Back button also works: the URL carries ?session=, which
+// rejoins on load.
+function confirmLeaveControl() {
+  if (!sessionCode || !liveConfig || liveConfig.endedAt) return true;
+  return confirm('Leave the control screen?\n\nThe scenario keeps running on the patient device, but nothing the crew does will reach the Log until you rejoin. To come back, use Join Session with code ' + sessionCode + '.');
 }
 
 function debLogoHtml() {

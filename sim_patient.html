@@ -38,6 +38,10 @@ body.embed #topbar { display: none; }
    is shown by default and only ever hidden, at connect); nothing re-shows
    it, so this can't fight with anything later. */
 body.nogate #session-gate { display: none !important; }
+/* The topbar logo links home. Lifted above #session-gate (z-index 100) on its
+   own — not the whole topbar, whose session controls mean nothing before a
+   code is entered — so "back to DASH" still works from the join screen. */
+.topbar-home-link { display: inline-flex; align-items: center; position: relative; z-index: 101; }
 #topbar .title { font-size: 12px; font-weight: 900; letter-spacing: 1px; color: #ffffff; text-transform: uppercase; }
 #topbar-right { display: flex; align-items: center; gap: 14px; }
 #instant-mode-label { font-size: 10px; display: flex; align-items: center; gap: 4px; color: rgba(255,255,255,0.85); cursor: pointer; user-select: none; }
@@ -356,7 +360,7 @@ body.mode-avatar #monitor-col { display: none !important; }
 <div id="topbar">
   <div style="display:flex;align-items:center;gap:10px;">
     <div id="avnav-slot"></div>
-    <img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img">
+    <a href="index.html" onclick="return confirmLeavePatient()" title="Back to DASH home" class="topbar-home-link"><img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img"></a>
     <div class="title">Live Scenario — Patient View</div>
   </div>
   <div id="topbar-right">
@@ -1626,6 +1630,14 @@ async function connectSession(code) {
 }
 
 let sessionCode = null;
+
+// The topbar logo links home, as on every DASH page. This is the student's
+// device, mid-scenario, so an accidental tap must not silently drop them out
+// of the session — confirm while connected, and give the code to rejoin.
+function confirmLeavePatient() {
+  if (!sessionCode) return true;
+  return confirm('Leave the patient view?\n\nThe scenario stays running. To come back, open the patient view and join with code ' + sessionCode + '.');
+}
 // Assessor-side pause/skip commands for individual student actions, read
 // here and applied in tick() — see "Action delay/reveal system" below.
 // paused: bool, frozen while true (see tick()). skipEpoch: monotonically
