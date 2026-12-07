@@ -174,7 +174,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 #debrief-inner { max-width: 820px; margin: 0 auto; padding: 20px 16px 40px; }
 .deb-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .deb-topbar h2 { font-size: 16px; font-weight: 800; color: var(--navy); }
-.deb-topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.deb-topbar-actions { display: flex; gap: 8px; }
 .deb-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; font-size: 12px; padding: 10px 14px; background: var(--light); border-radius: 8px; margin-bottom: 14px; border: 1px solid var(--border); }
 .deb-meta-item { display: flex; gap: 6px; }
 .deb-meta-item .ml { font-weight: 700; color: var(--grey); white-space: nowrap; }
@@ -1829,23 +1829,46 @@ async function endScenario() {
   showDebrief();
 }
 
-// Every iOS browser is WebKit underneath, and the non-Safari ones (Chrome,
-// Firefox, Edge) don't wire a page's window.print() to the print dialog — the
-// button silently does nothing (seen on iPad Chrome). Their own Share > Print
-// does work, and the @media print rules above still strip the page down to
-// the open overlay, so point there instead.
-// Detected as "any iPad/iPhone", NOT by the CriOS/FxiOS token: iPad Chrome
-// requests desktop sites by default and then sends a plain desktop-Safari Mac
-// UA with no CriOS in it, so the token check never fired on the real device.
-// An iPad in desktop mode is only recognisable as a Mac with a touchscreen.
-// That can't tell Chrome from Safari (where print works), hence the "if
-// nothing happens" wording rather than asserting it's broken.
-function iosPrintHintHtml() {
-  const ua = navigator.userAgent;
-  const isIos = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 0);
-  if (!isIos) return '';
-  return '<div style="flex-basis:100%;text-align:right;font-size:11px;color:var(--grey);margin-top:4px;">'
-    + 'Nothing happens when you tap Print? In Chrome on iPad, use the <b>Share</b> icon \u2192 <b>Print</b> instead.</div>';
+// Print with a fallback for browsers where window.print() silently does
+// nothing. Every iOS browser is WebKit underneath, and the non-Safari ones
+// (Chrome, Firefox, Edge) don't wire window.print() to the print dialog — seen
+// on iPad Chrome. Detected by BEHAVIOUR, not user agent: iPad Chrome requests
+// desktop sites by default and then sends a desktop-Safari Mac UA, so it is
+// indistinguishable from Safari (where print works) by UA alone. Instead,
+// every browser that actually starts printing fires 'beforeprint' first; if
+// it hasn't fired shortly after the call, nothing happened, and the user gets
+// a popup pointing at the browser's own Share > Print (which does work, and
+// the @media print rules still strip the page down to the open sheet).
+// On desktop window.print() blocks until the dialog closes, so 'beforeprint'
+// has long fired by the time the timeout runs — no false popup there.
+function printSheet() {
+  let started = false;
+  const onBefore = () => { started = true; };
+  window.addEventListener('beforeprint', onBefore);
+  try { window.print(); } catch (e) { /* treated as not started */ }
+  setTimeout(() => {
+    window.removeEventListener('beforeprint', onBefore);
+    if (!started) showPrintHelp();
+  }, 1500);
+}
+
+function showPrintHelp() {
+  let el = document.getElementById('print-help-modal');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'print-help-modal';
+    el.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = '<div style="background:#fff;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,0.35);max-width:420px;width:100%;padding:18px 20px;font-family:Arial,Helvetica,sans-serif;color:#1e2a36;">'
+      + '<div style="font-size:15px;font-weight:800;margin-bottom:8px;">\u{1F5A8} Print didn\'t open</div>'
+      + '<div style="font-size:13px;line-height:1.45;">This browser doesn\'t let pages open the print dialog \u2014 common with Chrome, Firefox and Edge on iPad and iPhone.'
+      + '<div style="margin:10px 0 4px;font-weight:700;">To print instead:</div>'
+      + '<ol style="margin:0 0 0 18px;padding:0;"><li>Tap the browser\'s <b>Share</b> icon (in the toolbar)</li><li>Choose <b>Print</b></li></ol>'
+      + '<div style="margin-top:10px;color:#475569;">Only the sheet will print, not the rest of the screen. Or open this page in Safari, where the Print button works directly.</div></div>'
+      + '<div style="text-align:right;margin-top:14px;"><button class="btn" onclick="document.getElementById(\'print-help-modal\').remove()">OK</button></div>'
+      + '</div>';
+    document.body.appendChild(el);
+  }
 }
 
 // --- Debrief ---------------------------------------------------------------
@@ -1880,7 +1903,7 @@ function showDebrief() {
     <h2>\u{1F4CB} Debrief</h2>
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">← Back</button>
-      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>${iosPrintHintHtml()}
+      <button class="btn" onclick="printSheet()">\u{1F5A8} Print / PDF</button>
     </div>
   </div>
   <div style="font-size:14px;font-weight:800;color:var(--text);margin-bottom:2px">${escapeHtml(s.title || '')}</div>
@@ -2032,7 +2055,7 @@ function showPatientSummary() {
     <h2>\u{1F4C4} Patient Summary</h2>
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">\u2715 Close</button>
-      <button class="btn" onclick="window.print()">\u{1F5A8} Print / PDF</button>${iosPrintHintHtml()}
+      <button class="btn" onclick="printSheet()">\u{1F5A8} Print / PDF</button>
     </div>
   </div>
   <div class="ps-title">${escapeHtml(s.title || '')}</div>
