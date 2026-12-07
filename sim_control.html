@@ -195,16 +195,14 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
    something (only abnormal exam findings). print-color-adjust is what keeps
    the section bars' fill when printing — browsers drop backgrounds by
    default. */
-.ps-sheet { font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.35; color: #1e2a36; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-sheet { font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.3; color: #1e2a36; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .ps-sheet .deb-topbar h2 { font-family: Arial, Helvetica, sans-serif; }
 .ps-title { font-size: 16px; font-weight: 800; }
-.ps-ident { font-size: 11px; color: #475569; margin: 2px 0 4px; }
+.ps-ident { font-size: 11px; color: #475569; margin: 2px 0 10px; }
 .ps-ident b { color: #1e2a36; }
-.ps-prov { font-size: 12px; margin-bottom: 10px; }
-.ps-prov span { color: #475569; }
 .ps-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
 @media (max-width: 600px) { .ps-cols { grid-template-columns: 1fr; } }
-.ps-sheet .deb-section { margin-bottom: 10px; }
+.ps-sheet .deb-section { margin-bottom: 8px; }
 .ps-sheet .deb-section-title { font-size: 10.5px; letter-spacing: 0.6px; color: #fff; background: #1f3b5c; border: none; border-radius: 3px; padding: 3px 7px; margin-bottom: 2px; }
 .ps-block { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 3px 2px; border-bottom: 1px solid #e5e9ef; break-inside: avoid; }
 .ps-block:last-child { border-bottom: none; }
@@ -216,6 +214,7 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 .ps-small { font-size: 10px; color: #475569; }
 .ps-small .ps-block { grid-template-columns: 70px 1fr; padding: 2px; }
 .ps-small .ps-block .ps-label { font-size: 9px; }
+.ps-caveat { font-size: 10px; font-style: italic; color: #64748b; padding: 2px 2px 3px; border-bottom: 1px solid #e5e9ef; }
 .ps-snapshot { margin-top: 2px; }
 .ps-snapshot .deb-section-title { background: #94a3b8; }
 /* The summary opens as a modal over the control screen (the debrief, which
@@ -2061,7 +2060,6 @@ function showPatientSummary() {
   <div class="ps-title">${escapeHtml(s.title || '')}</div>
   <div class="ps-ident">${ident}${s.subtitle ? ' — ' + escapeHtml(s.subtitle) : ''}</div>
 
-  <div class="ps-prov"><span>Provisional:</span> ${escapeHtml(s.provisional || '—')}</div>
 
   <div class="ps-cols">
     <div>
@@ -2095,7 +2093,9 @@ function showPatientSummary() {
         ${mannerHtml}
       </div>
       <div class="deb-section">
-        <div class="deb-section-title">Clinical Picture (assessor only)</div>
+        <div class="deb-section-title">Clinical Picture</div>
+        <div class="ps-caveat">AI suggestion only \u2014 may not be accurate. Not clinical or management advice.</div>
+        ${psBlock('Provisional diagnosis', s.provisional)}
         ${psListBlock('Differential diagnoses', s.ddx)}
         ${psListBlock('Life threats', s.life_threats)}
         ${psListBlock('Red flags', redFlags)}
