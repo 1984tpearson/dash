@@ -175,6 +175,12 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 .deb-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .deb-topbar h2 { font-size: 16px; font-weight: 800; color: var(--navy); }
 .deb-topbar-actions { display: flex; gap: 8px; }
+/* The DASH logo on every printout (summary, 12-lead, debrief). The black
+   variant: the topbar's logo.png is white-on-transparent for the dark app
+   chrome and would vanish on paper. margin-left:auto pushes it right, so it
+   sits beside the buttons on screen and alone at the right once print hides
+   them. */
+.deb-logo { height: 28px; width: auto; margin-left: auto; }
 .deb-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; font-size: 12px; padding: 10px 14px; background: var(--light); border-radius: 8px; margin-bottom: 14px; border: 1px solid var(--border); }
 .deb-meta-item { display: flex; gap: 6px; }
 .deb-meta-item .ml { font-weight: 700; color: var(--grey); white-space: nowrap; }
@@ -1920,6 +1926,7 @@ function showDebrief() {
   const html = `
   <div class="deb-topbar">
     <h2>\u{1F4CB} Debrief</h2>
+    ${debLogoHtml()}
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">← Back</button>
       <button class="btn" onclick="printSheet()">\u{1F5A8} Print / PDF</button>
@@ -1965,6 +1972,10 @@ function showDebrief() {
   document.getElementById('debrief-overlay').classList.add('open');
   document.body.style.overflow = 'hidden';
   renderDebriefGraph();
+}
+
+function debLogoHtml() {
+  return '<img src="logoblack.png" class="deb-logo" alt="DASH \u2014 Dynamic Assessment &amp; Simulation Hub">';
 }
 
 function closeDebrief() {
@@ -2023,6 +2034,7 @@ function show12LeadPrint() {
   <div class="ps-sheet">
   <div class="deb-topbar">
     <h2>\u{1F4C8} 12-Lead ECG</h2>
+    ${debLogoHtml()}
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">\u2715 Close</button>
       <button class="btn" id="ecg12-print-btn" onclick="printSheet()" disabled>\u{1F5A8} Print / PDF</button>
@@ -2170,6 +2182,7 @@ function showPatientSummary() {
   <div class="ps-sheet">
   <div class="deb-topbar">
     <h2>\u{1F4C4} Patient Summary</h2>
+    ${debLogoHtml()}
     <div class="deb-topbar-actions">
       <button class="btn btn-secondary" onclick="closeDebrief()">\u2715 Close</button>
       <button class="btn" onclick="printSheet()">\u{1F5A8} Print / PDF</button>
