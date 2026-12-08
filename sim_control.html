@@ -369,6 +369,7 @@ body.deep-loading #create-panel { visibility: hidden; }
         <button class="btn btn-secondary toolbtn" onclick="graphPan(1)">&rarr;</button>
         <button class="btn btn-secondary toolbtn toggletile" id="baseline-ghost-btn" onclick="toggleBaselineGhost()">No Tx</button>
         <button class="btn btn-secondary toolbtn toggletile" id="previous-ghost-btn" onclick="togglePreviousGhost()">Last Plan</button>
+        <button class="btn btn-secondary toolbtn" id="regen-timeline-btn" style="display:none;" onclick="openRegenTimelineModal()" title="Admin only, before Start: re-project this scenario's untreated vitals course, optionally with guidance">Regenerate Timeline</button>
       </div>
       <div class="row" id="edit-tool-selector" style="margin:0 0 6px;display:none;">
         <button class="btn btn-secondary toolbtn iconbtn toggletile active" id="edit-tool-add" onclick="setEditTool('add')" aria-label="Add point" title="Add point"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
@@ -388,7 +389,6 @@ body.deep-loading #create-panel { visibility: hidden; }
             <button class="btn btn-start" id="run-btn" onclick="toggleRun()">Start Scenario</button>
             <button class="btn" id="end-scenario-btn" style="background:var(--red);display:none;" onclick="endScenario()">End Scenario</button>
             <button class="btn btn-secondary" id="view-debrief-btn" style="display:none;" onclick="showDebrief()">View Debrief</button>
-            <button class="btn btn-secondary" id="regen-timeline-btn" style="display:none;" onclick="openRegenTimelineModal()" title="Admin only, before Start: re-project this scenario's untreated vitals course, optionally with guidance">Regenerate Scenario</button>
             <label style="margin:0;"><input type="checkbox" id="instant-toggle" onchange="updateInstantMode()"> Instant Mode</label>
           </div>
           <div class="row" style="margin-top:12px;flex-wrap:wrap;">
@@ -520,11 +520,11 @@ body.deep-loading #create-panel { visibility: hidden; }
   </div>
 </div>
 
-<!-- Opened by the admin-only Regenerate Scenario button (before Start only) —
+<!-- Opened by the admin-only Regenerate Timeline button (before Start only) —
      see openRegenTimelineModal()/confirmRegenTimeline(). -->
 <div id="regen-timeline-modal" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,0.6);align-items:center;justify-content:center;z-index:50;">
   <div class="panel" style="width:420px;max-width:92vw;">
-    <h2 style="margin-bottom:8px;">Regenerate Scenario</h2>
+    <h2 style="margin-bottom:8px;">Regenerate Timeline</h2>
     <p class="muted" style="margin-bottom:10px;">Re-projects this scenario's untreated vitals course from scratch. It replaces the current graph for this session and becomes the saved course for future sessions of this scenario. Anything scripted or edited on the graph so far is lost.</p>
     <label for="regen-guidance-input">Guidance (optional)</label>
     <textarea id="regen-guidance-input" rows="3" style="width:100%;box-sizing:border-box;" placeholder="e.g. with a more rapid deterioration into PEA"></textarea>
@@ -1418,7 +1418,7 @@ Starting vitals at arrival (minute 0): ${JSON.stringify(startingVitals)}
 Presenting cardiac rhythm at arrival (minute 0, already handled — react to it, don't restate it): ${startingRhythm || 'not specified — assume an ordinary sinus rhythm at this HR unless the diagnosis implies otherwise'}
 
 Project the deterioration/progression from these starting vitals assuming no treatment is given.`;
-  // Admin's Regenerate Scenario guidance (see confirmRegenTimeline). Goes in
+  // Admin's Regenerate Timeline guidance (see confirmRegenTimeline). Goes in
   // the USER turn, not the system prompt, so an admin-edited
   // UNTREATED_PROJECTION_PROMPT still applies unchanged underneath it.
   // Deliberately not persisted anywhere — it's a one-off correction.
@@ -1884,7 +1884,7 @@ function renderRunControls() {
   // Before Start only: it's for correcting a badly projected course before
   // the student meets it, not for changing a running scenario (that's
   // Script an Event's job).
-  document.getElementById('regen-timeline-btn').style.display = (_isAdmin && !liveConfig.hasStarted && !ended) ? 'inline-block' : 'none';
+  document.getElementById('regen-timeline-btn').style.display = (_isAdmin && !liveConfig.hasStarted && !ended) ? 'inline-flex' : 'none';
   applyEndedLockdown(ended);
 }
 
@@ -5773,7 +5773,7 @@ async function initAuth() {
 }
 initAuth();
 
-// Admin-only "Regenerate Scenario", on the session dashboard before Start.
+// Admin-only "Regenerate Timeline", in the Projected Trajectory toolbar before Start.
 // For correcting a badly projected untreated course (e.g. a major
 // haemorrhage drifting into PEA over 30 minutes) before the student meets
 // it — distinct from Script an Event, which ADDS something to a running
