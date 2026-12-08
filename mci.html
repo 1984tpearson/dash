@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>DASH — Mass Casualty Incidents</title>
+<script>
+// Apply saved theme immediately to prevent flash
+(function(){const t=localStorage.getItem('av_theme');if(t&&t!=='default')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<!-- Active pack's CPG_PACKAGES / CATEGORY_TO_CPG / CPG_SUBTYPE_LABELS — must stay a plain synchronous tag (see its header). -->
+<script src="cpg_pack_loader.js"></script>
+<script src="scenario_gen.js"></script>
+<style>
+:root {
+  --navy: #2C4F7C; --navy-dark: #1E3555; --navy-light: #4E7FAE;
+  --red: #C0392B; --red-light: #FDEDEC;
+  --amber: #E8921A; --amber-light: #FEF5E7; --btn-accent: #E8921A; --green: #27833A; --green-light: #EAFAF1;
+  --blue: #2E86C1; --blue-light: #EBF5FB;
+  --purple: #7D3C98; --purple-light: #F5EEF8;
+  --grey: #6C7A89; --light: #F4F6F9; --white: #FFFFFF; --text: #1A1A2E; --border: #D5D8DC;
+  --shadow: 0 2px 8px rgba(28,58,110,0.10);
+  --tap: 44px;
+  --hero-1: #2C4F7C; --hero-2: #4E7FAE; --hero-3: #6FA0CC;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--light); color: var(--text); line-height: 1.5; overscroll-behavior: none; }
+#topbar { background: var(--hero-2); color: white; padding: 0 16px; display: flex; align-items: center; gap: 10px; height: 56px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+#topbar .logo { display: flex; align-items: center; cursor: pointer; }
+.topbar-logo-img { height: 36px; width: auto; max-width: 260px; object-fit: contain; display: block; }
+.topbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.tb-btn { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600; min-height: var(--tap); }
+
+#main { padding: 76px 16px 40px; max-width: 980px; margin: 0 auto; }
+.hero { background: linear-gradient(135deg, var(--hero-1), var(--hero-2) 60%, var(--hero-3)); border-radius: 16px; padding: 24px; color: white; margin-bottom: 20px; }
+.hero h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+.hero p { font-size: 14px; opacity: 0.85; max-width: 640px; }
+.hero-badge { display: inline-block; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25); border-radius: 20px; padding: 3px 11px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 10px; }
+
+.card { background: var(--white); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px; }
+.section-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--grey); margin: 4px 2px 10px; }
+label.fl { display: block; font-size: 12px; font-weight: 700; color: var(--grey); margin: 10px 0 4px; }
+input[type=text], input[type=number], textarea, select { width: 100%; font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text); }
+textarea { resize: vertical; min-height: 70px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.row > * { flex: 1 1 160px; }
+.btn { border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 700; cursor: pointer; min-height: var(--tap); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-primary { background: var(--btn-accent); color: white; }
+.btn-navy { background: var(--navy); color: white; }
+.btn-ghost { background: var(--light); color: var(--text); border: 1px solid var(--border); }
+.btn-danger { background: var(--red-light); color: var(--red); border: 1px solid #f3c1bc; }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.muted { color: var(--grey); font-size: 13px; }
+.status { margin-top: 12px; font-size: 14px; }
+.status.error { color: var(--red); font-weight: 600; }
+
+.inc-item { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--border); cursor: pointer; }
+.inc-item:first-child { border-top: none; }
+.inc-item .t { font-weight: 700; }
+.inc-item .s { font-size: 12px; color: var(--grey); }
+.inc-item .go { margin-left: auto; color: var(--navy); font-weight: 700; font-size: 13px; white-space: nowrap; }
+
+.triage { display: inline-block; min-width: 46px; text-align: center; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; color: white; }
+.pt { border: 1px solid var(--border); border-left-width: 6px; border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--white); }
+.pt-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.pt-head .slot { font-weight: 800; }
+.pt-head .who { font-weight: 600; }
+.pt-head .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--grey); background: var(--light); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
+.pt-head .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.pt .why { font-size: 12px; color: var(--grey); margin-top: 4px; }
+.pt-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pt-edit label { font-size: 11px; font-weight: 700; color: var(--grey); display: block; margin-bottom: 2px; }
+.pt-edit select, .pt-edit input { font-size: 15px; padding: 7px 8px; }
+.gen-state { font-size: 13px; font-weight: 700; }
+.gen-state.ok { color: var(--green); } .gen-state.err { color: var(--red); } .gen-state.run { color: var(--amber); }
+.scene-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; }
+.scene-dl dt { font-weight: 700; color: var(--grey); }
+.link-btn { font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--white); }
+.gate { text-align: center; padding: 40px 16px; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="avnav-slot"></div>
+  <div class="logo" onclick="window.location.href='index.html'" title="Go to home screen">
+    <img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img">
+  </div>
+  <div class="topbar-actions">
+    <button id="topbar-login-btn" class="tb-btn" onclick="window.location.href='login.html'" style="display:none">Sign in</button>
+  </div>
+</div>
+
+<div id="main">
+  <div class="hero">
+    <div class="hero-badge">Mass Casualty · Testing</div>
+    <h1>Mass Casualty Incidents</h1>
+    <p>Generate a multi-patient incident, review the roster, then run each patient live on its own device.</p>
+  </div>
+  <div id="view"><div class="card gate muted">Checking access…</div></div>
+</div>
+
+<script>
+// ── MCI generator (Phase 1) ──────────────────────────────────────────────────
+// Stage 1: one Sonnet call plans the incident — scene + a roster of patient
+//   sketches with the correct triage category for each. Shown as an editable
+//   PREVIEW before anything is saved or any patient is generated.
+// Stage 2: each 'device' patient is generated with the SAME single-patient
+//   prompt generator.html uses (scenario_gen.js), the scene and that patient's
+//   sketch passed in as the scenario seed, and saved to mci_scenarios.
+// Walking-wounded and deceased patients are roster entries only.
+// All MCI data lives in the mci_* tables, never the single-scenario ones.
+// See CLAUDE.md, "Mass casualty incidents".
+
+const SUPABASE_URL = 'https://befsjenbaruxqrntuhpn.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlZnNqZW5iYXJ1eHFybnR1aHBuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MjA5MjAsImV4cCI6MjA4ODE5NjkyMH0.hOFFbIvd1wAgu-QyghupQ-7ttSpg7sxz_UsJbXyXztA';
+const ADMIN_UUID = 'fe1f2d3f-2139-44ec-bbe0-14ad6bb748ac';
+const _supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+window.__avSupabaseClient = _supabaseClient; // shared with nav.js
+let _authSession = null, _authProfile = null;
+_supabaseClient.auth.onAuthStateChange((_e, s) => { _authSession = s; });
+
+const MCI_MAX_PATIENTS = 10;      // a setting, not a design limit — see CLAUDE.md
+const PATIENT_CONCURRENCY = 3;    // patient generations in flight at once (rate limits)
+
+// Triage systems. Only SMART exists today; incidents store their system's key
+// (mci_incidents.triage_system) so another can be added here later.
+// The sieve text goes into both AI prompts, so it decides what the AI treats as
+// each category's defining findings.
+const TRIAGE_SYSTEMS = {
+  smart: {
+    label: 'SMART triage',
+    categories: [
+      { key: 'P1',   label: 'P1 — Immediate', colour: '#C0392B' },
+      { key: 'P2',   label: 'P2 — Urgent',    colour: '#E8921A' },
+      { key: 'P3',   label: 'P3 — Delayed',   colour: '#27833A' },
+      { key: 'Dead', label: 'Dead',           colour: '#1A1A2E' }
+    ],
+    sieve: 'SMART triage sieve: a patient who can walk is P3. For a patient who cannot walk: if not breathing after the airway is opened, Dead. If breathing with a respiratory rate under 10 or over 29, P1. Otherwise, a capillary refill over 2 seconds (or heart rate over 120 where capillary refill cannot be assessed) is P1. Otherwise P2. Children are sorted on the same steps using age-appropriate respiratory-rate limits.'
+  }
+};
+function triageSystem(key) { return TRIAGE_SYSTEMS[key] || TRIAGE_SYSTEMS.smart; }
+function triageCat(sys, key) { return triageSystem(sys).categories.find(c => c.key === key) || null; }
+
+// kind: 'device' = full generated patient, run live on an iPad;
+// 'walking' = walking wounded; 'deceased' — both roster-only.
+const KIND_LABELS = { device: 'iPad patient', walking: 'Walking wounded', deceased: 'Deceased' };
+function defaultKindFor(triage) { return triage === 'P3' ? 'walking' : triage === 'Dead' ? 'deceased' : 'device'; }
+
+// Categories a patient in an MCI can plausibly sit under. Maternity/Newborn/
+// Treat and Refer are left out — the first two need their own generator
+// handling and the last isn't an MCI presentation.
+const MCI_CAT_KEYS = Object.keys(CATEGORY_TO_CPG).filter(k => /^(Adult|Paediatric)\|/.test(k));
+// CPG subtypes that describe a management step rather than a presentation.
+const NON_PRESENTATION_CPGS = new Set(['rosc_management', 'withholding_resuscitation', 'endotracheal_intubation', 'difficult_airway', 'essential_airway', 'pain_relief', 'palliative_care']);
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+async function sbFetch(path, opts = {}) {
+  const token = _authSession?.access_token || SUPABASE_KEY;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...opts,
+    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'Prefer': opts.prefer || 'return=representation', ...(opts.headers || {}) }
+  });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message || `Supabase error ${res.status}`); }
+  const text = await res.text();
+  return text ? JSON.parse(text) : [];
+}
+function isAdmin() { return (_authProfile && _authProfile.role === 'admin') || (_authSession && _authSession.user.id === ADMIN_UUID); }
+function isAvPack() { const p = (window.AVNav && AVNav.getServicePack) ? AVNav.getServicePack() : null; return !!(p && p.legal); }
+let _cachedAnthropicKey = null;
+async function getAnthropicKey() {
+  if (_cachedAnthropicKey) return _cachedAnthropicKey;
+  const rows = await sbFetch('app_config?key=eq.anthropic_api_key&select=value').catch(() => []);
+  if (rows[0] && rows[0].value) return (_cachedAnthropicKey = rows[0].value);
+  throw new Error('AI generation is temporarily unavailable. Please contact the administrator.');
+}
+// One non-streamed Messages call returning parsed JSON. Thinking off via the
+// shared table (see CLAUDE.md on thinking eating max_tokens); refusals named.
+async function callClaudeJSON({ system, user, maxTokens, label }) {
+  const model = AVNav.MODEL_SONNET;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': await getAnthropicKey(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model, max_tokens: maxTokens, ...AVNav.thinkingFor(model), system, messages: [{ role: 'user', content: user }] })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error?.message || `Anthropic API error ${res.status}`);
+  if (AVNav.logAIUsage) AVNav.logAIUsage({ source: 'mci', model, input_tokens: data.usage?.input_tokens || 0, output_tokens: data.usage?.output_tokens || 0, label });
+  const declined = AVNav.declineReason(data);
+  if (declined) throw new Error(declined);
+  if (data.stop_reason === 'max_tokens') throw new Error('The AI response was cut off before it finished — try again.');
+  return ScenarioGen.parseFirstJSON((data.content || []).map(b => b.text || '').join(''));
+}
+function ageLabel(age) { return typeof age === 'number' ? `${age}yo` : String(age || '?'); }
+function normaliseAge(raw, catKey) {
+  if (typeof raw === 'number' && isFinite(raw)) return Math.max(0, Math.round(raw));
+  const s = String(raw || '').trim();
+  const m = s.match(/^(\d{1,2})\s*months?/i);
+  if (m) { const n = Math.max(1, Math.min(11, parseInt(m[1], 10))); return `${n} month${n > 1 ? 's' : ''}`; }
+  const n = parseInt(s, 10);
+  if (isFinite(n)) return n;
+  return catKey && catKey.startsWith('Paediatric') ? 8 : 40;
+}
+
+// ── state ───────────────────────────────────────────────────────────────────
+let draft = null;   // { input:{text,count}, title, scene, triage_system, roster:[...] } while previewing
+let busy = false;
+const view = () => document.getElementById('view');
+
+// ── boot ────────────────────────────────────────────────────────────────────
+async function boot() {
+  const { data: { session } } = await _supabaseClient.auth.getSession();
+  _authSession = session;
+  if (session) {
+    const { data: profile } = await _supabaseClient.from('profiles').select('role').eq('id', session.user.id).single();
+    _authProfile = profile;
+  } else {
+    document.getElementById('topbar-login-btn').style.display = '';
+  }
+  if (!isAdmin()) {
+    view().innerHTML = `<div class="card gate"><b>Admins only for now.</b><p class="muted" style="margin-top:6px">Mass casualty generation is in testing. ${session ? '' : 'Sign in with an admin account to use it.'}</p></div>`;
+    return;
+  }
+  const id = new URLSearchParams(location.search).get('incident');
+  if (id) showIncident(id); else showHome();
+}
+
+// ── home: past incidents + new incident form ────────────────────────────────
+async function showHome() {
+  draft = null;
+  history.replaceState(null, '', 'mci.html');
+  view().innerHTML = `
+    <div class="section-label">New incident</div>
+    <div class="card">
+      <label class="fl" for="inc-text">Describe the incident</label>
+      <textarea id="inc-text" placeholder="e.g. 4 patients involved in a 2 car head-on collision on a rural highway"></textarea>
+      <div class="row">
+        <div><label class="fl" for="inc-count">Number of patients (optional)</label>
+          <input type="number" id="inc-count" min="2" max="${MCI_MAX_PATIENTS}" placeholder="AI decides (2–${MCI_MAX_PATIENTS})"></div>
+        <div><label class="fl" for="inc-triage">Triage system</label>
+          <select id="inc-triage">${Object.entries(TRIAGE_SYSTEMS).map(([k, s]) => `<option value="${k}">${esc(s.label)}</option>`).join('')}</select></div>
+      </div>
+      <div class="btn-row"><button class="btn btn-primary" id="plan-btn" onclick="planIncident()">✦ Plan incident</button></div>
+      <div class="status" id="plan-status"></div>
+    </div>
+    <div class="section-label">Incidents</div>
+    <div class="card" id="inc-list"><span class="muted">Loading…</span></div>`;
+  try {
+    const rows = await sbFetch('mci_incidents?select=id,title,roster,created_at,creator_name&order=created_at.desc&limit=50');
+    const el = document.getElementById('inc-list');
+    if (!rows.length) { el.innerHTML = '<span class="muted">No incidents yet.</span>'; return; }
+    el.innerHTML = rows.map(r => {
+      const roster = r.roster || [];
+      const dev = roster.filter(p => p.kind === 'device').length;
+      return `<div class="inc-item" onclick="showIncident('${esc(r.id)}')">
+        <div><div class="t">${esc(r.title || 'Untitled incident')}</div>
+        <div class="s">${roster.length} patients · ${dev} on iPads · ${new Date(r.created_at).toLocaleDateString()}${r.creator_name ? ' · ' + esc(r.creator_name) : ''}</div></div>
+        <span class="go">Open →</span></div>`;
+    }).join('');
+  } catch (e) {
+    document.getElementById('inc-list').innerHTML = `<span class="status error">Could not load incidents: ${esc(e.message)}</span>`;
+  }
+}
+
+// ── stage 1: plan the incident (scene + roster) ─────────────────────────────
+function rosterCatalogue() {
+  return MCI_CAT_KEYS.map(cat => {
+    const keys = (CATEGORY_TO_CPG[cat] || []).filter(k => !NON_PRESENTATION_CPGS.has(k));
+    return `${cat}: ${keys.map(k => `${k} (${CPG_SUBTYPE_LABELS[k] || k})`).join(', ')}`;
+  }).join('\n');
+}
+
+async function planIncident(reuseInput) {
+  if (busy) return;
+  const input = reuseInput || {
+    text: document.getElementById('inc-text').value.trim(),
+    count: parseInt(document.getElementById('inc-count').value, 10) || null,
+    triage_system: document.getElementById('inc-triage').value
+  };
+  if (!input.text) { setStatus('plan-status', 'Describe the incident first.', true); return; }
+  if (input.count != null) input.count = Math.max(2, Math.min(MCI_MAX_PATIENTS, input.count));
+  const sys = triageSystem(input.triage_system);
+  busy = true; toggleBtns(true);
+  setStatus('plan-status', '✦ Planning the incident — usually 15–30 seconds…');
+  const system = `You plan mass casualty incident (MCI) exercises for ${isAvPack() ? 'Ambulance Victoria (AV) paramedic education' : 'clinical training use across paramedic, nursing, and medical education'}. Respond with valid JSON only — no markdown, no preamble.
+You are writing the incident and its patient roster only. Each patient's full clinical detail is written separately later from your sketch, so keep each sketch short and concrete.
+Rules:
+- Every patient's injuries or illness must follow physically from the mechanism and from where that person was in the scene (driver, front passenger, rear passenger, pedestrian, bystander, worker, resident). Say where they are in each summary.
+- Use a realistic spread of triage categories for this mechanism. Most incidents have more minor than critical patients; do not make everyone critical. Include a Dead patient only if the mechanism plausibly produces one.
+- Triage is by ${sys.label}. ${sys.sieve} Each patient's triage category must be the one that sieve actually produces from the findings in their summary, and the summary must mention the findings that place them there (can they walk; breathing; how fast; perfusion).
+- Ages and sexes should be varied and plausible for the scene. Include children only where the scene makes it plausible.
+- Hazards are things the crew must manage for scene safety (fuel leak, live wires, traffic, fire, gas, structural instability, chemical exposure). Use [] if none.
+- Australian setting, Australian English and Australian clinical terminology. Do not name the patients.
+- cat_key must be one of the category keys in the catalogue below, and cpg_key one of the condition keys listed under that same category (or null if none fits).
+Return exactly this JSON shape:
+{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there"}]}
+age is whole years as a number, or a string like "8 months" for an infant. gender is "Male" or "Female". triage is one of: ${sys.categories.map(c => c.key).join(', ')}.
+
+CATALOGUE (category key: condition keys):
+${rosterCatalogue()}`;
+  const user = `Incident: ${input.text}
+Number of patients: ${input.count ? `exactly ${input.count}` : `choose a realistic number for this incident, between 2 and ${MCI_MAX_PATIENTS}`}.`;
+  try {
+    const plan = await callClaudeJSON({ system, user, maxTokens: 3000, label: 'mci plan: ' + input.text.slice(0, 60) });
+    draft = normalisePlan(plan, input);
+    showPreview();
+  } catch (e) {
+    setStatus(document.getElementById('plan-status') ? 'plan-status' : 'preview-status', '✕ ' + e.message, true);
+  } finally { busy = false; toggleBtns(false); }
+}
+
+function normalisePlan(plan, input) {
+  const sys = triageSystem(input.triage_system);
+  const scene = plan.scene || {};
+  let patients = Array.isArray(plan.patients) ? plan.patients : [];
+  if (input.count) patients = patients.slice(0, input.count);
+  patients = patients.slice(0, MCI_MAX_PATIENTS);
+  const roster = patients.map((p, i) => {
+    const cat = MCI_CAT_KEYS.includes(p.cat_key) ? p.cat_key : 'Adult|Trauma';
+    const cpg = (CATEGORY_TO_CPG[cat] || []).includes(p.cpg_key) ? p.cpg_key : null;
+    const triage = sys.categories.some(c => c.key === p.triage) ? p.triage : 'P2';
+    const gender = /^f/i.test(p.gender || '') ? 'Female' : /^m/i.test(p.gender || '') ? 'Male' : 'Non-binary';
+    return {
+      slot: i + 1, cat_key: cat, cpg_key: cpg,
+      age: normaliseAge(p.age, cat), gender,
+      summary: String(p.summary || '').trim(),
+      triage_expected: triage, triage_reason: String(p.triage_reason || '').trim(),
+      kind: defaultKindFor(triage),
+      scenario_id: null, patient: null
+    };
+  });
+  rollNames(roster);
+  return {
+    input, triage_system: input.triage_system,
+    title: String(plan.title || '').trim() || 'Untitled incident',
+    scene: {
+      description: String(scene.description || '').trim(), mechanism: String(scene.mechanism || '').trim(),
+      location: String(scene.location || '').trim(),
+      hazards: Array.isArray(scene.hazards) ? scene.hazards.map(String).filter(Boolean) : [],
+      dispatch: String(scene.dispatch || '').trim(),
+      time_of_day: /^\d{1,2}:\d{2}$/.test(String(scene.time_of_day || '').trim()) ? String(scene.time_of_day).trim().padStart(5, '0') : '14:00'
+    },
+    roster
+  };
+}
+// Name/ethnicity/skin tone come from the same code-side roll the generator uses,
+// fixed at preview time so the preview shows who each patient is. Re-rolled for
+// a patient whose age/sex is edited.
+function rollNames(roster) {
+  roster.forEach(p => {
+    if (p.patient && p.patient.age === p.age && p.patient.gender === p.gender) return;
+    const r = ScenarioGen.randomAustralianPatient(p.cat_key.split('|')[0], p.age, p.gender);
+    p.patient = { name: r.name, gender: r.gender, age: r.age, ethnicity: r.ethnicity };
+  });
+}
+
+// ── preview ─────────────────────────────────────────────────────────────────
+function showPreview() {
+  const d = draft, sys = triageSystem(d.triage_system);
+  const devCount = d.roster.filter(p => p.kind === 'device').length;
+  view().innerHTML = `
+    <div class="section-label">Preview — nothing is saved until you generate</div>
+    <div class="card">
+      <label class="fl">Title</label><input type="text" value="${esc(d.title)}" oninput="draft.title=this.value">
+      <label class="fl">What the first crew sees</label><textarea oninput="draft.scene.description=this.value">${esc(d.scene.description)}</textarea>
+      <div class="row">
+        <div><label class="fl">Mechanism</label><input type="text" value="${esc(d.scene.mechanism)}" oninput="draft.scene.mechanism=this.value"></div>
+        <div><label class="fl">Location</label><input type="text" value="${esc(d.scene.location)}" oninput="draft.scene.location=this.value"></div>
+      </div>
+      <div class="row">
+        <div><label class="fl">Hazards (comma separated)</label><input type="text" value="${esc(d.scene.hazards.join(', '))}" oninput="draft.scene.hazards=this.value.split(',').map(s=>s.trim()).filter(Boolean)"></div>
+        <div style="flex:0 1 140px"><label class="fl">Arrival time</label><input type="text" value="${esc(d.scene.time_of_day)}" oninput="draft.scene.time_of_day=this.value.trim()"></div>
+      </div>
+      <label class="fl">Dispatch</label><input type="text" value="${esc(d.scene.dispatch)}" oninput="draft.scene.dispatch=this.value">
+    </div>
+    <div class="section-label">Roster — ${d.roster.length} patients · ${devCount} on iPads · ${esc(sys.label)}</div>
+    <div id="roster">${d.roster.map((p, i) => previewPatientHtml(p, i)).join('')}</div>
+    <div class="btn-row">
+      ${d.roster.length < MCI_MAX_PATIENTS ? '<button class="btn btn-ghost" onclick="addPatient()">＋ Add patient</button>' : ''}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="muted">Generating writes the incident, then a full scenario for each iPad patient (${devCount}). Walking wounded and deceased stay as roster entries.</div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="generatePatients()" ${devCount ? '' : 'disabled'}>✦ Generate ${devCount} patient${devCount === 1 ? '' : 's'}</button>
+        <button class="btn btn-ghost" onclick="planIncident(draft.input)">↻ Re-plan from scratch</button>
+        <button class="btn btn-ghost" onclick="showHome()">Cancel</button>
+      </div>
+      <div class="status" id="preview-status"></div>
+    </div>`;
+}
+function previewPatientHtml(p, i) {
+  const sys = triageSystem(draft.triage_system), tc = triageCat(draft.triage_system, p.triage_expected);
+  const cpgOpts = (CATEGORY_TO_CPG[p.cat_key] || []).filter(k => !NON_PRESENTATION_CPGS.has(k));
+  return `<div class="pt" style="border-left-color:${tc ? tc.colour : 'var(--border)'}">
+    <div class="pt-head">
+      <span class="slot">#${p.slot}</span>
+      <span class="who">${esc(p.patient?.name || '')} · ${esc(ageLabel(p.age))} ${esc(p.gender)}</span>
+      <span class="right"><button class="btn btn-danger" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="removePatient(${i})">Remove</button></span>
+    </div>
+    <div class="pt-edit">
+      <div><label>Triage</label><select onchange="setTriage(${i}, this.value)">${sys.categories.map(c => `<option value="${c.key}" ${c.key === p.triage_expected ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></div>
+      <div><label>Run as</label><select onchange="draft.roster[${i}].kind=this.value; showPreview()">${Object.entries(KIND_LABELS).map(([k, l]) => `<option value="${k}" ${k === p.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label>Age</label><input type="text" value="${esc(p.age)}" onchange="setAge(${i}, this.value)"></div>
+      <div><label>Sex</label><select onchange="setGender(${i}, this.value)">${['Male', 'Female', 'Non-binary'].map(g => `<option ${g === p.gender ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+      <div><label>Category</label><select onchange="setCat(${i}, this.value)">${MCI_CAT_KEYS.map(k => `<option value="${esc(k)}" ${k === p.cat_key ? 'selected' : ''}>${esc(k.replace('|', ' — '))}</option>`).join('')}</select></div>
+      <div><label>Condition</label><select onchange="draft.roster[${i}].cpg_key=this.value||null"><option value="">(none)</option>${cpgOpts.map(k => `<option value="${esc(k)}" ${k === p.cpg_key ? 'selected' : ''}>${esc(CPG_SUBTYPE_LABELS[k] || k)}</option>`).join('')}</select></div>
+    </div>
+    <textarea oninput="draft.roster[${i}].summary=this.value" style="min-height:56px">${esc(p.summary)}</textarea>
+    ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
+  </div>`;
+}
+function renumber() { draft.roster.forEach((p, i) => { p.slot = i + 1; }); }
+function setTriage(i, v) { const p = draft.roster[i]; p.triage_expected = v; p.kind = defaultKindFor(v); p.triage_reason = ''; showPreview(); }
+function setAge(i, v) { const p = draft.roster[i]; p.age = normaliseAge(/^\d+$/.test(v.trim()) ? parseInt(v, 10) : v, p.cat_key); rollNames(draft.roster); showPreview(); }
+function setGender(i, v) { draft.roster[i].gender = v; rollNames(draft.roster); showPreview(); }
+function setCat(i, v) { const p = draft.roster[i]; p.cat_key = v; if (!(CATEGORY_TO_CPG[v] || []).includes(p.cpg_key)) p.cpg_key = null; showPreview(); }
+function removePatient(i) { draft.roster.splice(i, 1); renumber(); showPreview(); }
+function addPatient() {
+  draft.roster.push({ slot: 0, cat_key: 'Adult|Trauma', cpg_key: null, age: 40, gender: 'Male', summary: '', triage_expected: 'P2', triage_reason: '', kind: 'device', scenario_id: null, patient: null });
+  renumber(); rollNames(draft.roster); showPreview();
+}
+
+// ── stage 2: save the incident, generate each iPad patient ──────────────────
+async function generatePatients() {
+  if (busy) return;
+  const d = draft;
+  if (d.roster.some(p => p.kind === 'device' && !p.summary.trim())) { setStatus('preview-status', 'Every iPad patient needs a summary.', true); return; }
+  busy = true; toggleBtns(true);
+  setStatus('preview-status', 'Saving incident…');
+  try {
+    const [row] = await sbFetch('mci_incidents', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: d.title.trim() || 'Untitled incident', scene: d.scene, triage_system: d.triage_system,
+        roster: d.roster.map(stripRosterForSave),
+        creator_uuid: _authSession?.user?.id || null,
+        creator_name: (_authProfile && _authProfile.display_name) || _authSession?.user?.email || null
+      })
+    });
+    draft = null;
+    history.replaceState(null, '', 'mci.html?incident=' + encodeURIComponent(row.id));
+    await runPatientGeneration(row, row.roster.filter(p => p.kind === 'device' && !p.scenario_id).map(p => p.slot));
+  } catch (e) {
+    setStatus('preview-status', '✕ ' + e.message, true);
+  } finally { busy = false; toggleBtns(false); }
+}
+function stripRosterForSave(p) {
+  return { slot: p.slot, kind: p.kind, cat_key: p.cat_key, cpg_key: p.cpg_key, age: p.age, gender: p.gender,
+    patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null };
+}
+
+// Generates the given roster slots (PATIENT_CONCURRENCY at a time), saving each
+// patient and the incident's roster as each finishes, so a failure part-way
+// leaves everything that succeeded in place and can be retried.
+async function runPatientGeneration(incident, slots) {
+  const state = {};
+  slots.forEach(s => { state[s] = 'queued'; });
+  const render = () => renderIncident(incident, state);
+  render();
+  const queue = slots.slice();
+  let rosterWrite = Promise.resolve();
+  const worker = async () => {
+    while (queue.length) {
+      const slot = queue.shift();
+      state[slot] = 'running'; render();
+      try {
+        const entry = incident.roster.find(p => p.slot === slot);
+        const scenarioId = await generateOnePatient(incident, entry);
+        entry.scenario_id = scenarioId;
+        state[slot] = 'done';
+        // serialise roster writes so two finishing together can't overwrite each other
+        rosterWrite = rosterWrite.then(() => sbFetch(`mci_incidents?id=eq.${encodeURIComponent(incident.id)}`, {
+          method: 'PATCH', prefer: 'return=minimal',
+          body: JSON.stringify({ roster: incident.roster, updated_at: new Date().toISOString() })
+        }));
+        await rosterWrite;
+      } catch (e) {
+        console.error('MCI patient', slot, e);
+        state[slot] = 'error:' + e.message;
+      }
+      render();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PATIENT_CONCURRENCY, slots.length) }, worker));
+}
+
+function patientSeed(incident, p) {
+  const sys = triageSystem(incident.triage_system), tc = triageCat(incident.triage_system, p.triage_expected);
+  const s = incident.scene || {};
+  const total = (incident.roster || []).length;
+  return `MASS CASUALTY INCIDENT — this patient is patient ${p.slot} of ${total} at the same incident. Other crews are managing the other patients: write about THIS patient only, though they may mention the others as context.
+Incident: ${incident.title}. ${s.description || ''}
+Mechanism: ${s.mechanism || 'not stated'}. Location: ${s.location || 'not stated'}. Scene hazards: ${(s.hazards || []).length ? s.hazards.join('; ') : 'none'}.
+Crew arrival time: ${s.time_of_day} — vitals.TimeOfDay must be exactly "${s.time_of_day}".
+This patient: ${ageLabel(p.age)} ${p.gender}. ${p.summary}
+Triage category (${sys.label}): ${tc ? tc.label : p.triage_expected}. ${sys.sieve} The vitals, GCS and whether the patient can walk MUST produce exactly this category when run through that sieve — this is what the crew's triage will be marked against.
+caller_hx: what a bystander, another patient or the first person on scene said about this patient. arrival_hx: what the crew sees on reaching this patient within the scene. For the dispatch field, keep the required format, using this patient's own age, sex and complaint.`;
+}
+
+async function generateOnePatient(incident, p) {
+  const isAv = isAvPack();
+  const [category, subcategory] = p.cat_key.split('|');
+  const cpgKeys = p.cpg_key ? [p.cpg_key] : [];
+  const cpgContext = ScenarioGen.cpgContextForKeys(cpgKeys, isAv, CPG_PACKAGES, CPG_SUBTYPE_LABELS);
+  const patient = { ...p.patient };
+  const { systemPrompt, userPrompt, kqCount } = ScenarioGen.buildScenarioPrompts({
+    category, subcategory, complaint: patientSeed(incident, p),
+    complexity: p.triage_expected === 'P1' || p.triage_expected === 'Dead' ? 'high-acuity' : 'standard',
+    patient, cpgContext, toxSubtypeHint: null, isAvPack: isAv,
+    additionalCpgCatalogue: () => ScenarioGen.additionalCpgCatalogue(CPG_PACKAGES, cpgKeys)
+  });
+  const scenario = await callClaudeJSON({ system: systemPrompt, user: userPrompt, maxTokens: 4000, label: `mci patient ${p.slot}: ${incident.title}`.slice(0, 80) });
+  if (Array.isArray(scenario.kq) && scenario.kq.length > kqCount) scenario.kq = scenario.kq.slice(0, kqCount);
+  // Same post-processing as generator.html: extra-CPG validation, then the shared normaliser.
+  const primary = (scenario.cpg || '').split(/[,/]/).map(c => c.trim()).filter(Boolean);
+  const valid = new Set(Object.values(CPG_PACKAGES).map(x => x?.cpg).filter(Boolean));
+  const extras = [...new Set((Array.isArray(scenario.additional_cpgs) ? scenario.additional_cpgs : []).map(c => String(c).trim()).filter(c => c && valid.has(c) && !primary.includes(c)))];
+  scenario.extra_cpgs = extras;
+  if (extras.length) scenario.cpg = [...primary, ...extras].join(', ');
+  delete scenario.additional_cpgs;
+  const { demographicsMismatch } = ScenarioGen.normaliseGeneratedScenario(scenario, patient);
+  if (demographicsMismatch) console.warn('MCI patient', p.slot, 'demographics mismatch — check dispatch vs patient_meta');
+  if (p.cpg_key) scenario.scenario_type = p.cpg_key;
+  const id = 'mci_' + Date.now() + '_' + p.slot;
+  await sbFetch('mci_scenarios', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify(mciScenarioRow(scenario, id, incident.id, p.slot, isAv)) });
+  return id;
+}
+// Same column set as generator.html's toRow(), into mci_scenarios.
+function mciScenarioRow(s, id, incidentId, slot, isAv) {
+  return {
+    id, incident_id: incidentId, roster_slot: slot,
+    title: s.title || '', subtitle: s.subtitle || '', category: s.category || 'Custom', subcategory: s.subcategory || '',
+    scenario_type: s.scenario_type || null, type: s.type || 'medical', cpg: s.cpg || '', level: s.level || 'C/D',
+    dispatch: s.dispatch || '', vitals: s.vitals || {}, extra_cpgs: s.extra_cpgs || [],
+    caller_hx: s.caller_hx || '', arrival_hx: s.arrival_hx || '', hx: s.hx || {},
+    medical_conditions: s.medical_conditions || [], medications: s.medications || [], allergies: s.allergies || '',
+    rsa: s.rsa || {}, ra: s.ra || {}, ps_exposure: s.ps_exposure || '', social: s.social || '',
+    secondary_survey: s.secondary_survey || {}, flags: s.flags || [], ddx: s.ddx || [], provisional: s.provisional || '',
+    life_threats: s.life_threats || [], kq: s.kq || [], patient_meta: s.patient_meta || {},
+    creator_uuid: _authSession?.user?.id || '', creator_name: (_authProfile && _authProfile.display_name) || _authSession?.user?.email || 'Anonymous',
+    ai_generated: true, is_builtin: false, origin_pack: isAv ? 'av' : 'none', pack_overlays: {}
+  };
+}
+
+// ── incident view ───────────────────────────────────────────────────────────
+async function showIncident(id) {
+  history.replaceState(null, '', 'mci.html?incident=' + encodeURIComponent(id));
+  view().innerHTML = '<div class="card muted">Loading incident…</div>';
+  try {
+    const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}&select=*`);
+    if (!inc) { view().innerHTML = '<div class="card">Incident not found. <a href="mci.html">Back</a></div>'; return; }
+    renderIncident(inc, {});
+  } catch (e) {
+    view().innerHTML = `<div class="card status error">Could not load incident: ${esc(e.message)}</div>`;
+  }
+}
+function renderIncident(inc, genState) {
+  const sys = triageSystem(inc.triage_system), s = inc.scene || {};
+  const roster = inc.roster || [];
+  const missing = roster.filter(p => p.kind === 'device' && !p.scenario_id && !/^(queued|running)$/.test(genState[p.slot] || '')).map(p => p.slot);
+  const running = Object.values(genState).some(v => v === 'queued' || v === 'running');
+  const counts = sys.categories.map(c => ({ c, n: roster.filter(p => p.triage_expected === c.key).length })).filter(x => x.n);
+  view().innerHTML = `
+    <div class="btn-row" style="margin:0 0 12px"><button class="btn btn-ghost" onclick="showHome()">← All incidents</button></div>
+    <div class="card">
+      <h2 style="font-size:20px;margin-bottom:8px">${esc(inc.title)}</h2>
+      <p style="margin-bottom:10px">${esc(s.description)}</p>
+      <dl class="scene-dl">
+        <dt>Dispatch</dt><dd>${esc(s.dispatch)}</dd>
+        <dt>Mechanism</dt><dd>${esc(s.mechanism)}</dd>
+        <dt>Location</dt><dd>${esc(s.location)}</dd>
+        <dt>Hazards</dt><dd>${(s.hazards || []).length ? esc(s.hazards.join(' · ')) : '—'}</dd>
+        <dt>Arrival</dt><dd>${esc(s.time_of_day)}</dd>
+        <dt>Triage</dt><dd>${esc(sys.label)} — ${counts.map(x => `<span class="triage" style="background:${x.c.colour}">${esc(x.c.key)}</span> ×${x.n}`).join(' ')}</dd>
+      </dl>
+    </div>
+    <div class="section-label">Roster — correct triage shown for the controller only</div>
+    ${roster.map(p => incidentPatientHtml(inc, p, genState[p.slot])).join('')}
+    <div class="btn-row">
+      ${missing.length && !running ? `<button class="btn btn-primary" onclick="retryMissing('${esc(inc.id)}')">✦ Generate ${missing.length} remaining patient${missing.length === 1 ? '' : 's'}</button>` : ''}
+      ${running ? '<span class="muted">Generating patients — usually 30–60 seconds each, up to 3 at a time. Keep this page open.</span>' : ''}
+      ${!running ? `<button class="btn btn-danger" onclick="deleteIncident('${esc(inc.id)}')">Delete incident</button>` : ''}
+    </div>`;
+}
+function incidentPatientHtml(inc, p, st) {
+  const tc = triageCat(inc.triage_system, p.triage_expected);
+  let right = '';
+  if (p.kind === 'device') {
+    if (p.scenario_id) right = `<a class="link-btn" href="sim_control.html?mode=mci&scenario=${encodeURIComponent(p.scenario_id)}">Open live control →</a>`;
+    else if (st === 'queued') right = '<span class="gen-state run">Queued</span>';
+    else if (st === 'running') right = '<span class="gen-state run">Generating…</span>';
+    else if (st && st.startsWith('error:')) right = `<span class="gen-state err" title="${esc(st.slice(6))}">Failed — ${esc(st.slice(6)).slice(0, 80)}</span>`;
+    else right = '<span class="gen-state err">Not generated</span>';
+  }
+  return `<div class="pt" style="border-left-color:${tc ? tc.colour : 'var(--border)'}">
+    <div class="pt-head">
+      <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
+      <span class="slot">#${p.slot}</span>
+      <span class="who">${esc(p.patient?.name || '')} · ${esc(ageLabel(p.age))} ${esc(p.gender)}</span>
+      <span class="kind">${esc(KIND_LABELS[p.kind] || p.kind)}</span>
+      <span class="right">${right}</span>
+    </div>
+    <div>${esc(p.summary)}</div>
+    ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
+  </div>`;
+}
+async function retryMissing(id) {
+  if (busy) return;
+  busy = true;
+  try {
+    const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}&select=*`);
+    await runPatientGeneration(inc, inc.roster.filter(p => p.kind === 'device' && !p.scenario_id).map(p => p.slot));
+  } catch (e) { alert(e.message); } finally { busy = false; }
+}
+async function deleteIncident(id) {
+  const ok = window.AVNav && AVNav.confirmModal
+    ? await AVNav.confirmModal({ title: 'Delete incident?', message: 'This deletes the incident and every generated patient in it. It cannot be undone.', confirmLabel: 'Delete', danger: true })
+    : confirm('Delete this incident and every generated patient in it?');
+  if (!ok) return;
+  try { await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', prefer: 'return=minimal' }); showHome(); }
+  catch (e) { alert('Delete failed: ' + e.message); }
+}
+
+// ── small UI bits ───────────────────────────────────────────────────────────
+function setStatus(id, msg, isError) { const el = document.getElementById(id); if (!el) return; el.className = 'status' + (isError ? ' error' : ''); el.textContent = msg; }
+function toggleBtns(dis) { document.querySelectorAll('#view .btn').forEach(b => { b.disabled = dis; }); }
+
+boot();
+</script>
+<script src="nav.js"></script>
+</body>
+</html>
