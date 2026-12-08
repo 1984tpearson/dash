@@ -294,9 +294,10 @@ Rules:
 - Ages and sexes should be varied and plausible for the scene. Include children only where the scene makes it plausible.
 - Hazards are things the crew must manage for scene safety (fuel leak, live wires, traffic, fire, gas, structural instability, chemical exposure). Use [] if none.
 - Australian setting, Australian English and Australian clinical terminology. Do not name the patients.
+- family: give patients who are related AND would share a surname (a parent and their children, siblings) the same short label, e.g. "A", and a second such family "B". Use null for everyone else, including a spouse who may have kept their own surname.
 - cat_key must be one of the category keys in the catalogue below, and cpg_key one of the condition keys listed under that same category (or null if none fits).
 Return exactly this JSON shape:
-{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there"}]}
+{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there","family":null}]}
 age is whole years as a number, or a string like "8 months" for an infant. gender is "Male" or "Female". triage is one of: ${sys.categories.map(c => c.key).join(', ')}.
 
 CATALOGUE (category key: condition keys):
@@ -329,6 +330,7 @@ function normalisePlan(plan, input) {
       summary: String(p.summary || '').trim(),
       triage_expected: triage, triage_reason: String(p.triage_reason || '').trim(),
       kind: defaultKindFor(triage),
+      family: normaliseFamily(p.family),
       scenario_id: null, patient: null
     };
   });
@@ -348,12 +350,31 @@ function normalisePlan(plan, input) {
 }
 // Name/ethnicity/skin tone come from the same code-side roll the generator uses,
 // fixed at preview time so the preview shows who each patient is. Re-rolled for
-// a patient whose age/sex is edited.
+// a patient whose age, sex or family is edited. Patients in the same family
+// share the first member's surname and name background (and so the skin-tone
+// lean that follows from it) rather than each rolling an unrelated name.
+function normaliseFamily(v) {
+  const f = String(v == null ? '' : v).trim().toUpperCase().slice(0, 12);
+  return f && f !== 'NULL' && f !== 'NONE' ? f : null;
+}
 function rollNames(roster) {
+  const heads = {};
   roster.forEach(p => {
-    if (p.patient && p.patient.age === p.age && p.patient.gender === p.gender) return;
-    const r = ScenarioGen.randomAustralianPatient(p.cat_key.split('|')[0], p.age, p.gender);
-    p.patient = { name: r.name, gender: r.gender, age: r.age, ethnicity: r.ethnicity };
+    const head = p.family ? heads[p.family] : null;
+    const valid = p.patient && p.patient.age === p.age && p.patient.gender === p.gender &&
+      (p.patient.family || null) === p.family &&
+      (!head || (p.patient.last === head.last && p.patient.ethnicity === head.ethnicity));
+    if (!valid) {
+      let r;
+      if (head) r = ScenarioGen.nameForEthnicity(head.ethnicity, p.gender, head.last);
+      else {
+        const rolled = ScenarioGen.randomAustralianPatient(p.cat_key.split('|')[0], p.age, p.gender);
+        const parts = rolled.name.split(' ');
+        r = { full: rolled.name, last: parts.slice(1).join(' '), ethnicity: rolled.ethnicity };
+      }
+      p.patient = { name: r.full, last: r.last, gender: p.gender, age: p.age, ethnicity: r.ethnicity, family: p.family };
+    }
+    if (p.family && !heads[p.family]) heads[p.family] = p.patient;
   });
 }
 
@@ -406,6 +427,7 @@ function previewPatientHtml(p, i) {
       <div><label>Age</label><input type="text" value="${esc(p.age)}" onchange="setAge(${i}, this.value)"></div>
       <div><label>Sex</label><select onchange="setGender(${i}, this.value)">${['Male', 'Female', 'Non-binary'].map(g => `<option ${g === p.gender ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
       <div><label>Category</label><select onchange="setCat(${i}, this.value)">${MCI_CAT_KEYS.map(k => `<option value="${esc(k)}" ${k === p.cat_key ? 'selected' : ''}>${esc(k.replace('|', ' — '))}</option>`).join('')}</select></div>
+      <div><label>Family</label><input type="text" value="${esc(p.family || '')}" placeholder="—" onchange="setFamily(${i}, this.value)"></div>
       <div><label>Condition</label><select onchange="draft.roster[${i}].cpg_key=this.value||null"><option value="">(none)</option>${cpgOpts.map(k => `<option value="${esc(k)}" ${k === p.cpg_key ? 'selected' : ''}>${esc(CPG_SUBTYPE_LABELS[k] || k)}</option>`).join('')}</select></div>
     </div>
     <textarea oninput="draft.roster[${i}].summary=this.value" style="min-height:56px">${esc(p.summary)}</textarea>
@@ -415,11 +437,12 @@ function previewPatientHtml(p, i) {
 function renumber() { draft.roster.forEach((p, i) => { p.slot = i + 1; }); }
 function setTriage(i, v) { const p = draft.roster[i]; p.triage_expected = v; p.kind = defaultKindFor(v); p.triage_reason = ''; showPreview(); }
 function setAge(i, v) { const p = draft.roster[i]; p.age = normaliseAge(/^\d+$/.test(v.trim()) ? parseInt(v, 10) : v, p.cat_key); rollNames(draft.roster); showPreview(); }
+function setFamily(i, v) { draft.roster[i].family = normaliseFamily(v); rollNames(draft.roster); showPreview(); }
 function setGender(i, v) { draft.roster[i].gender = v; rollNames(draft.roster); showPreview(); }
 function setCat(i, v) { const p = draft.roster[i]; p.cat_key = v; if (!(CATEGORY_TO_CPG[v] || []).includes(p.cpg_key)) p.cpg_key = null; showPreview(); }
-function removePatient(i) { draft.roster.splice(i, 1); renumber(); showPreview(); }
+function removePatient(i) { draft.roster.splice(i, 1); renumber(); rollNames(draft.roster); showPreview(); }
 function addPatient() {
-  draft.roster.push({ slot: 0, cat_key: 'Adult|Trauma', cpg_key: null, age: 40, gender: 'Male', summary: '', triage_expected: 'P2', triage_reason: '', kind: 'device', scenario_id: null, patient: null });
+  draft.roster.push({ slot: 0, cat_key: 'Adult|Trauma', cpg_key: null, age: 40, gender: 'Male', summary: '', triage_expected: 'P2', triage_reason: '', kind: 'device', family: null, scenario_id: null, patient: null });
   renumber(); rollNames(draft.roster); showPreview();
 }
 
@@ -449,7 +472,7 @@ async function generatePatients() {
 }
 function stripRosterForSave(p) {
   return { slot: p.slot, kind: p.kind, cat_key: p.cat_key, cpg_key: p.cpg_key, age: p.age, gender: p.gender,
-    patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null };
+    family: p.family || null, patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null };
 }
 
 // Generates the given roster slots (PATIENT_CONCURRENCY at a time), saving each
@@ -601,6 +624,7 @@ function incidentPatientHtml(inc, p, st) {
       <span class="slot">#${p.slot}</span>
       <span class="who">${esc(p.patient?.name || '')} · ${esc(ageLabel(p.age))} ${esc(p.gender)}</span>
       <span class="kind">${esc(KIND_LABELS[p.kind] || p.kind)}</span>
+      ${p.family ? `<span class="kind">Family ${esc(p.family)}</span>` : ''}
       <span class="right">${right}</span>
     </div>
     <div>${esc(p.summary)}</div>

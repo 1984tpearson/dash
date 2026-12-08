@@ -98,6 +98,19 @@ function weightedRandomName(gender) {
   return { first, last, full: `${first} ${last}`, ethnicity: chosenKey };
 }
 
+// A name from one specific pool, for patients who must share a background and
+// surname with someone else (a family in an MCI). lastName, when given, is used
+// as-is. Same shape as weightedRandomName(). Unknown ethnicity -> anglo pool.
+function nameForEthnicity(ethnicity, gender, lastName) {
+  const key = NAME_POOLS[ethnicity] ? ethnicity : 'anglo';
+  const pool = NAME_POOLS[key];
+  const gKey = gender === 'Male' ? 'male' : gender === 'Female' ? 'female' : 'nb';
+  const firstArr = pool[gKey] || pool.male;
+  const first = firstArr[Math.floor(Math.random() * firstArr.length)];
+  const last = lastName || pool.last[Math.floor(Math.random() * pool.last.length)];
+  return { first, last, full: `${first} ${last}`, ethnicity: key };
+}
+
 // ageOverride/genderOverride (optional) come from
 // parseExplicitDemographicsFromComplaint() below — when the user typed an
 // explicit age/gender into the complaint/seed box, that wins over the
@@ -571,7 +584,7 @@ function additionalCpgCatalogue(packages, excludeKeys) {
 }
 
 window.ScenarioGen = {
-  NAME_POOLS, weightedRandomName, randomAustralianPatient, parseExplicitDemographicsFromComplaint,
+  NAME_POOLS, weightedRandomName, nameForEthnicity, randomAustralianPatient, parseExplicitDemographicsFromComplaint,
   SKIN_TONE_SWATCHES, SKIN_TONE_LEAN, pickSkinToneForEthnicity,
   SCENARIO_JSON_TEMPLATE, parseFirstJSON,
   buildScenarioPrompts, normaliseGeneratedScenario, cpgContextForKeys, additionalCpgCatalogue
