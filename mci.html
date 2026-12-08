@@ -140,8 +140,8 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .pr-state { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
 .pr-vitals { display: contents; }
 .pr-btns { display: flex; gap: 6px; }
-.ipad { font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: var(--light); color: var(--grey); border: 1px solid var(--border); white-space: nowrap; }
-.ipad.on { background: var(--green-light); color: var(--green); border-color: #b5e2c2; }
+.joined { font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: var(--light); color: var(--grey); border: 1px solid var(--border); white-space: nowrap; }
+.joined.on { background: var(--green-light); color: var(--green); border-color: #b5e2c2; }
 .vc { text-align: center; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; border-radius: 6px; padding: 2px 0; }
 .vc.rh { font-size: 12px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; color: var(--grey); }
 .vc.static { opacity: 0.5; }
@@ -244,7 +244,7 @@ function triageCat(sys, key) { return triageSystem(sys).categories.find(c => c.k
 
 // kind: 'device' = full generated patient, run live on an iPad;
 // 'walking' = walking wounded; 'deceased' — both roster-only.
-const KIND_LABELS = { device: 'iPad patient', walking: 'Walking wounded', deceased: 'Deceased' };
+const KIND_LABELS = { device: 'Device patient', walking: 'Walking wounded', deceased: 'Deceased' };
 function defaultKindFor(triage) { return triage === 'P3' ? 'walking' : triage === 'Dead' ? 'deceased' : 'device'; }
 
 // Categories a patient in an MCI can plausibly sit under. Maternity/Newborn/
@@ -359,7 +359,7 @@ async function showHome() {
       const dev = roster.filter(p => p.kind === 'device').length;
       return `<div class="inc-item" onclick="showIncident('${esc(r.id)}')">
         <div><div class="t">${esc(r.title || 'Untitled incident')}</div>
-        <div class="s">${roster.length} patients · ${dev} on iPads · ${new Date(r.created_at).toLocaleDateString()}${r.creator_name ? ' · ' + esc(r.creator_name) : ''}</div></div>
+        <div class="s">${roster.length} patients · ${dev} on devices · ${new Date(r.created_at).toLocaleDateString()}${r.creator_name ? ' · ' + esc(r.creator_name) : ''}</div></div>
         <span class="go">Open →</span></div>`;
     }).join('');
   } catch (e) {
@@ -515,13 +515,13 @@ function showPreview() {
       </div>
       <label class="fl">Dispatch</label><input type="text" value="${esc(d.scene.dispatch)}" oninput="draft.scene.dispatch=this.value">
     </div>
-    <div class="section-label">Roster — ${d.roster.length} patients · ${devCount} on iPads · ${esc(sys.label)}</div>
+    <div class="section-label">Roster — ${d.roster.length} patients · ${devCount} on devices · ${esc(sys.label)}</div>
     <div id="roster">${d.roster.map((p, i) => previewPatientHtml(p, i)).join('')}</div>
     <div class="btn-row">
       ${d.roster.length < MCI_MAX_PATIENTS ? '<button class="btn btn-ghost" onclick="addPatient()">＋ Add patient</button>' : ''}
     </div>
     <div class="card" style="margin-top:16px">
-      <div class="muted">Generating writes the incident, then a full scenario for each iPad patient (${devCount}). Walking wounded and deceased stay as roster entries.</div>
+      <div class="muted">Generating writes the incident, then a full scenario for each device patient (${devCount}). Walking wounded and deceased stay as roster entries.</div>
       <div class="btn-row">
         <button class="btn btn-primary" onclick="generatePatients()" ${devCount ? '' : 'disabled'}>✦ Generate ${devCount} patient${devCount === 1 ? '' : 's'}</button>
         <button class="btn btn-ghost" onclick="planIncident(draft.input)">↻ Re-plan from scratch</button>
@@ -591,7 +591,7 @@ function addPatient() {
 async function generatePatients() {
   if (busy) return;
   const d = draft;
-  if (d.roster.some(p => p.kind === 'device' && !p.summary.trim())) { setStatus('preview-status', 'Every iPad patient needs a summary.', true); return; }
+  if (d.roster.some(p => p.kind === 'device' && !p.summary.trim())) { setStatus('preview-status', 'Every device patient needs a summary.', true); return; }
   busy = true; toggleBtns(true);
   setStatus('preview-status', 'Saving incident…');
   try {
@@ -817,7 +817,7 @@ function renderIncident(inc, genState) {
     </div>
     ${running ? `<div class="run-strip"><span class="muted">Generating patients — usually 30–60 seconds each, up to 3 at a time. Keep this page open.</span></div>`
       : `<div id="run-card" class="run-strip"><div id="run-controls"></div>
-          <div class="qr-box" onclick="showQrLarge()" title="Tap to enlarge"><canvas id="join-qr"></canvas><span>Scan on each iPad,<br>then tap its patient</span></div></div>`}
+          <div class="qr-box" onclick="showQrLarge()" title="Tap to enlarge"><canvas id="join-qr"></canvas><span>Scan on each patient device,<br>then tap its patient</span></div></div>`}
     ${missing.length && !running ? `<div class="gen-note"><button class="btn btn-primary btn-sm" onclick="retryMissing('${esc(inc.id)}')">✦ Generate ${missing.length} remaining patient${missing.length === 1 ? '' : 's'}</button></div>` : ''}
     <div id="pt-grid" class="pt-grid"></div>
     <div id="minor-row" class="minor-row"></div>`;
@@ -839,7 +839,7 @@ function renderLive() {
     grid.innerHTML = devices.length
       ? `<div class="prow phead"><span></span><span>Patient</span><span>Status</span><span>Condition</span><span>HR</span><span>BP</span><span>SpO₂</span><span>RR</span><span>GCS</span><span class="c-et">EtCO₂</span><span class="c-rh">Rhythm</span><span></span></div>`
         + devices.map(p => patientRowHtml(inc, p)).join('')
-      : '<div class="muted">No iPad patients in this incident.</div>';
+      : '<div class="muted">No device patients in this incident.</div>';
   }
   const minor = document.getElementById('minor-row');
   if (minor) {
@@ -919,7 +919,7 @@ function patientRowHtml(inc, p) {
   if (x) {
     const st = sessionState(x);
     state = `<span class="st-pill" style="background:${st.colour}">${st.label}</span> <span class="muted" id="pt-time-${p.slot}">${sessionElapsed(x)}</span>
-      <span class="ipad ${x.patient_connected ? 'on' : ''}" title="${x.patient_connected ? 'An iPad has joined this patient' : 'No iPad yet'}">${x.patient_connected ? 'iPad ✓' : 'No iPad'}</span>`;
+      <span class="joined ${x.patient_connected ? 'on' : ''}" title="${x.patient_connected ? 'A device has joined as this patient' : 'No device has joined as this patient yet'}">${x.patient_connected ? 'Joined ✓' : 'Not joined'}</span>`;
   } else if (!p.scenario_id) {
     state = gs === 'queued' ? '<span class="gen-state run">Queued</span>'
       : gs === 'running' ? '<span class="gen-state run">Generating…</span>'
@@ -989,7 +989,7 @@ function renderJoinQr() { drawQr(document.getElementById('join-qr'), 92); }
 function showQrLarge() {
   openModal(`<div style="text-align:center"><h3 style="margin-bottom:8px">Join an incident patient</h3>
     <canvas id="join-qr-large"></canvas>
-    <div class="muted" style="margin-top:8px">Scan on each iPad, then tap the patient that iPad is playing.</div>
+    <div class="muted" style="margin-top:8px">Scan on each patient device, then tap the patient that device is playing.</div>
     <div class="join-url" style="margin-top:8px">${esc(joinUrl())}</div></div>`);
   drawQr(document.getElementById('join-qr-large'), 320);
 }
@@ -1060,12 +1060,12 @@ function sessionElapsed(x) {
 
 function runControlsHtml(inc) {
   const devices = (inc.roster || []).filter(p => p.kind === 'device' && p.scenario_id);
-  if (!devices.length) return '<span class="muted">Generate the iPad patients to launch a run.</span>';
+  if (!devices.length) return '<span class="muted">Generate the device patients to launch a run.</span>';
   const run = _run && _run.id ? _run : null;
   const dis = _runBusy ? 'disabled' : '';
   if (!runIsLive(run)) {
     return `<div class="rc-title">Live run</div>
-      <div class="muted">${run ? `Last run ended ${esc(new Date(run.sessions[0].ended_at || run.sessions[0].created_at).toLocaleString('en-AU'))}. ` : ''}Launching creates a session for each of the ${devices.length} iPad patient${devices.length === 1 ? '' : 's'}, paused at time zero until you press Start all.</div>
+      <div class="muted">${run ? `Last run ended ${esc(new Date(run.sessions[0].ended_at || run.sessions[0].created_at).toLocaleString('en-AU'))}. ` : ''}Launching creates a session for each of the ${devices.length} device patient${devices.length === 1 ? '' : 's'}, paused at time zero until you press Start all.</div>
       <div class="btn-row"><button class="btn btn-primary" onclick="launchRun()" ${dis}>▶ ${run ? 'Launch a new run' : 'Launch run'}</button></div>
       <div class="status" id="run-status"></div>`;
   }
@@ -1075,7 +1075,7 @@ function runControlsHtml(inc) {
   const missing = devices.filter(p => !have.has(p.scenario_id));
   const joined = run.sessions.filter(x => x.patient_connected).length;
   const summary = anyRunning ? 'Running' : anyPaused ? 'Paused' : anyReady ? 'Ready — not started' : 'Ended';
-  return `<div class="rc-title">Live run · ${summary} <span class="muted">· ${joined}/${run.sessions.length} iPads joined</span></div>
+  return `<div class="rc-title">Live run · ${summary} <span class="muted">· ${joined}/${run.sessions.length} devices joined</span></div>
     <div class="btn-row">
       ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${dis}>▶ Start all</button>` : ''}
       ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${dis}>⏸ Pause all</button>` : ''}

@@ -1325,6 +1325,9 @@ Decisions that shape everything else:
 - **Triage is SMART**, stored as `mci_incidents.triage_system` so other systems
   can be added later. Students use physical tags; the tool only holds the
   correct category, for the controller.
+- **Say "device", never "iPad", in anything a user sees.** Tim designs for
+  iPads but the patient page runs on any tablet, computer or phone; the code
+  comments and these notes say iPad only as shorthand.
 - **`sim_patient.html` is used unchanged** apart from the table switch. Tim was
   explicit: no MCI-specific patient view, so a change to the patient page never
   has to be made twice. Voice stays as it is; the same-room mic cross-talk
@@ -1414,7 +1417,7 @@ session with ONE shared timestamp and the same arithmetic as `toggleRun()` /
 just picks the new state up on its next poll (external End locks it and shows
 View Debrief, but does not pop the debrief). Every run is kept; the newest is
 the one the page controls. The iPad picker is on `sim_patient.html`'s join
-screen only (unfinished runs from the last 12 hours); its "iPad joined" tag is
+screen only (unfinished runs from the last 12 hours); its "Device joined" tag is
 `patient_connected`, which is never cleared, so it is a hint, not a lock.
 `sim_control.html` in MCI mode shows **← Back to incident** (no leave-confirm).
 
@@ -1428,7 +1431,7 @@ The table is one CSS grid with each row a `subgrid`, so the header and every row
 share column widths; padding on a subgrid comes out of its edge tracks, which is
 why the row's side padding sits on its first and last cells. Below 1000px wide
 (iPad portrait) each row wraps onto a second line holding labelled vitals. Each
-row shows triage, name, run state, iPad joined, the
+row shows triage, name, run state, whether a device has joined, the
 scenario's `provisional` and `life_threats`, and vitals computed **here** from
 the session row with the same `SimEngine.getVitals` / `getSimNow` maths the sim
 pages use (refreshed every second; rows re-polled every 3s). Before a run a row

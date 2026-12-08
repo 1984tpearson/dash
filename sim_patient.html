@@ -1594,7 +1594,7 @@ async function loadMciPicker() {
         + items.map(x => {
           const sc = scenById[x.scenario_id] || {}, meta = sc.patient_meta || {};
           const who = `#${sc.roster_slot || '?'} ${escH(meta.name || 'Patient')}${meta.age != null ? ` · ${escH(meta.age)}${typeof meta.age === 'number' ? 'yo' : ''}` : ''}${meta.gender ? ' ' + escH(meta.gender) : ''}`;
-          return `<button onclick="connectSession('${escH(x.session_code)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 12px;margin-bottom:6px;font-size:15px;font-weight:600;color:#0f172a;background:#f1f5f9;border:1px solid #d7dee6;border-radius:8px;cursor:pointer;text-align:left;"><span>${who}</span>${x.patient_connected ? '<span style="font-size:11px;font-weight:700;color:#b45309;white-space:nowrap;">iPad joined</span>' : ''}</button>`;
+          return `<button onclick="connectSession('${escH(x.session_code)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 12px;margin-bottom:6px;font-size:15px;font-weight:600;color:#0f172a;background:#f1f5f9;border:1px solid #d7dee6;border-radius:8px;cursor:pointer;text-align:left;"><span>${who}</span>${x.patient_connected ? '<span style="font-size:11px;font-weight:700;color:#b45309;white-space:nowrap;">Device joined</span>' : ''}</button>`;
         }).join('');
     }).join('') + '<div style="font-size:12px;color:#64748b;text-align:center;margin-top:6px;">Or enter the patient\'s code:</div>';
   } catch (e) {
