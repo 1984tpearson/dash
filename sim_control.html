@@ -342,7 +342,6 @@ body.deep-loading #create-panel { visibility: hidden; }
         </div>
       </div>
       <button class="btn" id="create-session-btn" onclick="createSession()">Create Session</button>
-      <button class="btn btn-secondary" id="regen-timeline-btn" style="display:none;margin-left:8px;" onclick="regenerateScenarioTimeline()">Regenerate Timeline (Admin)</button>
       <div id="create-status" class="muted" style="margin-top:8px;"></div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
         <p class="muted" style="margin-bottom:8px;">Already running a session on a patient device? Join it by code instead of creating a new one — this tab has to be attached to the same session or nothing the crew says or does reaches the Log.</p>
@@ -389,6 +388,7 @@ body.deep-loading #create-panel { visibility: hidden; }
             <button class="btn btn-start" id="run-btn" onclick="toggleRun()">Start Scenario</button>
             <button class="btn" id="end-scenario-btn" style="background:var(--red);display:none;" onclick="endScenario()">End Scenario</button>
             <button class="btn btn-secondary" id="view-debrief-btn" style="display:none;" onclick="showDebrief()">View Debrief</button>
+            <button class="btn btn-secondary" id="regen-timeline-btn" style="display:none;" onclick="openRegenTimelineModal()" title="Admin only, before Start: re-project this scenario's untreated vitals course, optionally with guidance">Regenerate Scenario</button>
             <label style="margin:0;"><input type="checkbox" id="instant-toggle" onchange="updateInstantMode()"> Instant Mode</label>
           </div>
           <div class="row" style="margin-top:12px;flex-wrap:wrap;">
@@ -517,6 +517,22 @@ body.deep-loading #create-panel { visibility: hidden; }
     <p class="muted" style="margin-bottom:10px;">Nothing before "now" is ever touched — only the future can change.</p>
     <p class="muted" style="margin-bottom:10px;">With no tool action in progress, tap the same tile again to open manual number entry instead. Turn Edit off to go back to tiles just toggling which lines are shown on the graph.</p>
     <button class="btn" style="width:100%;" onclick="closeEditModeModal()">Got it</button>
+  </div>
+</div>
+
+<!-- Opened by the admin-only Regenerate Scenario button (before Start only) —
+     see openRegenTimelineModal()/confirmRegenTimeline(). -->
+<div id="regen-timeline-modal" style="display:none;position:fixed;inset:0;background:rgba(20,30,45,0.6);align-items:center;justify-content:center;z-index:50;">
+  <div class="panel" style="width:420px;max-width:92vw;">
+    <h2 style="margin-bottom:8px;">Regenerate Scenario</h2>
+    <p class="muted" style="margin-bottom:10px;">Re-projects this scenario's untreated vitals course from scratch. It replaces the current graph for this session and becomes the saved course for future sessions of this scenario. Anything scripted or edited on the graph so far is lost.</p>
+    <label for="regen-guidance-input">Guidance (optional)</label>
+    <textarea id="regen-guidance-input" rows="3" style="width:100%;box-sizing:border-box;" placeholder="e.g. with a more rapid deterioration into PEA"></textarea>
+    <div id="regen-timeline-status" class="muted" style="margin-top:8px;min-height:1em;"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn btn-secondary" id="regen-cancel-btn" style="flex:1;" onclick="closeRegenTimelineModal()">Cancel</button>
+      <button class="btn" id="regen-confirm-btn" style="flex:1;" onclick="confirmRegenTimeline()">Regenerate</button>
+    </div>
   </div>
 </div>
 
@@ -1381,7 +1397,7 @@ let PATIENT_VOICE_PROMPT = PatientVoice.DEFAULT_PROMPT;
 let PATIENT_VOICE_CONFUSED_NOTE = PatientVoice.DEFAULT_CONFUSED_NOTE;
 let EXAM_FINDING_PROMPT = "You are narrating an OBJECTIVE physical exam/assessment finding in a paramedic training scenario — the crew has just described an assessment action out loud (e.g. \"I check the patient's pupils\", \"I auscultate the chest\", \"I palpate the abdomen\"). Reply as a brief, third-person clinical finding statement (1-2 short sentences) — what the crew would observe/feel/hear — not as the patient speaking, and not clinical reasoning or diagnosis.\n\nGround your answer in the scenario data provided below (secondary_survey findings per body system, flags, current vitals). If the crew's action clearly matches an authored finding, report that finding (in your own words, not verbatim). If it doesn't match anything explicitly authored (e.g. a specific item like pupils that isn't itemised), give a plausible, UNREMARKABLE finding that is consistent with — and never contradicts — the rest of the authored picture (e.g. don't report normal pupils if there's a documented opioid-toxicity/CNS-depression picture; don't report clear lung sounds if there's a documented respiratory life threat).\n\nThis works regardless of the patient's conscious state — a physical exam finding is observable whether or not the patient can respond verbally.\n\nReturn ONLY the finding statement — no quotation marks, no prose about the answer, no clinical reasoning or diagnosis, no mention of this being a simulation.";
 
-async function generateSimTimeline(scenario) {
+async function generateSimTimeline(scenario, guidance) {
   const startingVitals = parseScenarioVitals(scenario);
   const startingRhythm = parseScenarioStartingRhythm(scenario);
   const apiKey = await getAnthropicKey();
@@ -1402,11 +1418,21 @@ Starting vitals at arrival (minute 0): ${JSON.stringify(startingVitals)}
 Presenting cardiac rhythm at arrival (minute 0, already handled — react to it, don't restate it): ${startingRhythm || 'not specified — assume an ordinary sinus rhythm at this HR unless the diagnosis implies otherwise'}
 
 Project the deterioration/progression from these starting vitals assuming no treatment is given.`;
+  // Admin's Regenerate Scenario guidance (see confirmRegenTimeline). Goes in
+  // the USER turn, not the system prompt, so an admin-edited
+  // UNTREATED_PROJECTION_PROMPT still applies unchanged underneath it.
+  // Deliberately not persisted anywhere — it's a one-off correction.
+  const userPromptFinal = guidance
+    ? userPrompt + `
+
+Assessor guidance for this projection: ${guidance}
+This comes from the instructor, who reviewed an earlier projection of this scenario and judged it clinically wrong. Follow it — it overrides your own judgement about the pace, severity and endpoint of the course — while still obeying every output-format and arrest-cascade rule above. It does not change the diagnosis or the starting vitals.`
+    : userPrompt;
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: aiModel, ...thinkingFor(aiModel), max_tokens: 4096, system: systemPrompt, messages: [{ role: 'user', content: userPrompt }] })
+    body: JSON.stringify({ model: aiModel, ...thinkingFor(aiModel), max_tokens: 4096, system: systemPrompt, messages: [{ role: 'user', content: userPromptFinal }] })
   });
   if (!response.ok) { const e = await response.json().catch(() => ({})); throw new Error(e.error?.message || `Anthropic API error ${response.status}`); }
   const data = await response.json();
@@ -1544,6 +1570,31 @@ async function getOrBuildTimeline(scenario) {
   return row;
 }
 
+// Cached timeline (offsets from arrival) -> a session's absolute overrides.
+// Shared by createSession() and confirmRegenTimeline().
+function timelineToSessionOverrides(timelineOverrides, scenario, startMs) {
+  const overrides = {};
+  Object.entries(timelineOverrides || {}).forEach(([key, arr]) => {
+    if (key === 'rhythm') return; // different shape — combined with the scenario's authored starting rhythm below
+    overrides[key] = (arr || []).map(ov => ({
+      targetValue: ov.targetValue,
+      startMs: startMs + ov.startOffsetMs,
+      endMs: startMs + ov.endOffsetMs
+    }));
+  });
+  // Seed the rhythm timeline with whatever the scenario was actually
+  // authored to present with (e.g. "SVT") so the ECG/graph indicator is
+  // populated from minute 0 — plenty of scenarios don't start in plain
+  // sinus rhythm, and that shouldn't depend on a treatment or scripted
+  // event happening first. Any later untreated-course rhythm change the
+  // AI projected (e.g. deteriorating to arrest) follows after it.
+  const startingRhythm = parseScenarioStartingRhythm(scenario);
+  const futureRhythm = ((timelineOverrides && timelineOverrides.rhythm) || [])
+    .map(ev => ({ label: ev.label, startMs: startMs + ev.startOffsetMs }));
+  overrides.rhythm = (startingRhythm ? [{ label: startingRhythm, startMs }] : []).concat(futureRhythm);
+  return overrides;
+}
+
 async function createSession() {
   const btn = document.getElementById('create-session-btn');
   const statusEl = document.getElementById('create-status');
@@ -1571,25 +1622,7 @@ async function createSession() {
   while (attempts < 5) {
     const code = genCode();
     const startMs = Date.now();
-    const overrides = {};
-    Object.entries(timeline.timeline_overrides || {}).forEach(([key, arr]) => {
-      if (key === 'rhythm') return; // different shape — combined with the scenario's authored starting rhythm below
-      overrides[key] = (arr || []).map(ov => ({
-        targetValue: ov.targetValue,
-        startMs: startMs + ov.startOffsetMs,
-        endMs: startMs + ov.endOffsetMs
-      }));
-    });
-    // Seed the rhythm timeline with whatever the scenario was actually
-    // authored to present with (e.g. "SVT") so the ECG/graph indicator is
-    // populated from minute 0 — plenty of scenarios don't start in plain
-    // sinus rhythm, and that shouldn't depend on a treatment or scripted
-    // event happening first. Any later untreated-course rhythm change the
-    // AI projected (e.g. deteriorating to arrest) follows after it.
-    const startingRhythm = parseScenarioStartingRhythm(scenario);
-    const futureRhythm = ((timeline.timeline_overrides && timeline.timeline_overrides.rhythm) || [])
-      .map(ev => ({ label: ev.label, startMs: startMs + ev.startOffsetMs }));
-    overrides.rhythm = (startingRhythm ? [{ label: startingRhythm, startMs }] : []).concat(futureRhythm);
+    const overrides = timelineToSessionOverrides(timeline.timeline_overrides, scenario, startMs);
     try {
       await sbFetch('sim_sessions', {
         method: 'POST',
@@ -1848,6 +1881,10 @@ function renderRunControls() {
   }
   document.getElementById('end-scenario-btn').style.display = (liveConfig.hasStarted && !ended) ? 'inline-block' : 'none';
   document.getElementById('view-debrief-btn').style.display = ended ? 'inline-block' : 'none';
+  // Before Start only: it's for correcting a badly projected course before
+  // the student meets it, not for changing a running scenario (that's
+  // Script an Event's job).
+  document.getElementById('regen-timeline-btn').style.display = (_isAdmin && !liveConfig.hasStarted && !ended) ? 'inline-block' : 'none';
   applyEndedLockdown(ended);
 }
 
@@ -5712,6 +5749,7 @@ async function requireAuth() {
 // just one button here rather than the whole page — everyone else running a
 // session has no reason to see it.
 const ADMIN_UUID = 'fe1f2d3f-2139-44ec-bbe0-14ad6bb748ac';
+let _isAdmin = false;
 async function checkIsAdmin(session) {
   if (!session) return false;
   try {
@@ -5728,37 +5766,100 @@ async function initAuth() {
   // comment for why this matters on long-lived tabs.
   sbRealtime.auth.onAuthStateChange((_event, session) => { _authSession = session; });
   checkIsAdmin(_authSession).then(isAdmin => {
-    document.getElementById('regen-timeline-btn').style.display = isAdmin ? '' : 'none';
+    _isAdmin = isAdmin;
+    if (liveConfig) renderRunControls();
   });
   loadRecentScenarios().then(handleScenarioDeepLink);
 }
 initAuth();
 
-// Deletes the cached scenario_sim_timelines row and re-runs
-// generateSimTimeline() from scratch, same cache-miss path getOrBuildTimeline()
-// takes for a scenario it's never seen before — for re-checking a scenario's
-// projection after a prompt change, or just re-rolling it, without having to
-// go delete the row by hand.
-async function regenerateScenarioTimeline() {
-  const scenarioId = document.getElementById('scenario-select').value;
-  const statusEl = document.getElementById('create-status');
-  if (!scenarioId) { statusEl.textContent = 'Pick a scenario first.'; return; }
-  if (!confirm("Regenerate this scenario's untreated timeline from scratch, as if loading it for the first time? This discards the cached AI projection and calls the AI again.")) return;
-  const btn = document.getElementById('regen-timeline-btn');
-  btn.disabled = true;
-  statusEl.textContent = 'Clearing cached timeline…';
+// Admin-only "Regenerate Scenario", on the session dashboard before Start.
+// For correcting a badly projected untreated course (e.g. a major
+// haemorrhage drifting into PEA over 30 minutes) before the student meets
+// it — distinct from Script an Event, which ADDS something to a running
+// scenario. Lives on the dashboard rather than the picker because the
+// homepage deep link (?scenario=) creates the session and lands straight
+// here, so a picker-only button was unreachable in normal use.
+//
+// Re-runs generateSimTimeline() with optional free-text guidance, writes the
+// result to the scenario_sim_timelines cache (so future sessions get the
+// corrected course too — the guidance itself is NOT stored), then rebuilds
+// THIS session's overrides from it. The session's baseline is left alone:
+// the patient device read it once at connect and doesn't poll it, and the
+// only part a regeneration can change is an AI-estimated starting pain/
+// nausea for a scenario that didn't author one. The orientation profile is
+// also left alone — the upsert below omits that column so it isn't re-rolled.
+function openRegenTimelineModal() {
+  if (!liveConfig || liveConfig.hasStarted || liveConfig.endedAt) return;
+  document.getElementById('regen-guidance-input').value = '';
+  document.getElementById('regen-timeline-status').textContent = '';
+  document.getElementById('regen-confirm-btn').disabled = false;
+  document.getElementById('regen-cancel-btn').disabled = false;
+  document.getElementById('regen-timeline-modal').style.display = 'flex';
+  document.getElementById('regen-guidance-input').focus();
+}
+function closeRegenTimelineModal() {
+  document.getElementById('regen-timeline-modal').style.display = 'none';
+}
+async function confirmRegenTimeline() {
+  if (!liveConfig || liveConfig.hasStarted || liveConfig.endedAt || !currentScenario) return;
+  const guidance = document.getElementById('regen-guidance-input').value.trim();
+  const statusEl = document.getElementById('regen-timeline-status');
+  const confirmBtn = document.getElementById('regen-confirm-btn');
+  const cancelBtn = document.getElementById('regen-cancel-btn');
+  confirmBtn.disabled = true;
+  cancelBtn.disabled = true;
+  statusEl.textContent = 'Regenerating (calling AI)…';
   try {
-    const rows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(scenarioId)}&select=*`, { method: 'GET' });
+    // Re-read the scenario: the in-memory copy is from when the session was
+    // created, and the cache row is keyed on its updated_at.
+    const rows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(currentScenario.id)}&select=*`, { method: 'GET' });
     if (!rows.length) throw new Error('Scenario not found.');
     const scenario = rows[0];
-    await sbFetch(`scenario_sim_timelines?scenario_id=eq.${encodeURIComponent(scenarioId)}`, { method: 'DELETE', prefer: 'return=minimal' });
-    statusEl.textContent = 'Regenerating timeline (calling AI)…';
-    await getOrBuildTimeline(scenario);
-    statusEl.textContent = 'Timeline regenerated and cached — the next session created from this scenario will use it.';
+    let built;
+    beginAiWork();
+    try {
+      built = await generateSimTimeline(scenario, guidance);
+    } finally {
+      endAiWork();
+    }
+    await sbFetch('scenario_sim_timelines?on_conflict=scenario_id', {
+      method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+      body: JSON.stringify({
+        scenario_id: scenario.id,
+        starting_vitals: built.starting_vitals,
+        timeline_overrides: built.timeline_overrides,
+        spontaneous_lines: built.spontaneous_lines,
+        source_updated_at: scenario.updated_at
+      })
+    });
+    // Session hasn't started, so its clock is frozen at startTimeMs and the
+    // offsets map straight onto it, exactly as in createSession().
+    const overrides = timelineToSessionOverrides(built.timeline_overrides, scenario, liveConfig.startTimeMs);
+    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+      method: 'PATCH', prefer: 'return=minimal',
+      body: JSON.stringify({
+        overrides,
+        baseline_overrides: overrides,
+        previous_overrides: overrides,
+        spontaneous_lines: built.spontaneous_lines || [],
+        updated_at: new Date().toISOString()
+      })
+    });
+    liveConfig.overrides = overrides;
+    liveConfig.baselineOverrides = JSON.parse(JSON.stringify(overrides));
+    liveConfig.previousOverrides = JSON.parse(JSON.stringify(overrides));
+    currentScenario = scenario;
+    undoStack = []; // every undo entry points at the course just replaced
+    updateUndoButtonState();
+    autoEnableGraphSeriesFromOverrides(overrides);
+    tickVitals();
+    scheduleGraphRender();
+    closeRegenTimelineModal();
   } catch (e) {
-    statusEl.textContent = 'Could not regenerate the timeline: ' + e.message;
-  } finally {
-    btn.disabled = false;
+    statusEl.textContent = 'Could not regenerate: ' + e.message;
+    confirmBtn.disabled = false;
+    cancelBtn.disabled = false;
   }
 }
 

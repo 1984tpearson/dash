@@ -65,6 +65,14 @@ with no gaps** — the renderer doesn't interpolate between chain links.
 - `generateSimTimeline(scenario)` — the untreated baseline course, run once
   per scenario and cached in `scenario_sim_timelines` (keyed by
   `scenario.updated_at`, so editing a scenario invalidates the cache).
+  An admin-only **Regenerate Scenario** button (Management / Controls, shown
+  only before Start) re-runs it with optional free-text guidance ("with a
+  more rapid deterioration into PEA") to correct a badly projected course,
+  overwriting both the cache and the not-yet-started session's overrides.
+  The guidance goes in the user turn and is deliberately NOT stored. It lives
+  on the dashboard, not the scenario picker, because the homepage deep link
+  skips the picker entirely. Distinct from Script an Event, which adds to a
+  running scenario rather than correcting its projection.
 - `regenerateTimelineAfterTreatment(action, givenAtMs)` — reasons about a
   crew treatment's actual pharmacological effect. Skeptical by design: no
   real mechanism → no effect, even if "something was done."
