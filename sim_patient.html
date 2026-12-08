@@ -385,11 +385,12 @@ body.mode-avatar #monitor-col { display: none !important; }
   if (_qs.get('nogate') === '1') document.body.classList.add('nogate');
 </script>
 <div id="session-gate" style="position:fixed;inset:0;background:rgba(20,30,45,0.92);z-index:100;display:flex;align-items:center;justify-content:center;">
-  <div class="panel" style="width:280px;text-align:center;">
+  <div class="panel" id="gate-panel" style="width:280px;text-align:center;">
     <h2 id="gate-heading" style="margin-bottom:10px;">Join Scenario Session</h2>
+    <div id="gate-mci-picker" style="display:none;text-align:left;margin-bottom:10px;max-height:60vh;overflow-y:auto;"></div>
     <input id="gate-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="width:100%;font-size:18px;text-align:center;letter-spacing:4px;padding:8px;border:1px solid #d7dee6;border-radius:6px;font-family:'Courier New',monospace;margin-bottom:8px;">
     <button style="width:100%;padding:8px;font-size:13px;font-weight:700;color:#fff;background:#0369a1;border:none;border-radius:6px;cursor:pointer;" onclick="connectSession(document.getElementById('gate-code-input').value.trim())">Connect</button>
-    <button style="width:100%;padding:7px;font-size:11px;font-weight:700;color:#33475a;background:#e2e8f0;border:none;border-radius:6px;cursor:pointer;margin-top:6px;" onclick="joinMostRecentSession()">Join Most Recent Session</button>
+    <button style="width:100%;padding:7px;font-size:11px;font-weight:700;color:#33475a;background:#e2e8f0;border:none;border-radius:6px;cursor:pointer;margin-top:6px;" id="gate-recent-btn" onclick="joinMostRecentSession()">Join Most Recent Session</button>
     <div id="gate-error" style="color:#b91c1c;font-size:11px;margin-top:8px;"></div>
   </div>
 </div>
@@ -1547,6 +1548,60 @@ async function joinMostRecentSession() {
   }
 }
 
+// --- MCI patient picker (join screen only) ---------------------------------
+// Every iPad at a mass casualty incident opens the same bookmark
+// (sim_patient.html?mode=mci) and taps the patient it is playing. Lists the
+// sessions of incident runs created in the last 12 hours that have not ended,
+// newest run first. "iPad joined" comes from patient_connected, which is set
+// on connect and never cleared, so it is a hint (someone may have reloaded),
+// not a lock. Purely the join screen: once connected this is the ordinary
+// patient page, with nothing MCI-specific about it.
+const MCI_PICKER_REFRESH_MS = 5000;
+let _mciPickerTimer = null;
+function startMciPicker() {
+  loadMciPicker();
+  _mciPickerTimer = setInterval(() => {
+    const gate = document.getElementById('session-gate');
+    if (!gate || gate.style.display === 'none') { clearInterval(_mciPickerTimer); _mciPickerTimer = null; return; }
+    loadMciPicker();
+  }, MCI_PICKER_REFRESH_MS);
+}
+async function loadMciPicker() {
+  const box = document.getElementById('gate-mci-picker');
+  if (!box) return;
+  box.style.display = 'block';
+  const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  try {
+    const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+    const sessions = await sbGet(`${SIM_TABLES.sessions}?incident_session=not.is.null&ended_at=is.null&created_at=gte.${encodeURIComponent(since)}&select=session_code,scenario_id,incident_session,patient_connected,created_at&order=created_at.desc&limit=60`);
+    if (!sessions.length) { box.innerHTML = '<div style="font-size:13px;color:#64748b;text-align:center;">No incident is running yet. This list updates by itself once the controller launches one.</div>'; return; }
+    const scenIds = [...new Set(sessions.map(x => x.scenario_id))];
+    const scens = await sbGet(`${SIM_TABLES.scenarios}?id=in.(${scenIds.map(encodeURIComponent).join(',')})&select=id,incident_id,roster_slot,patient_meta`);
+    const scenById = {}; scens.forEach(x => { scenById[x.id] = x; });
+    const incIds = [...new Set(scens.map(x => x.incident_id).filter(Boolean))];
+    const incs = incIds.length ? await sbGet(`mci_incidents?id=in.(${incIds.map(encodeURIComponent).join(',')})&select=id,title`) : [];
+    const incTitle = {}; incs.forEach(x => { incTitle[x.id] = x.title; });
+    const runs = [];
+    sessions.forEach(x => {
+      let r = runs.find(y => y.id === x.incident_session);
+      if (!r) { r = { id: x.incident_session, items: [] }; runs.push(r); }
+      r.items.push(x);
+    });
+    box.innerHTML = runs.map(r => {
+      const first = scenById[r.items[0].scenario_id] || {};
+      const items = r.items.slice().sort((a, b) => ((scenById[a.scenario_id] || {}).roster_slot || 0) - ((scenById[b.scenario_id] || {}).roster_slot || 0));
+      return `<div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin:8px 0 4px;">${escH(incTitle[first.incident_id] || 'Incident')}</div>`
+        + items.map(x => {
+          const sc = scenById[x.scenario_id] || {}, meta = sc.patient_meta || {};
+          const who = `#${sc.roster_slot || '?'} ${escH(meta.name || 'Patient')}${meta.age != null ? ` · ${escH(meta.age)}${typeof meta.age === 'number' ? 'yo' : ''}` : ''}${meta.gender ? ' ' + escH(meta.gender) : ''}`;
+          return `<button onclick="connectSession('${escH(x.session_code)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 12px;margin-bottom:6px;font-size:15px;font-weight:600;color:#0f172a;background:#f1f5f9;border:1px solid #d7dee6;border-radius:8px;cursor:pointer;text-align:left;"><span>${who}</span>${x.patient_connected ? '<span style="font-size:11px;font-weight:700;color:#b45309;white-space:nowrap;">iPad joined</span>' : ''}</button>`;
+        }).join('');
+    }).join('') + '<div style="font-size:12px;color:#64748b;text-align:center;margin-top:6px;">Or enter the patient\'s code:</div>';
+  } catch (e) {
+    box.innerHTML = '<div style="font-size:13px;color:#b91c1c;text-align:center;">Could not load the incident list — retrying…</div>';
+  }
+}
+
 async function connectSession(code) {
   const errEl = document.getElementById('gate-error');
   errEl.textContent = '';
@@ -2590,7 +2645,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   // In MCI mode the code is looked up in the incident's own session table,
   // so a code typed on a plain sim_patient.html won't find it. Say which
   // one this page is pointed at rather than leave that a silent difference.
-  if (SIM_MODE.isMci) document.getElementById('gate-heading').textContent = 'Join Incident Patient';
+  if (SIM_MODE.isMci) {
+    document.getElementById('gate-heading').textContent = 'Join Incident Patient';
+    document.getElementById('gate-recent-btn').style.display = 'none';
+    document.getElementById('gate-panel').style.width = 'min(420px, 92vw)';
+    startMciPicker();
+  }
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   if (code && /^\d{6}$/.test(code)) {

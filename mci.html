@@ -11,6 +11,9 @@
 <!-- Active pack's CPG_PACKAGES / CATEGORY_TO_CPG / CPG_SUBTYPE_LABELS — must stay a plain synchronous tag (see its header). -->
 <script src="cpg_pack_loader.js"></script>
 <script src="scenario_gen.js"></script>
+<script src="sim_engine.js"></script>
+<script src="sim_session_prep.js"></script>
+<script src="sim_config_schema.js"></script>
 <style>
 :root {
   --navy: #2C4F7C; --navy-dark: #1E3555; --navy-light: #4E7FAE;
@@ -80,6 +83,12 @@ textarea { resize: vertical; min-height: 70px; }
 .pt-edit label { font-size: 11px; font-weight: 700; color: var(--grey); display: block; margin-bottom: 2px; }
 .pt-edit select, .pt-edit input { font-size: 15px; padding: 7px 8px; }
 .gen-state { font-size: 13px; font-weight: 700; }
+.run-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+.run-table td, .run-table th { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.run-table th { font-size: 11px; color: var(--grey); text-transform: uppercase; letter-spacing: .04em; }
+.run-table .code { font-family: 'Courier New', monospace; font-weight: 700; letter-spacing: 2px; }
+.st-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; color: #fff; }
+.join-url { font-family: 'Courier New', monospace; font-size: 13px; background: var(--light); padding: 6px 8px; border-radius: 6px; word-break: break-all; }
 .gen-state.ok { color: var(--green); } .gen-state.err { color: var(--red); } .gen-state.run { color: var(--amber); }
 .scene-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; }
 .scene-dl dt { font-weight: 700; color: var(--grey); }
@@ -529,6 +538,7 @@ function stripRosterForSave(p) {
 // patient and the incident's roster as each finishes, so a failure part-way
 // leaves everything that succeeded in place and can be retried.
 async function runPatientGeneration(incident, slots) {
+  _runInc = incident;
   const state = {};
   slots.forEach(s => { state[s] = 'queued'; });
   const render = () => renderIncident(incident, state);
@@ -541,8 +551,16 @@ async function runPatientGeneration(incident, slots) {
       state[slot] = 'running'; render();
       try {
         const entry = incident.roster.find(p => p.slot === slot);
-        const scenarioId = await generateOnePatient(incident, entry);
+        const { id: scenarioId, saved } = await generateOnePatient(incident, entry);
         entry.scenario_id = scenarioId;
+        // Build the untreated course now, while everyone is waiting on
+        // generation anyway, so Launch is instant. Not fatal: Launch builds
+        // any timeline that is still missing.
+        if (saved) {
+          state[slot] = 'timeline'; render();
+          try { await SimSessionPrep.getOrBuildTimeline(saved, await prepEnv()); }
+          catch (e) { console.warn('MCI patient', slot, 'timeline not prepared — Launch will retry:', e); }
+        }
         state[slot] = 'done';
         // serialise roster writes so two finishing together can't overwrite each other
         rosterWrite = rosterWrite.then(() => sbFetch(`mci_incidents?id=eq.${encodeURIComponent(incident.id)}`, {
@@ -558,6 +576,9 @@ async function runPatientGeneration(incident, slots) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(PATIENT_CONCURRENCY, slots.length) }, worker));
+  _run = await loadRun(incident).catch(() => null);
+  render();
+  startRunPoll();
 }
 
 // The people at this incident patient p knows, by name. Their own links
@@ -620,8 +641,8 @@ async function generateOnePatient(incident, p) {
   const companions = companionsFor(incident, p).map(c => ({ name: c.name, relation: c.relation }));
   if (companions.length) scenario.patient_meta = { ...(scenario.patient_meta || {}), companions };
   const id = 'mci_' + Date.now() + '_' + p.slot;
-  await sbFetch('mci_scenarios', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify(mciScenarioRow(scenario, id, incident.id, p.slot, isAv)) });
-  return id;
+  const [saved] = await sbFetch('mci_scenarios', { method: 'POST', body: JSON.stringify(mciScenarioRow(scenario, id, incident.id, p.slot, isAv)) });
+  return { id, saved };
 }
 // Same column set as generator.html's toRow(), into mci_scenarios.
 function mciScenarioRow(s, id, incidentId, slot, isAv) {
@@ -647,7 +668,9 @@ async function showIncident(id) {
   try {
     const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}&select=*`);
     if (!inc) { view().innerHTML = '<div class="card">Incident not found. <a href="mci.html">Back</a></div>'; return; }
+    _runInc = inc; _run = await loadRun(inc).catch(() => null);
     renderIncident(inc, {});
+    startRunPoll();
   } catch (e) {
     view().innerHTML = `<div class="card status error">Could not load incident: ${esc(e.message)}</div>`;
   }
@@ -655,8 +678,8 @@ async function showIncident(id) {
 function renderIncident(inc, genState) {
   const sys = triageSystem(inc.triage_system), s = inc.scene || {};
   const roster = inc.roster || [];
-  const missing = roster.filter(p => p.kind === 'device' && !p.scenario_id && !/^(queued|running)$/.test(genState[p.slot] || '')).map(p => p.slot);
-  const running = Object.values(genState).some(v => v === 'queued' || v === 'running');
+  const missing = roster.filter(p => p.kind === 'device' && !p.scenario_id && !/^(queued|running|timeline)$/.test(genState[p.slot] || '')).map(p => p.slot);
+  const running = Object.values(genState).some(v => v === 'queued' || v === 'running' || v === 'timeline');
   const counts = sys.categories.map(c => ({ c, n: roster.filter(p => p.triage_expected === c.key).length })).filter(x => x.n);
   view().innerHTML = `
     <div class="btn-row" style="margin:0 0 12px"><button class="btn btn-ghost" onclick="showHome()">← All incidents</button></div>
@@ -672,6 +695,7 @@ function renderIncident(inc, genState) {
         <dt>Triage</dt><dd>${esc(sys.label)} — ${counts.map(x => `<span class="triage" style="background:${x.c.colour}">${esc(x.c.key)}</span> ×${x.n}`).join(' ')}</dd>
       </dl>
     </div>
+    ${running ? '' : `<div id="run-card">${runCardHtml(inc)}</div>`}
     <div class="section-label">Roster — correct triage shown for the controller only</div>
     ${roster.map(p => incidentPatientHtml(inc, p, genState[p.slot])).join('')}
     <div class="btn-row">
@@ -684,9 +708,10 @@ function incidentPatientHtml(inc, p, st) {
   const tc = triageCat(inc.triage_system, p.triage_expected);
   let right = '';
   if (p.kind === 'device') {
-    if (p.scenario_id) right = `<a class="link-btn" href="sim_control.html?mode=mci&scenario=${encodeURIComponent(p.scenario_id)}">Open live control →</a>`;
+    if (p.scenario_id) right = '<span class="gen-state ok">Ready</span>';
     else if (st === 'queued') right = '<span class="gen-state run">Queued</span>';
     else if (st === 'running') right = '<span class="gen-state run">Generating…</span>';
+    else if (st === 'timeline') right = '<span class="gen-state run">Preparing timeline…</span>';
     else if (st && st.startsWith('error:')) right = `<span class="gen-state err" title="${esc(st.slice(6))}">Failed — ${esc(st.slice(6)).slice(0, 80)}</span>`;
     else right = '<span class="gen-state err">Not generated</span>';
   }
@@ -704,6 +729,202 @@ function incidentPatientHtml(inc, p, st) {
     ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
   </div>`;
 }
+// ── live runs (Phase 2) ─────────────────────────────────────────────────────
+// A run is one play-through of the incident: one session per iPad patient,
+// all tagged with the same incident_session id. Sessions are created by the
+// shared sim_session_prep.js (the code sim_control.html itself uses), so an
+// MCI patient's session is exactly what a single-patient one would be. Every
+// run is kept; the newest one is "the run" this page controls.
+const MCI_TABLES = SimEngine.simModeFromSearch('?mode=mci').tables;
+const RUN_POLL_MS = 3000;
+let _run = null, _runInc = null, _runPoll = null, _runBusy = false;
+
+// The same admin-resolved prompts sim_control.html uses: a saved sim_config
+// value wins, then the schema default, then the shared file's own default.
+let _simPrompts = null;
+async function simPrompts() {
+  if (_simPrompts) return _simPrompts;
+  let saved = {};
+  try { const rows = await sbFetch('sim_config?section_key=eq.prompts&select=value'); saved = (rows[0] && rows[0].value) || {}; } catch (e) { /* defaults below */ }
+  const schema = (window.SimConfigSchema && SimConfigSchema.sections && SimConfigSchema.sections.prompts && SimConfigSchema.sections.prompts.fields) || {};
+  const pick = (k, dflt) => saved[k] !== undefined ? saved[k] : (schema[k] && schema[k].default !== undefined ? schema[k].default : dflt);
+  _simPrompts = {
+    untreated: pick('UNTREATED_PROJECTION_PROMPT', SimSessionPrep.UNTREATED_PROJECTION_PROMPT),
+    orientation: pick('ORIENTATION_PROFILE_PROMPT', SimSessionPrep.ORIENTATION_PROFILE_PROMPT)
+  };
+  return _simPrompts;
+}
+async function prepEnv() {
+  return {
+    getAnthropicKey, sbFetch, tables: MCI_TABLES,
+    models: { sonnet: AVNav.MODEL_SONNET, haiku: AVNav.MODEL_HAIKU },
+    thinkingFor: AVNav.thinkingFor, declineReason: AVNav.declineReason,
+    onUsage: (model, usage, label) => {
+      if (usage && AVNav.logAIUsage) AVNav.logAIUsage({ source: 'mci', model, label: 'mci ' + (label || ''), input_tokens: usage.input_tokens || 0, output_tokens: usage.output_tokens || 0, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens });
+    },
+    prompts: await simPrompts()
+  };
+}
+
+async function loadRun(inc) {
+  const ids = (inc.roster || []).map(p => p.scenario_id).filter(Boolean);
+  if (!ids.length) return null;
+  const rows = await sbFetch(`${MCI_TABLES.sessions}?scenario_id=in.(${ids.map(encodeURIComponent).join(',')})&incident_session=not.is.null&select=session_code,scenario_id,incident_session,start_time_ms,has_started,is_paused,paused_at_ms,total_paused_ms,ended_at,patient_connected,created_at&order=created_at.desc&limit=200`);
+  if (!rows.length) return null;
+  const id = rows[0].incident_session;
+  return { id, sessions: rows.filter(r => r.incident_session === id) };
+}
+const runIsLive = run => !!(run && run.sessions.some(x => !x.ended_at));
+function sessionState(x) {
+  if (x.ended_at) return { key: 'ended', label: 'Ended', colour: 'var(--grey)' };
+  if (!x.has_started) return { key: 'ready', label: 'Ready', colour: '#0369a1' };
+  if (x.is_paused) return { key: 'paused', label: 'Paused', colour: 'var(--amber)' };
+  return { key: 'running', label: 'Running', colour: 'var(--green)' };
+}
+// Scenario time on the same pause-aware clock the sim pages use.
+function sessionElapsed(x) {
+  if (!x.has_started) return '—';
+  const now = x.is_paused && x.paused_at_ms ? x.paused_at_ms : Date.now();
+  const ms = Math.max(0, now - x.start_time_ms - (x.total_paused_ms || 0));
+  const m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60;
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+function runCardHtml(inc) {
+  const devices = (inc.roster || []).filter(p => p.kind === 'device' && p.scenario_id);
+  if (!devices.length) return '';
+  const run = _run && _run.id ? _run : null;
+  const joinUrl = new URL('sim_patient.html?mode=mci', window.location.href).href;
+  if (!runIsLive(run)) {
+    return `<div class="card">
+      <h3 style="font-size:16px;margin-bottom:6px">Live run</h3>
+      <div class="muted">${run ? `The last run ended ${esc(new Date(run.sessions[0].ended_at || run.sessions[0].created_at).toLocaleString('en-AU'))}. ` : ''}Launching creates a session for each of the ${devices.length} iPad patient${devices.length === 1 ? '' : 's'}, paused at time zero until you press Start all.</div>
+      <div class="btn-row"><button class="btn btn-primary" onclick="launchRun()" ${_runBusy ? 'disabled' : ''}>▶ ${run ? 'Launch a new run' : 'Launch run'}</button></div>
+      <div class="status" id="run-status"></div>
+    </div>`;
+  }
+  const byScen = {}; run.sessions.forEach(x => { byScen[x.scenario_id] = x; });
+  const states = run.sessions.filter(x => !x.ended_at).map(sessionState);
+  const anyReady = states.some(st => st.key === 'ready'), anyRunning = states.some(st => st.key === 'running'), anyPaused = states.some(st => st.key === 'paused');
+  const missing = devices.filter(p => !byScen[p.scenario_id]);
+  const rows = devices.map(p => {
+    const x = byScen[p.scenario_id];
+    if (!x) return `<tr><td>#${p.slot}</td><td>${esc(p.patient?.name || '')}</td><td colspan="4" class="muted">Not in this run</td></tr>`;
+    const st = sessionState(x);
+    return `<tr>
+      <td>#${p.slot}</td><td>${esc(p.patient?.name || '')}</td>
+      <td class="code">${esc(x.session_code)}</td>
+      <td>${x.patient_connected ? '<span class="gen-state ok">iPad joined</span>' : '<span class="muted">waiting</span>'}</td>
+      <td><span class="st-pill" style="background:${st.colour}">${st.label}</span> <span class="muted">${sessionElapsed(x)}</span></td>
+      <td style="text-align:right"><a class="link-btn" href="sim_control.html?mode=mci&session=${encodeURIComponent(x.session_code)}">Open live control →</a></td>
+    </tr>`;
+  }).join('');
+  return `<div class="card">
+    <h3 style="font-size:16px;margin-bottom:6px">Live run</h3>
+    <div class="muted" style="margin-bottom:4px">On each iPad, open this and tap the patient it is playing:</div>
+    <div class="join-url">${esc(joinUrl)}</div>
+    <table class="run-table"><tr><th>#</th><th>Patient</th><th>Code</th><th>iPad</th><th>State</th><th></th></tr>${rows}</table>
+    <div class="btn-row">
+      ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${_runBusy ? 'disabled' : ''}>▶ Start all</button>` : ''}
+      ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${_runBusy ? 'disabled' : ''}>⏸ Pause all</button>` : ''}
+      ${anyPaused ? `<button class="btn btn-primary" onclick="runAction('resume')" ${_runBusy ? 'disabled' : ''}>▶ Resume all</button>` : ''}
+      ${missing.length ? `<button class="btn btn-ghost" onclick="launchRun(true)" ${_runBusy ? 'disabled' : ''}>＋ Add ${missing.length} missing patient${missing.length === 1 ? '' : 's'}</button>` : ''}
+      <button class="btn btn-danger" onclick="runAction('end')" ${_runBusy ? 'disabled' : ''}>■ End all</button>
+    </div>
+    <div class="status" id="run-status"></div>
+  </div>`;
+}
+function rerenderRunCard() {
+  const el = document.getElementById('run-card');
+  if (el && _runInc) el.innerHTML = runCardHtml(_runInc);
+}
+function startRunPoll() {
+  if (_runPoll) clearInterval(_runPoll);
+  const incId = _runInc && _runInc.id;
+  _runPoll = setInterval(async () => {
+    if (!_runInc || _runInc.id !== incId || !document.getElementById('run-card')) { clearInterval(_runPoll); _runPoll = null; return; }
+    if (_runBusy) return;
+    try { _run = await loadRun(_runInc); rerenderRunCard(); } catch (e) { /* next tick */ }
+  }, RUN_POLL_MS);
+}
+
+// Launch a new run, or (addMissing) add the iPad patients the current live
+// run lacks. Timelines were normally built at generation; any missing one is
+// built here.
+async function launchRun(addMissing) {
+  if (_runBusy || !_runInc) return;
+  _runBusy = true; rerenderRunCard();
+  const status = msg => setStatus('run-status', msg);
+  try {
+    const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(_runInc.id)}&select=*`);
+    _runInc = inc;
+    const live = runIsLive(_run) ? _run : null;
+    const runId = addMissing && live ? live.id : ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'run_' + Date.now());
+    const have = new Set(addMissing && live ? live.sessions.map(x => x.scenario_id) : []);
+    const todo = inc.roster.filter(p => p.kind === 'device' && p.scenario_id && !have.has(p.scenario_id));
+    const env = await prepEnv();
+    const failed = [];
+    let done = 0;
+    status(`Creating ${todo.length} session${todo.length === 1 ? '' : 's'}…`);
+    const queue = todo.slice();
+    const worker = async () => {
+      while (queue.length) {
+        const p = queue.shift();
+        try {
+          const [scen] = await sbFetch(`${MCI_TABLES.scenarios}?id=eq.${encodeURIComponent(p.scenario_id)}&select=*`);
+          if (!scen) throw new Error('scenario missing');
+          const tl = await SimSessionPrep.getOrBuildTimeline(scen, env);
+          await SimSessionPrep.insertSession(scen, tl, env, { incident_session: runId });
+        } catch (e) { console.error('MCI launch', p.slot, e); failed.push(`#${p.slot} (${e.message})`); }
+        done++; status(`Created ${done} of ${todo.length}…`);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PATIENT_CONCURRENCY, todo.length) }, worker));
+    _run = await loadRun(inc);
+    _runBusy = false; rerenderRunCard();
+    if (failed.length) setStatus('run-status', `✕ Could not create: ${failed.join('; ')}. Use "Add missing patients" to retry.`, true);
+  } catch (e) {
+    _runBusy = false; rerenderRunCard();
+    setStatus('run-status', '✕ ' + e.message, true);
+  }
+}
+
+// Incident-wide start / pause / resume / end. Every session gets the same
+// instant, with the same arithmetic sim_control.html's toggleRun() and
+// endScenario() use, so clocks stay in step and an open control page simply
+// picks the new state up on its next poll.
+async function runAction(kind) {
+  if (_runBusy || !_runInc) return;
+  if (kind === 'end') {
+    const ok = window.AVNav && AVNav.confirmModal
+      ? await AVNav.confirmModal({ title: 'End the run?', message: 'This ends every patient\'s session in this run. They cannot be resumed.', confirmLabel: 'End all', danger: true })
+      : confirm('End every patient\'s session in this run?');
+    if (!ok) return;
+  }
+  _runBusy = true; rerenderRunCard();
+  try {
+    _run = await loadRun(_runInc); // act on fresh state, not the last poll
+    const now = Date.now(), iso = new Date(now).toISOString();
+    const patches = [];
+    (_run ? _run.sessions : []).filter(x => !x.ended_at).forEach(x => {
+      let patch = null;
+      if (kind === 'start' && !x.has_started) patch = { has_started: true, is_paused: false, paused_at_ms: null, total_paused_ms: (x.total_paused_ms || 0) + (now - x.paused_at_ms) };
+      else if (kind === 'pause' && x.has_started && !x.is_paused) patch = { is_paused: true, paused_at_ms: now };
+      else if (kind === 'resume' && x.has_started && x.is_paused) patch = { is_paused: false, paused_at_ms: null, total_paused_ms: (x.total_paused_ms || 0) + (now - x.paused_at_ms) };
+      else if (kind === 'end') { patch = { ended_at: iso }; if (x.has_started && !x.is_paused) { patch.is_paused = true; patch.paused_at_ms = now; } }
+      if (patch) patches.push(sbFetch(`${MCI_TABLES.sessions}?session_code=eq.${encodeURIComponent(x.session_code)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ ...patch, updated_at: iso }) }));
+    });
+    const results = await Promise.allSettled(patches);
+    _run = await loadRun(_runInc);
+    _runBusy = false; rerenderRunCard();
+    const bad = results.filter(r => r.status === 'rejected').length;
+    if (bad) setStatus('run-status', `✕ ${bad} session${bad === 1 ? '' : 's'} did not update — check the connection and try again.`, true);
+  } catch (e) {
+    _runBusy = false; rerenderRunCard();
+    setStatus('run-status', '✕ ' + e.message, true);
+  }
+}
+
 async function retryMissing(id) {
   if (busy) return;
   busy = true;

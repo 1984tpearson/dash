@@ -1315,7 +1315,7 @@ the ordinary `sim_patient.html`. Being built in phases on branch
 
 - **Phase 1:** `scenario_gen.js` (done), `mci_*` tables (done), the `mci.html`
   generator, and `?mode=mci` on `sim_control.html` / `sim_patient.html`.
-- **Phase 2:** launch every patient's session in one go, incident-wide
+- **Phase 2 (done):** launch every patient's session in one go, incident-wide
   start/pause/end, a patient picker on the iPads.
 - **Phase 3:** the overview (`mci.html`'s control view). It is a grid of live
   vitals summaries; clicking a patient opens that patient's normal
@@ -1387,6 +1387,42 @@ reference in either page must go through `SIM_TABLES`**, or it reads the
 single-scenario table in MCI mode. Verified by reversing the substitution
 (single mode is textually the pre-change pages plus the declaration) and a
 mocked run of both pages in both modes that logged every table hit.
+
+**Session preparation is shared: `sim_session_prep.js`** (`window.SimSessionPrep`).
+Starting-vitals parsing, the untreated-course projection
+(`generateSimTimeline`), the V4 orientation profile, the timeline cache
+(`getOrBuildTimeline`), offsets-to-overrides and the new-session row
+(`newSessionRow` / `insertSession`) moved out of `sim_control.html` so
+`mci.html` can prepare every patient. Everything page-specific comes in an
+`env` object (key fetch, `sbFetch`, tables, models, thinking/decline helpers,
+usage logging, admin-resolved prompts); `sim_control.html`'s `prepEnv()` builds
+it fresh per call and its old function names remain as thin wrappers, so its
+call sites did not change. The two prompt literals' defaults now live there
+(`let UNTREATED_PROJECTION_PROMPT = SimSessionPrep....`); the schema copy still
+wins, as everywhere. Verified identical: every Anthropic request body, every
+database write, the session code and state, for creation and Regenerate
+Timeline. **The moved code is deliberately not indented inside the IIFE**: the
+first attempt indented it and so added two spaces to every continuation line
+of the multi-line prompt template literals, which the equivalence test caught.
+
+**Runs.** A run is one play-through: one session per iPad patient, sharing an
+`incident_session` id. `mci.html` builds each patient's timeline right after
+generating them (so Launch makes no AI calls), creates the run with
+`insertSession`, and drives Start / Pause / Resume / End all by patching every
+session with ONE shared timestamp and the same arithmetic as `toggleRun()` /
+`endScenario()` — so the clocks stay in step, and an open `sim_control.html`
+just picks the new state up on its next poll (external End locks it and shows
+View Debrief, but does not pop the debrief). Every run is kept; the newest is
+the one the page controls. The iPad picker is on `sim_patient.html`'s join
+screen only (unfinished runs from the last 12 hours); its "iPad joined" tag is
+`patient_connected`, which is never cleared, so it is a hint, not a lock.
+`sim_control.html` in MCI mode shows **← Back to incident** (no leave-confirm).
+
+**Known gap, for Phase 3: crew actions on the iPad need an open control page.**
+Treat/Assess on `sim_patient.html` go into `student_queue`, and only an open
+`sim_control.html` for that session processes it (`processStudentQueue`). With
+one controller on one patient, every other patient's actions wait until their
+control page is opened.
 
 ## The homepage cards' blurb + image pipeline
 

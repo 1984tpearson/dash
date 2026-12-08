@@ -286,6 +286,7 @@ body.deep-loading #create-panel { visibility: hidden; }
   <div style="display:flex;align-items:center;gap:10px;">
     <div id="avnav-slot"></div>
     <a href="index.html" class="topbar-logo-link" onclick="return confirmLeaveControl()" title="Back to DASH home"><img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img"></a>
+    <a id="mci-back-link" href="mci.html" style="display:none;color:#e2e8f0;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:6px;">← Back to incident</a>
     <div class="title">Live Scenario — Control</div>
     <div id="mode-switch-wrap" title="Basic: just Management/Controls + Scenario Info, plus a compact trajectory preview. Advanced: the full dashboard with the editable graph and log feed.">
       <span id="mode-label-basic">BASIC</span>
@@ -1447,6 +1448,14 @@ async function createSession() {
 let _sessionLoopsStarted = false;
 function enterSession(code, scenario, cfg) {
   sessionCode = code;
+  // MCI drill-in opens this page in the same tab as the incident overview, so
+  // offer the way back. No leave-confirm here: the incident page is where an
+  // MCI is normally run from, and it controls this session too.
+  if (SIM_MODE.isMci && scenario && scenario.incident_id) {
+    const back = document.getElementById('mci-back-link');
+    back.href = 'mci.html?incident=' + encodeURIComponent(scenario.incident_id);
+    back.style.display = 'inline-block';
+  }
   subscribeSessionRealtime(code);
   currentScenario = scenario;
   switchInfoTab('dispatch');
