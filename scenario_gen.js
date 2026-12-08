@@ -498,10 +498,82 @@ function normaliseGeneratedScenario(scenario, patient) {
   return { demographicsMismatch };
 }
 
+// Turns already-chosen CPG subtype keys into the prompt's CPG context block.
+// Key SELECTION stays with the caller (generator.html picks randomly within a
+// category; the MCI roster names keys per patient); only the formatting is
+// shared. packages / subtypeLabels are the active pack's CPG_PACKAGES /
+// CPG_SUBTYPE_LABELS.
+function cpgContextForKeys(allKeys, isAvPack, packages, subtypeLabels) {
+  if (allKeys.length === 0) return '';
+  const _isAvPackCtx = !!isAvPack;
+
+  if (!_isAvPackCtx) {
+    // Default pack: no real CPG clinical content is injected for generation at all
+    // (cpg_pack_none.js is now an intentionally empty placeholder — see its header).
+    // The only thing surfaced here is the specific named subtype/condition that got
+    // selected above (e.g. which toxidrome), purely so downstream prompt text can
+    // name it — CPG_SUBTYPE_LABELS is generic taxonomy text from
+    // category_pack_none.js, not clinical guideline content.
+    const labels = allKeys.map(k => (subtypeLabels && subtypeLabels[k]) || '').filter(Boolean);
+    return labels.length ? `\n\nSELECTED CONDITION: ${labels.join(', ')}` : '';
+  }
+
+  const packageSections = allKeys.map(k => {
+    const pkg = packages[k];
+    if (!pkg) return '';
+    // Render management as readable plain text for AI prompt — handles both typed and legacy formats
+    let mgmtLines = '';
+    if (Array.isArray(pkg.management)) {
+      if (pkg.management.length > 0 && typeof pkg.management[0] === 'object') {
+        // New typed format — flatten to readable text
+        mgmtLines = pkg.management.map(step => {
+          if (!step || !step.type) return '';
+          switch (step.type) {
+            case 'assess': return `  ASSESS: ${(step.items||[]).join(', ')}`;
+            case 'stop':   return `  STOP: ${step.text}`;
+            case 'header': return `  [${step.text}]`;
+            case 'subheader': return `    (${step.text})`;
+            case 'action': return step.items ? `  - ${step.items.join('; ')}` : `  - ${step.text}`;
+            case 'note':   return step.items ? `  NOTE: ${step.items.join('; ')}` : `  NOTE: ${step.text}`;
+            case 'mica':   return step.items ? `  MICA: ${step.items.join('; ')}` : `  MICA: ${step.text}`;
+            default: return '';
+          }
+        }).filter(Boolean).join('\n');
+      } else {
+        // Legacy flat string array
+        mgmtLines = pkg.management.filter(Boolean).map(s => `  - ${s}`).join('\n');
+      }
+    } else if (pkg.management && typeof pkg.management === 'object') {
+      mgmtLines = Object.entries(pkg.management).map(([mk, mv]) => `  ${mk}: ${mv}`).join('\n');
+    }
+    const drugLines = Object.entries(pkg.drugs || {}).map(([dk, dv]) => `  ${dk}: ${dv}`).join('\n');
+    return `--- CPG: ${pkg.title} (${pkg.cpg}) ---\n` +
+      `Care objectives: ${pkg.careObjectives?.join('; ')}\n` +
+      `Management:\n${mgmtLines}\n` +
+      (drugLines ? `Drugs:\n${drugLines}\n` : '') +
+      (pkg.pitfalls ? `Pitfalls: ${pkg.pitfalls.join('; ')}\n` : '') +
+      (pkg.highRiskFeatures ? `High-risk features: ${pkg.highRiskFeatures.join(', ')}\n` : '') +
+      (pkg.notes ? `Additional clinical context (use this to help generate more varied, specific knowledge questions — do not treat as management steps): ${pkg.notes}\n` : '');
+  }).filter(Boolean).join('\n');
+
+  // (Default pack already returned above — everything below only runs for AV pack.)
+  return `\n\nRELEVANT AV CPG CONTENT (v3.13.1) — for CPG code selection and knowledge-question grounding only, do NOT use this to determine vitals or severity:\n${packageSections}`;
+}
+
+// Compact catalogue of every CPG code + title, for the AI to pick additional
+// relevant guidelines from. excludeKeys are the primary keys already injected.
+function additionalCpgCatalogue(packages, excludeKeys) {
+  const exclude = new Set(excludeKeys || []);
+  const lines = Object.keys(packages)
+    .filter(k => !exclude.has(k) && packages[k]?.cpg && packages[k]?.title)
+    .map(k => `${packages[k].cpg} — ${packages[k].title}`);
+  return lines.join('\n');
+}
+
 window.ScenarioGen = {
   NAME_POOLS, weightedRandomName, randomAustralianPatient, parseExplicitDemographicsFromComplaint,
   SKIN_TONE_SWATCHES, SKIN_TONE_LEAN, pickSkinToneForEthnicity,
   SCENARIO_JSON_TEMPLATE, parseFirstJSON,
-  buildScenarioPrompts, normaliseGeneratedScenario
+  buildScenarioPrompts, normaliseGeneratedScenario, cpgContextForKeys, additionalCpgCatalogue
 };
 })();

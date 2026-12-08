@@ -912,69 +912,14 @@ function buildCPGContext(catVal1) {
   if (allKeys.length === 0) return '';
 
   const _isAvPackCtx = !!(window.AVNav && AVNav.getServicePack && AVNav.getServicePack().legal);
-
-  if (!_isAvPackCtx) {
-    // Default pack: no real CPG clinical content is injected for generation at all
-    // (cpg_pack_none.js is now an intentionally empty placeholder — see its header).
-    // The only thing surfaced here is the specific named subtype/condition that got
-    // selected above (e.g. which toxidrome), purely so downstream prompt text can
-    // name it — CPG_SUBTYPE_LABELS is generic taxonomy text from
-    // category_pack_none.js, not clinical guideline content.
-    const labels = allKeys.map(k => (typeof CPG_SUBTYPE_LABELS !== 'undefined' && CPG_SUBTYPE_LABELS[k]) || '').filter(Boolean);
-    return labels.length ? `\n\nSELECTED CONDITION: ${labels.join(', ')}` : '';
-  }
-
-  const packageSections = allKeys.map(k => {
-    const pkg = CPG_PACKAGES[k];
-    if (!pkg) return '';
-    // Render management as readable plain text for AI prompt — handles both typed and legacy formats
-    let mgmtLines = '';
-    if (Array.isArray(pkg.management)) {
-      if (pkg.management.length > 0 && typeof pkg.management[0] === 'object') {
-        // New typed format — flatten to readable text
-        mgmtLines = pkg.management.map(step => {
-          if (!step || !step.type) return '';
-          switch (step.type) {
-            case 'assess': return `  ASSESS: ${(step.items||[]).join(', ')}`;
-            case 'stop':   return `  STOP: ${step.text}`;
-            case 'header': return `  [${step.text}]`;
-            case 'subheader': return `    (${step.text})`;
-            case 'action': return step.items ? `  - ${step.items.join('; ')}` : `  - ${step.text}`;
-            case 'note':   return step.items ? `  NOTE: ${step.items.join('; ')}` : `  NOTE: ${step.text}`;
-            case 'mica':   return step.items ? `  MICA: ${step.items.join('; ')}` : `  MICA: ${step.text}`;
-            default: return '';
-          }
-        }).filter(Boolean).join('\n');
-      } else {
-        // Legacy flat string array
-        mgmtLines = pkg.management.filter(Boolean).map(s => `  - ${s}`).join('\n');
-      }
-    } else if (pkg.management && typeof pkg.management === 'object') {
-      mgmtLines = Object.entries(pkg.management).map(([mk, mv]) => `  ${mk}: ${mv}`).join('\n');
-    }
-    const drugLines = Object.entries(pkg.drugs || {}).map(([dk, dv]) => `  ${dk}: ${dv}`).join('\n');
-    return `--- CPG: ${pkg.title} (${pkg.cpg}) ---\n` +
-      `Care objectives: ${pkg.careObjectives?.join('; ')}\n` +
-      `Management:\n${mgmtLines}\n` +
-      (drugLines ? `Drugs:\n${drugLines}\n` : '') +
-      (pkg.pitfalls ? `Pitfalls: ${pkg.pitfalls.join('; ')}\n` : '') +
-      (pkg.highRiskFeatures ? `High-risk features: ${pkg.highRiskFeatures.join(', ')}\n` : '') +
-      (pkg.notes ? `Additional clinical context (use this to help generate more varied, specific knowledge questions — do not treat as management steps): ${pkg.notes}\n` : '');
-  }).filter(Boolean).join('\n');
-
-  // (Default pack already returned above — everything below only runs for AV pack.)
-  return `\n\nRELEVANT AV CPG CONTENT (v3.13.1) — for CPG code selection and knowledge-question grounding only, do NOT use this to determine vitals or severity:\n${packageSections}`;
+  return ScenarioGen.cpgContextForKeys(allKeys, _isAvPackCtx, typeof CPG_PACKAGES !== 'undefined' ? CPG_PACKAGES : {}, typeof CPG_SUBTYPE_LABELS !== 'undefined' ? CPG_SUBTYPE_LABELS : {});
 }
 
 // Build a compact catalogue of all available CPG codes + titles, for the AI to
 // optionally select additional relevant guidelines from (e.g. pain relief for a burns patient).
 // Excludes the primary keys already injected in full via buildCPGContext, to avoid duplicate suggestion.
 function buildAdditionalCPGCatalogue(excludeKeys) {
-  const exclude = new Set(excludeKeys || []);
-  const lines = Object.keys(CPG_PACKAGES)
-    .filter(k => !exclude.has(k) && CPG_PACKAGES[k]?.cpg && CPG_PACKAGES[k]?.title)
-    .map(k => `${CPG_PACKAGES[k].cpg} — ${CPG_PACKAGES[k].title}`);
-  return lines.join('\n');
+  return ScenarioGen.additionalCpgCatalogue(CPG_PACKAGES, excludeKeys);
 }
 
 // ── FREE-TEXT CPG CLASSIFICATION (Custom Build, no condition tags selected) ────
