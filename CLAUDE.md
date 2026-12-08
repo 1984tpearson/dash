@@ -1317,8 +1317,8 @@ the ordinary `sim_patient.html`. Being built in phases on branch
   generator, and `?mode=mci` on `sim_control.html` / `sim_patient.html`.
 - **Phase 2 (done):** launch every patient's session in one go, incident-wide
   start/pause/end, a patient picker on the iPads.
-- **Phase 3:** the overview (`mci.html`'s control view). It is a grid of live
-  vitals summaries; clicking a patient opens that patient's normal
+- **Phase 3 (done):** the overview (`mci.html`'s incident view). It is a grid of
+  live vitals cards; clicking a patient shows that patient's normal
   `sim_control.html` **in the same tab** with a "← Back to incident" link.
 
 Decisions that shape everything else:
@@ -1418,11 +1418,38 @@ screen only (unfinished runs from the last 12 hours); its "iPad joined" tag is
 `patient_connected`, which is never cleared, so it is a hint, not a lock.
 `sim_control.html` in MCI mode shows **← Back to incident** (no leave-confirm).
 
-**Known gap, for Phase 3: crew actions on the iPad need an open control page.**
-Treat/Assess on `sim_patient.html` go into `student_queue`, and only an open
-`sim_control.html` for that session processes it (`processStudentQueue`). With
-one controller on one patient, every other patient's actions wait until their
-control page is opened.
+**The overview (Phase 3).** `mci.html`'s incident view is laid out to fit one
+iPad screen without scrolling for up to 4 iPad patients, in either orientation:
+a one-line header, the scene (collapsible, remembered in
+`localStorage.mci_scene_open`), a run strip with the join **QR** (tap to
+enlarge), and the patient grid taking the rest. Walking wounded and deceased are
+chips under the grid. Each card shows triage, name, run state, iPad joined, the
+scenario's `provisional` and `life_threats`, and vitals computed **here** from
+the session row with the same `SimEngine.getVitals` / `getSimNow` maths the sim
+pages use (refreshed every second; rows re-polled every 3s). Before a run it
+shows the authored starting vitals, dimmed. The long roster summary, who they
+know and the triage reason are in a Details modal, as they are needed once.
+
+**Every live patient's control page runs in the background.** Crew actions on
+an iPad (Treat / Assess / Talk) go into that session's `student_queue`, and only
+an open `sim_control.html` processes them (`processStudentQueue`). So
+`mci.html` keeps one `sim_control.html?mode=mci&mci_overview=1&session=CODE`
+per run session in a stacked, full-screen, `visibility:hidden` iframe
+(`#ctl-stack`, loads staggered 1.2s apart). Tapping a card shows that one;
+its "← Back to incident" and its logo call the parent's `mciCloseControl()`
+instead of navigating the frame, and the browser/iPad back gesture does the
+same via `pushState`/`popstate`. Two things about this worth keeping:
+- **`visibility:hidden`, not `display:none`**, so each page still lays out at
+  full size and its graph is right the moment it is shown.
+- **A background page skips `tickVitals()`** (`_mciBackground`, toggled by the
+  parent through `mciSetForeground()`), which is its per-second graph redraw.
+  It still polls, subscribes and processes its queue. Without this, ten hidden
+  pages would each redraw a full SVG graph every second.
+The queue claim is an optimistic lock on `student_queue_ack_id`, so a second
+copy of a control page open elsewhere cannot double-process an action.
+**Not measured on a real iPad yet**: up to ten control pages in one tab is the
+memory risk to watch. If it struggles, the fallback is loading frames only for
+patients whose iPad has joined.
 
 ## The homepage cards' blurb + image pipeline
 

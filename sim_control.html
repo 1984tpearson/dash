@@ -607,6 +607,22 @@ const SIM_MODE = (window.SimEngine && SimEngine.simModeFromSearch)
   ? SimEngine.simModeFromSearch(window.location.search)
   : { mode: 'single', isMci: false, tables: { sessions: 'sim_sessions', scenarios: 'scenarios', timelines: 'scenario_sim_timelines' } };
 const SIM_TABLES = SIM_MODE.tables;
+// MCI overview: mci.html keeps one of these pages per live patient loaded in a
+// hidden iframe, so every patient's crew actions (student_queue) are processed
+// whichever patient the controller is looking at. In the background the page
+// keeps syncing and processing but skips its per-second redraw; mci.html calls
+// mciSetForeground() as it shows and hides the frame. "Back to incident" and
+// the logo hand control back to the overview instead of navigating the frame.
+const MCI_OVERVIEW = SIM_MODE.isMci && new URLSearchParams(location.search).get('mci_overview') === '1' && window.parent !== window;
+let _mciBackground = false;
+if (MCI_OVERVIEW) {
+  try { _mciBackground = !(window.parent.mciIsForeground && window.parent.mciIsForeground(new URLSearchParams(location.search).get('session'))); } catch (e) { _mciBackground = true; }
+}
+window.mciSetForeground = on => { _mciBackground = !on; if (on && typeof tickVitals === 'function') tickVitals(); };
+function mciBackToOverview() {
+  try { if (MCI_OVERVIEW && window.parent.mciCloseControl) { window.parent.mciCloseControl(); return true; } } catch (e) { /* fall through to navigation */ }
+  return false;
+}
 // Realtime client, used alongside (not instead of) the REST poll below —
 // postgres_changes pushes the session row the moment sim_patient.html
 // writes it, instead of waiting for the next 1.5s poll tick. The poll
@@ -1455,6 +1471,7 @@ function enterSession(code, scenario, cfg) {
     const back = document.getElementById('mci-back-link');
     back.href = 'mci.html?incident=' + encodeURIComponent(scenario.incident_id);
     back.style.display = 'inline-block';
+    if (MCI_OVERVIEW) back.onclick = e => { if (mciBackToOverview()) e.preventDefault(); };
   }
   subscribeSessionRealtime(code);
   currentScenario = scenario;
@@ -1835,6 +1852,7 @@ function showDebrief() {
 // The browser's Back button also works: the URL carries ?session=, which
 // rejoins on load.
 function confirmLeaveControl() {
+  if (mciBackToOverview()) return false;
   if (!sessionCode || !liveConfig || liveConfig.endedAt) return true;
   return confirm('Leave the control screen?\n\nThe scenario keeps running on the patient device, but nothing the crew does will reach the Log until you rejoin. To come back, use Join Session with code ' + sessionCode + '.');
 }
@@ -3973,7 +3991,7 @@ function pulseTileHtml(nowMs) {
 }
 
 function tickVitals() {
-  if (!liveConfig) return;
+  if (!liveConfig || _mciBackground) return;
   const v = SimEngine.getVitalsRaw(liveConfig, simNow());
   updateDynamicAppearance(v);
   const grid = document.getElementById('vitals-grid');

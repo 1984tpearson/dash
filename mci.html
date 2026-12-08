@@ -94,8 +94,78 @@ textarea { resize: vertical; min-height: 70px; }
 .scene-dl dt { font-weight: 700; color: var(--grey); }
 .link-btn { font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--white); }
 .gate { text-align: center; padding: 40px 16px; }
+/* ── incident view: one iPad screen (see renderIncident) ── */
+body.inc-mode .hero { display: none; }
+body.inc-mode #main { max-width: none; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 64px 10px 10px; }
+body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.btn-sm { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.btn-xs { min-height: 30px; padding: 3px 10px; font-size: 12px; }
+.inc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.inc-head h2 { font-size: 18px; line-height: 1.2; }
+.inc-head .counts { font-size: 13px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.inc-head .spacer { flex: 1; }
+.scene-box { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13px; max-height: 30vh; overflow: auto; }
+.scene-box p { margin-bottom: 6px; }
+.scene-box.closed { display: none; }
+.scene-box .scene-dl { font-size: 13px; gap: 2px 12px; grid-template-columns: max-content 1fr max-content 1fr; }
+@media (max-width: 700px) { .scene-box .scene-dl { grid-template-columns: max-content 1fr; } }
+.run-strip { display: flex; align-items: center; gap: 12px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+#run-controls { flex: 1; min-width: 0; }
+#run-controls .btn-row { margin-top: 6px; }
+#run-controls .btn { min-height: 40px; padding: 6px 14px; }
+#run-controls .status { margin-top: 4px; }
+.rc-title { font-weight: 800; font-size: 15px; }
+.qr-box { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--grey); line-height: 1.3; }
+.qr-box canvas { display: block; border-radius: 6px; }
+.gen-note { display: flex; gap: 8px; }
+.pt-grid { flex: 1; min-height: 0; display: grid; gap: 8px; overflow: auto; align-content: start; }
+.pt-grid.fill { grid-auto-rows: minmax(min-content, 1fr); align-content: stretch; }
+.pcard { background: var(--white); border: 1px solid var(--border); border-top: 6px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
+.pcard > * { flex-shrink: 0; }
+.pcard.clickable { cursor: pointer; }
+.pcard.clickable:active { background: var(--light); }
+.pc-head { display: flex; align-items: center; gap: 8px; }
+.pc-head .pc-name { font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pc-head .btns { margin-left: auto; display: flex; gap: 6px; }
+.pc-head > .muted, .pc-head .btn { white-space: nowrap; }
+@container (max-width: 470px) { .pc-head > .muted { display: none; } }
+.pc-state { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+.pc-state .code { margin-left: auto; font-family: 'Courier New', monospace; font-weight: 700; letter-spacing: 2px; color: var(--grey); }
+.ipad { font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: var(--light); color: var(--grey); border: 1px solid var(--border); }
+.ipad.on { background: var(--green-light); color: var(--green); border-color: #b5e2c2; }
+.pc-dx { font-size: 13px; line-height: 1.3; }
+.pc-dx b { display: block; }
+.pc-dx span { color: var(--grey); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pc-vitals { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; }
+.vgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+@container (max-width: 470px) { .vgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.vgrid.static { opacity: 0.55; }
+.vc { background: var(--light); border-radius: 8px; padding: 4px 6px; text-align: center; line-height: 1.1; }
+.vc b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vc span { font-size: 10px; font-weight: 700; color: var(--grey); text-transform: uppercase; letter-spacing: .04em; }
+.vc.sev1 { background: #FEF9E7; } .vc.sev1 b { color: #9A6B00; }
+.vc.sev2 { background: var(--amber-light); } .vc.sev2 b { color: #B9650B; }
+.vc.sev3, .vc.sev4 { background: var(--red-light); } .vc.sev3 b, .vc.sev4 b { color: var(--red); }
+.vfoot { font-size: 12px; color: var(--grey); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-foot { font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.pc-foot .waiting { color: #B9650B; font-weight: 700; }
+.pc-foot .tx { color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.minor-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.minor-row:empty { display: none; }
+.minor { display: inline-flex; align-items: center; gap: 6px; background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 36px; color: var(--text); }
+.minor .kind { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--grey); }
+#mci-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 300; display: none; align-items: center; justify-content: center; padding: 20px; }
+.mci-modal-box { position: relative; background: var(--white); border-radius: 14px; padding: 20px 22px; max-width: 640px; width: 100%; max-height: 85vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+.mci-modal-box .why { font-size: 14px; color: var(--text); margin-top: 6px; }
+.mci-modal-x { position: absolute; top: 8px; right: 10px; border: none; background: none; font-size: 20px; cursor: pointer; color: var(--grey); min-width: 40px; min-height: 40px; }
+/* Every live patient's control page, stacked full screen; only .on is shown. */
+#ctl-stack { position: fixed; inset: 0; z-index: 250; visibility: hidden; pointer-events: none; }
+#ctl-stack.open { visibility: visible; pointer-events: auto; }
+#ctl-stack iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--light); visibility: hidden; }
+#ctl-stack.open iframe.on { visibility: visible; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
 </head>
 <body>
 
@@ -117,6 +187,7 @@ textarea { resize: vertical; min-height: 70px; }
   </div>
   <div id="view"><div class="card gate muted">Checking access…</div></div>
 </div>
+<div id="ctl-stack"></div>
 
 <script>
 // ── MCI generator (Phase 1) ──────────────────────────────────────────────────
@@ -249,6 +320,7 @@ async function boot() {
 
 // ── home: past incidents + new incident form ────────────────────────────────
 async function showHome() {
+  setIncidentMode(false);
   draft = null;
   history.replaceState(null, '', 'mci.html');
   view().innerHTML = `
@@ -414,6 +486,7 @@ function rollNames(roster) {
 
 // ── preview ─────────────────────────────────────────────────────────────────
 function showPreview() {
+  setIncidentMode(false);
   const d = draft, sys = triageSystem(d.triage_system);
   const devCount = d.roster.filter(p => p.kind === 'device').length;
   view().innerHTML = `
@@ -562,6 +635,7 @@ async function runPatientGeneration(incident, slots) {
           catch (e) { console.warn('MCI patient', slot, 'timeline not prepared — Launch will retry:', e); }
         }
         state[slot] = 'done';
+        await loadScenMeta(incident).catch(() => {});
         // serialise roster writes so two finishing together can't overwrite each other
         rosterWrite = rosterWrite.then(() => sbFetch(`mci_incidents?id=eq.${encodeURIComponent(incident.id)}`, {
           method: 'PATCH', prefer: 'return=minimal',
@@ -662,73 +736,256 @@ function mciScenarioRow(s, id, incidentId, slot, isAv) {
 }
 
 // ── incident view ───────────────────────────────────────────────────────────
+// Laid out to fit one iPad screen (landscape) for up to 4 iPad patients: a
+// one-line header, the scene (collapsible), a run strip with the join QR, and
+// the patient grid taking the rest. Each card shows that patient's vitals
+// live, computed here from the session row with the same SimEngine maths the
+// sim pages use. The long patient summary is needed once at the start, so it
+// lives in a Details modal rather than on the card.
+let _scenMeta = {};              // scenario_id -> { provisional, life_threats, vitals, base }
+const SCENE_OPEN_KEY = 'mci_scene_open';
+async function loadScenMeta(inc) {
+  const ids = (inc.roster || []).map(p => p.scenario_id).filter(id => id && !_scenMeta[id]);
+  if (!ids.length) return;
+  const rows = await sbFetch(`${MCI_TABLES.scenarios}?id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,provisional,life_threats,vitals`);
+  rows.forEach(r => { _scenMeta[r.id] = { provisional: r.provisional || '', life_threats: (r.life_threats || []).filter(Boolean), vitals: r.vitals || {}, base: SimSessionPrep.parseScenarioVitals(r) }; });
+}
 async function showIncident(id) {
   history.replaceState(null, '', 'mci.html?incident=' + encodeURIComponent(id));
   view().innerHTML = '<div class="card muted">Loading incident…</div>';
   try {
     const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}&select=*`);
     if (!inc) { view().innerHTML = '<div class="card">Incident not found. <a href="mci.html">Back</a></div>'; return; }
-    _runInc = inc; _run = await loadRun(inc).catch(() => null);
+    _runInc = inc;
+    await loadScenMeta(inc).catch(e => console.warn('MCI scenario details', e));
+    _run = await loadRun(inc).catch(() => null);
     renderIncident(inc, {});
     startRunPoll();
   } catch (e) {
     view().innerHTML = `<div class="card status error">Could not load incident: ${esc(e.message)}</div>`;
   }
 }
+function setIncidentMode(on) {
+  document.body.classList.toggle('inc-mode', !!on);
+  if (!on) { closeControl(true); removeControlFrames(); }
+}
+function sceneOpen() { return localStorage.getItem(SCENE_OPEN_KEY) !== '0'; }
+function toggleScene() {
+  localStorage.setItem(SCENE_OPEN_KEY, sceneOpen() ? '0' : '1');
+  const box = document.getElementById('scene-box'), btn = document.getElementById('scene-btn');
+  if (box) box.classList.toggle('closed', !sceneOpen());
+  if (btn) btn.textContent = sceneOpen() ? 'Scene ▴' : 'Scene ▾';
+}
 function renderIncident(inc, genState) {
+  setIncidentMode(true);
+  _genState = genState || {};
   const sys = triageSystem(inc.triage_system), s = inc.scene || {};
   const roster = inc.roster || [];
-  const missing = roster.filter(p => p.kind === 'device' && !p.scenario_id && !/^(queued|running|timeline)$/.test(genState[p.slot] || '')).map(p => p.slot);
-  const running = Object.values(genState).some(v => v === 'queued' || v === 'running' || v === 'timeline');
+  const missing = roster.filter(p => p.kind === 'device' && !p.scenario_id && !/^(queued|running|timeline)$/.test(_genState[p.slot] || '')).map(p => p.slot);
+  const running = Object.values(_genState).some(v => v === 'queued' || v === 'running' || v === 'timeline');
   const counts = sys.categories.map(c => ({ c, n: roster.filter(p => p.triage_expected === c.key).length })).filter(x => x.n);
   view().innerHTML = `
-    <div class="btn-row" style="margin:0 0 12px"><button class="btn btn-ghost" onclick="showHome()">← All incidents</button></div>
-    <div class="card">
-      <h2 style="font-size:20px;margin-bottom:8px">${esc(inc.title)}</h2>
-      <p style="margin-bottom:10px">${esc(s.description)}</p>
+    <div class="inc-head">
+      <button class="btn btn-ghost btn-sm" onclick="showHome()">← Incidents</button>
+      <h2>${esc(inc.title)}</h2>
+      <span class="counts">${counts.map(x => `<span class="triage" style="background:${x.c.colour}">${esc(x.c.key)}</span>×${x.n}`).join(' ')}</span>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost btn-sm" id="scene-btn" onclick="toggleScene()">${sceneOpen() ? 'Scene ▴' : 'Scene ▾'}</button>
+      ${!running ? `<button class="btn btn-danger btn-sm" onclick="deleteIncident('${esc(inc.id)}')" title="Delete incident">Delete</button>` : ''}
+    </div>
+    <div id="scene-box" class="scene-box ${sceneOpen() ? '' : 'closed'}">
+      <p>${esc(s.description)}</p>
       <dl class="scene-dl">
         <dt>Dispatch</dt><dd>${esc(s.dispatch)}</dd>
         <dt>Mechanism</dt><dd>${esc(s.mechanism)}</dd>
         <dt>Location</dt><dd>${esc(s.location)}</dd>
         <dt>Hazards</dt><dd>${(s.hazards || []).length ? esc(s.hazards.join(' · ')) : '—'}</dd>
         <dt>Arrival</dt><dd>${esc(s.time_of_day)}</dd>
-        <dt>Triage</dt><dd>${esc(sys.label)} — ${counts.map(x => `<span class="triage" style="background:${x.c.colour}">${esc(x.c.key)}</span> ×${x.n}`).join(' ')}</dd>
+        <dt>Triage</dt><dd>${esc(sys.label)} — correct categories are shown to the controller only</dd>
       </dl>
     </div>
-    ${running ? '' : `<div id="run-card">${runCardHtml(inc)}</div>`}
-    <div class="section-label">Roster — correct triage shown for the controller only</div>
-    ${roster.map(p => incidentPatientHtml(inc, p, genState[p.slot])).join('')}
-    <div class="btn-row">
-      ${missing.length && !running ? `<button class="btn btn-primary" onclick="retryMissing('${esc(inc.id)}')">✦ Generate ${missing.length} remaining patient${missing.length === 1 ? '' : 's'}</button>` : ''}
-      ${running ? '<span class="muted">Generating patients — usually 30–60 seconds each, up to 3 at a time. Keep this page open.</span>' : ''}
-      ${!running ? `<button class="btn btn-danger" onclick="deleteIncident('${esc(inc.id)}')">Delete incident</button>` : ''}
-    </div>`;
+    ${running ? `<div class="run-strip"><span class="muted">Generating patients — usually 30–60 seconds each, up to 3 at a time. Keep this page open.</span></div>`
+      : `<div id="run-card" class="run-strip"><div id="run-controls"></div>
+          <div class="qr-box" onclick="showQrLarge()" title="Tap to enlarge"><canvas id="join-qr"></canvas><span>Scan on each iPad,<br>then tap its patient</span></div></div>`}
+    ${missing.length && !running ? `<div class="gen-note"><button class="btn btn-primary btn-sm" onclick="retryMissing('${esc(inc.id)}')">✦ Generate ${missing.length} remaining patient${missing.length === 1 ? '' : 's'}</button></div>` : ''}
+    <div id="pt-grid" class="pt-grid"></div>
+    <div id="minor-row" class="minor-row"></div>`;
+  renderLive();
+  renderJoinQr();
 }
-function incidentPatientHtml(inc, p, st) {
-  const tc = triageCat(inc.triage_system, p.triage_expected);
-  let right = '';
-  if (p.kind === 'device') {
-    if (p.scenario_id) right = '<span class="gen-state ok">Ready</span>';
-    else if (st === 'queued') right = '<span class="gen-state run">Queued</span>';
-    else if (st === 'running') right = '<span class="gen-state run">Generating…</span>';
-    else if (st === 'timeline') right = '<span class="gen-state run">Preparing timeline…</span>';
-    else if (st && st.startsWith('error:')) right = `<span class="gen-state err" title="${esc(st.slice(6))}">Failed — ${esc(st.slice(6)).slice(0, 80)}</span>`;
-    else right = '<span class="gen-state err">Not generated</span>';
+let _genState = {};
+
+// Re-rendered on every poll (3s); the vitals inside each card are refreshed
+// every second by tickCards() without rebuilding the cards.
+function renderLive() {
+  if (!_runInc) return;
+  const inc = _runInc, roster = inc.roster || [];
+  const ctl = document.getElementById('run-controls');
+  if (ctl) ctl.innerHTML = runControlsHtml(inc);
+  const devices = roster.filter(p => p.kind === 'device');
+  const grid = document.getElementById('pt-grid');
+  if (grid) {
+    const n = devices.length;
+    const cols = n <= 2 ? Math.max(1, n) : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    grid.classList.toggle('fill', n <= 4);
+    grid.innerHTML = devices.map(p => patientCardHtml(inc, p)).join('') || '<div class="muted">No iPad patients in this incident.</div>';
   }
-  return `<div class="pt" style="border-left-color:${tc ? tc.colour : 'var(--border)'}">
-    <div class="pt-head">
-      <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
-      <span class="slot">#${p.slot}</span>
-      <span class="who">${esc(p.patient?.name || '')} · ${esc(ageLabel(p.age))} ${esc(p.gender)}</span>
-      <span class="kind">${esc(KIND_LABELS[p.kind] || p.kind)}</span>
-      ${p.family ? `<span class="kind">Family ${esc(p.family)}</span>` : ''}
-      <span class="right">${right}</span>
+  const minor = document.getElementById('minor-row');
+  if (minor) {
+    const others = roster.filter(p => p.kind !== 'device');
+    minor.innerHTML = others.length ? others.map(p => {
+      const tc = triageCat(inc.triage_system, p.triage_expected);
+      return `<button class="minor" onclick="showPatientDetails(${p.slot})"><span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span> #${p.slot} ${esc(p.patient?.name || '')} · ${esc(ageLabel(p.age))} <span class="kind">${esc(KIND_LABELS[p.kind] || p.kind)}</span></button>`;
+    }).join('') : '';
+  }
+  tickCards();
+  syncControlFrames();
+}
+function rerenderRunCard() { renderLive(); }
+
+function sessionFor(p) {
+  if (!_run || !p.scenario_id) return null;
+  return _run.sessions.find(x => x.scenario_id === p.scenario_id) || null;
+}
+function sessionCfg(x) {
+  return {
+    baseline: x.baseline, startTimeMs: x.start_time_ms, treatments: x.treatments || [],
+    overrides: x.overrides || {}, instantMode: x.instant_mode, hasStarted: x.has_started,
+    isPaused: x.is_paused, pausedAtMs: x.paused_at_ms, totalPausedMs: x.total_paused_ms, endedAt: x.ended_at || null
+  };
+}
+// Vitals now: live from the run's session when there is one, otherwise the
+// scenario's authored starting vitals (shown dimmed — nothing is running).
+function cardVitals(p) {
+  const x = sessionFor(p), meta = _scenMeta[p.scenario_id];
+  if (x && x.baseline) {
+    const cfg = sessionCfg(x), t = SimEngine.getSimNow(cfg, Date.now());
+    const v = SimEngine.getVitals(cfg, t), raw = SimEngine.getVitalsRaw(cfg, t);
+    return { live: true, HR: v.HR, RR: v.RR, SpO2: v.SpO2, EtCO2: v.EtCO2, BPsys: v.BPsys, BPdia: v.BPdia,
+      gcs: Math.round(raw.gcsE) + Math.round(raw.gcsV) + Math.round(raw.gcsM), pain: Math.round(raw.pain),
+      rhythm: SimEngine.getRhythmAt(cfg, t) || (meta && meta.vitals.Rhythm) || '' };
+  }
+  if (meta) {
+    const b = meta.base;
+    return { live: false, HR: b.HR, RR: b.RR, SpO2: b.SpO2, EtCO2: b.EtCO2, BPsys: b.BPsys, BPdia: b.BPdia,
+      gcs: b.gcsE + b.gcsV + b.gcsM, pain: b.pain, rhythm: meta.vitals.Rhythm || '' };
+  }
+  return null;
+}
+const SEV_CLASS = ['', 'sev1', 'sev2', 'sev3', 'sev4'];
+function vitalsHtml(v) {
+  if (!v) return '<div class="muted">Vitals appear once the patient is generated.</div>';
+  const sev = (fn, val) => { try { return SEV_CLASS[Math.min(4, fn(val))] || ''; } catch (e) { return ''; } };
+  const gcsSev = v.gcs <= 8 ? 'sev3' : v.gcs <= 12 ? 'sev2' : v.gcs < 15 ? 'sev1' : '';
+  const cell = (lbl, val, cls) => `<div class="vc ${cls}"><b>${val}</b><span>${lbl}</span></div>`;
+  return `<div class="vgrid ${v.live ? '' : 'static'}">
+      ${cell('HR', v.HR, sev(SimEngine.hrSeverity, v.HR))}
+      ${cell('BP', `${v.BPsys}/${v.BPdia}`, sev(SimEngine.bpSysSeverity, v.BPsys))}
+      ${cell('SpO₂', v.SpO2 + '%', sev(SimEngine.spo2Severity, v.SpO2))}
+      ${cell('RR', v.RR, sev(SimEngine.rrSeverity, v.RR))}
+      ${cell('GCS', v.gcs, gcsSev)}
+      ${cell('EtCO₂', v.EtCO2, '')}
     </div>
-    <div>${esc(p.summary)}</div>
-    ${(() => { const c = companionsFor(inc, p); return c.length ? `<div class="why">Knows: ${c.map(x => `#${x.slot} ${esc(x.name)} (${esc(x.theirSide ? 'calls them their ' + x.theirSide : x.relation)})`).join(' · ')}</div>` : ''; })()}
-    ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
+    <div class="vfoot">${v.rhythm ? `♥ ${esc(v.rhythm)}` : ''}${v.pain != null ? ` · Pain ${v.pain}/10` : ''}${v.live ? '' : ' · <i>starting values</i>'}</div>`;
+}
+function tickCards() {
+  if (!_runInc) return;
+  (_runInc.roster || []).filter(p => p.kind === 'device').forEach(p => {
+    const el = document.getElementById('pv-' + p.slot);
+    if (el) el.innerHTML = vitalsHtml(cardVitals(p));
+    const x = sessionFor(p), t = document.getElementById('pt-time-' + p.slot);
+    if (t && x) t.textContent = sessionElapsed(x);
+  });
+}
+setInterval(() => { if (document.body.classList.contains('inc-mode') && !_ctlOpen) tickCards(); }, 1000);
+
+function patientCardHtml(inc, p) {
+  const tc = triageCat(inc.triage_system, p.triage_expected);
+  const x = sessionFor(p), meta = _scenMeta[p.scenario_id];
+  const gs = _genState[p.slot];
+  let state = '';
+  if (x) {
+    const st = sessionState(x);
+    state = `<span class="st-pill" style="background:${st.colour}">${st.label}</span> <span class="muted" id="pt-time-${p.slot}">${sessionElapsed(x)}</span>
+      <span class="ipad ${x.patient_connected ? 'on' : ''}" title="${x.patient_connected ? 'An iPad has joined this patient' : 'No iPad yet'}">${x.patient_connected ? 'iPad ✓' : 'No iPad'}</span>`;
+  } else if (!p.scenario_id) {
+    state = gs === 'queued' ? '<span class="gen-state run">Queued</span>'
+      : gs === 'running' ? '<span class="gen-state run">Generating…</span>'
+      : gs === 'timeline' ? '<span class="gen-state run">Preparing timeline…</span>'
+      : gs && gs.startsWith('error:') ? `<span class="gen-state err" title="${esc(gs.slice(6))}">Failed</span>`
+      : '<span class="gen-state err">Not generated</span>';
+  } else if (gs === 'timeline') {
+    state = '<span class="gen-state run">Preparing timeline…</span>';
+  } else {
+    state = '<span class="gen-state ok">Ready</span>';
+  }
+  const threats = meta && meta.life_threats.length ? meta.life_threats.join(' · ') : '';
+  const queue = x ? (x.student_queue || []).filter(it => it.id > (x.student_queue_ack_id || 0)).length : 0;
+  const tx = x && (x.treatments || []).length ? x.treatments[x.treatments.length - 1] : null;
+  const txText = tx ? [tx.action, tx.detail].filter(Boolean).join(' — ') : '';
+  const open = x ? `onclick="openControl('${esc(x.session_code)}')"` : '';
+  return `<div class="pcard ${x ? 'clickable' : ''}" style="border-top-color:${tc ? tc.colour : 'var(--border)'}" ${open}>
+    <div class="pc-head">
+      <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
+      <span class="pc-name">#${p.slot} ${esc(p.patient?.name || '')}</span>
+      <span class="muted">${esc(ageLabel(p.age))} ${esc(p.gender || '')}</span>
+      <span class="btns"><button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button>${x ? '<button class="btn btn-navy btn-xs">Open ›</button>' : ''}</span>
+    </div>
+    <div class="pc-state">${state}${x ? `<span class="code">${esc(x.session_code)}</span>` : ''}</div>
+    ${meta ? `<div class="pc-dx"><b>${esc(meta.provisional)}</b>${threats ? `<span>${esc(threats)}</span>` : ''}</div>` : ''}
+    <div class="pc-vitals" id="pv-${p.slot}"></div>
+    ${queue || txText ? `<div class="pc-foot">${queue ? `<span class="waiting">⏳ ${queue} crew action${queue === 1 ? '' : 's'} processing</span>` : ''}${txText ? `<span class="tx">Last: ${esc(txText)}</span>` : ''}</div>` : ''}
   </div>`;
 }
+
+// Details modal: the long summary, who they know and why they are that
+// category — needed once at the start, not on the card.
+function showPatientDetails(slot) {
+  const inc = _runInc, p = inc && (inc.roster || []).find(o => o.slot === slot);
+  if (!p) return;
+  const tc = triageCat(inc.triage_system, p.triage_expected), meta = _scenMeta[p.scenario_id];
+  const c = companionsFor(inc, p);
+  openModal(`<div class="pt-head" style="margin-bottom:10px">
+      <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
+      <b>#${p.slot} ${esc(p.patient?.name || '')}</b> <span class="muted">${esc(ageLabel(p.age))} ${esc(p.gender || '')}</span>
+      <span class="kind">${esc(KIND_LABELS[p.kind] || p.kind)}</span>${p.family ? `<span class="kind">Family ${esc(p.family)}</span>` : ''}
+    </div>
+    <p style="margin-bottom:10px">${esc(p.summary)}</p>
+    ${meta && meta.provisional ? `<div class="why"><b>Provisional:</b> ${esc(meta.provisional)}</div>` : ''}
+    ${meta && meta.life_threats.length ? `<div class="why"><b>Life threats:</b> ${esc(meta.life_threats.join(' · '))}</div>` : ''}
+    ${c.length ? `<div class="why"><b>Knows:</b> ${c.map(o => `#${o.slot} ${esc(o.name)} (${esc(o.theirSide ? 'calls them their ' + o.theirSide : o.relation)})`).join(' · ')}</div>` : ''}
+    ${p.triage_reason ? `<div class="why"><b>Why ${esc(p.triage_expected)}:</b> ${esc(p.triage_reason)}</div>` : ''}`);
+}
+function openModal(html) {
+  let m = document.getElementById('mci-modal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'mci-modal';
+    m.onclick = e => { if (e.target === m) closeModal(); };
+    document.body.appendChild(m);
+  }
+  m.innerHTML = `<div class="mci-modal-box"><button class="mci-modal-x" onclick="closeModal()" aria-label="Close">✕</button>${html}</div>`;
+  m.style.display = 'flex';
+}
+function closeModal() { const m = document.getElementById('mci-modal'); if (m) m.style.display = 'none'; }
+
+// The join QR points at the MCI picker, which lists this run's patients; it
+// never changes during a run, so it is drawn once per render of the view.
+function joinUrl() { return new URL('sim_patient.html?mode=mci', window.location.href).href; }
+function drawQr(canvas, width) {
+  if (!canvas) return;
+  if (!window.QRCode || !QRCode.toCanvas) { canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'join-url', textContent: joinUrl() })); return; }
+  QRCode.toCanvas(canvas, joinUrl(), { width, margin: 1, color: { dark: '#1A1A2E', light: '#FFFFFF' } }, err => { if (err) console.warn('QR', err); });
+}
+function renderJoinQr() { drawQr(document.getElementById('join-qr'), 92); }
+function showQrLarge() {
+  openModal(`<div style="text-align:center"><h3 style="margin-bottom:8px">Join an incident patient</h3>
+    <canvas id="join-qr-large"></canvas>
+    <div class="muted" style="margin-top:8px">Scan on each iPad, then tap the patient that iPad is playing.</div>
+    <div class="join-url" style="margin-top:8px">${esc(joinUrl())}</div></div>`);
+  drawQr(document.getElementById('join-qr-large'), 320);
+}
+
 // ── live runs (Phase 2) ─────────────────────────────────────────────────────
 // A run is one play-through of the incident: one session per iPad patient,
 // all tagged with the same incident_session id. Sessions are created by the
@@ -766,10 +1023,13 @@ async function prepEnv() {
   };
 }
 
+// Selects what the cards need to compute vitals the way sim_patient.html does
+// (baseline + overrides on the pause-aware clock), plus the crew-action queue
+// so a card can show actions still waiting to be processed.
 async function loadRun(inc) {
   const ids = (inc.roster || []).map(p => p.scenario_id).filter(Boolean);
   if (!ids.length) return null;
-  const rows = await sbFetch(`${MCI_TABLES.sessions}?scenario_id=in.(${ids.map(encodeURIComponent).join(',')})&incident_session=not.is.null&select=session_code,scenario_id,incident_session,start_time_ms,has_started,is_paused,paused_at_ms,total_paused_ms,ended_at,patient_connected,created_at&order=created_at.desc&limit=200`);
+  const rows = await sbFetch(`${MCI_TABLES.sessions}?scenario_id=in.(${ids.map(encodeURIComponent).join(',')})&incident_session=not.is.null&select=session_code,scenario_id,incident_session,start_time_ms,has_started,is_paused,paused_at_ms,total_paused_ms,ended_at,patient_connected,created_at,baseline,overrides,treatments,instant_mode,student_queue,student_queue_ack_id&order=created_at.desc&limit=200`);
   if (!rows.length) return null;
   const id = rows[0].incident_session;
   return { id, sessions: rows.filter(r => r.incident_session === id) };
@@ -783,60 +1043,39 @@ function sessionState(x) {
 }
 // Scenario time on the same pause-aware clock the sim pages use.
 function sessionElapsed(x) {
-  if (!x.has_started) return '—';
+  if (!x.has_started) return '0:00';
   const now = x.is_paused && x.paused_at_ms ? x.paused_at_ms : Date.now();
   const ms = Math.max(0, now - x.start_time_ms - (x.total_paused_ms || 0));
   const m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60;
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-function runCardHtml(inc) {
+function runControlsHtml(inc) {
   const devices = (inc.roster || []).filter(p => p.kind === 'device' && p.scenario_id);
-  if (!devices.length) return '';
+  if (!devices.length) return '<span class="muted">Generate the iPad patients to launch a run.</span>';
   const run = _run && _run.id ? _run : null;
-  const joinUrl = new URL('sim_patient.html?mode=mci', window.location.href).href;
+  const dis = _runBusy ? 'disabled' : '';
   if (!runIsLive(run)) {
-    return `<div class="card">
-      <h3 style="font-size:16px;margin-bottom:6px">Live run</h3>
-      <div class="muted">${run ? `The last run ended ${esc(new Date(run.sessions[0].ended_at || run.sessions[0].created_at).toLocaleString('en-AU'))}. ` : ''}Launching creates a session for each of the ${devices.length} iPad patient${devices.length === 1 ? '' : 's'}, paused at time zero until you press Start all.</div>
-      <div class="btn-row"><button class="btn btn-primary" onclick="launchRun()" ${_runBusy ? 'disabled' : ''}>▶ ${run ? 'Launch a new run' : 'Launch run'}</button></div>
-      <div class="status" id="run-status"></div>
-    </div>`;
+    return `<div class="rc-title">Live run</div>
+      <div class="muted">${run ? `Last run ended ${esc(new Date(run.sessions[0].ended_at || run.sessions[0].created_at).toLocaleString('en-AU'))}. ` : ''}Launching creates a session for each of the ${devices.length} iPad patient${devices.length === 1 ? '' : 's'}, paused at time zero until you press Start all.</div>
+      <div class="btn-row"><button class="btn btn-primary" onclick="launchRun()" ${dis}>▶ ${run ? 'Launch a new run' : 'Launch run'}</button></div>
+      <div class="status" id="run-status"></div>`;
   }
-  const byScen = {}; run.sessions.forEach(x => { byScen[x.scenario_id] = x; });
   const states = run.sessions.filter(x => !x.ended_at).map(sessionState);
   const anyReady = states.some(st => st.key === 'ready'), anyRunning = states.some(st => st.key === 'running'), anyPaused = states.some(st => st.key === 'paused');
-  const missing = devices.filter(p => !byScen[p.scenario_id]);
-  const rows = devices.map(p => {
-    const x = byScen[p.scenario_id];
-    if (!x) return `<tr><td>#${p.slot}</td><td>${esc(p.patient?.name || '')}</td><td colspan="4" class="muted">Not in this run</td></tr>`;
-    const st = sessionState(x);
-    return `<tr>
-      <td>#${p.slot}</td><td>${esc(p.patient?.name || '')}</td>
-      <td class="code">${esc(x.session_code)}</td>
-      <td>${x.patient_connected ? '<span class="gen-state ok">iPad joined</span>' : '<span class="muted">waiting</span>'}</td>
-      <td><span class="st-pill" style="background:${st.colour}">${st.label}</span> <span class="muted">${sessionElapsed(x)}</span></td>
-      <td style="text-align:right"><a class="link-btn" href="sim_control.html?mode=mci&session=${encodeURIComponent(x.session_code)}">Open live control →</a></td>
-    </tr>`;
-  }).join('');
-  return `<div class="card">
-    <h3 style="font-size:16px;margin-bottom:6px">Live run</h3>
-    <div class="muted" style="margin-bottom:4px">On each iPad, open this and tap the patient it is playing:</div>
-    <div class="join-url">${esc(joinUrl)}</div>
-    <table class="run-table"><tr><th>#</th><th>Patient</th><th>Code</th><th>iPad</th><th>State</th><th></th></tr>${rows}</table>
+  const have = new Set(run.sessions.map(x => x.scenario_id));
+  const missing = devices.filter(p => !have.has(p.scenario_id));
+  const joined = run.sessions.filter(x => x.patient_connected).length;
+  const summary = anyRunning ? 'Running' : anyPaused ? 'Paused' : anyReady ? 'Ready — not started' : 'Ended';
+  return `<div class="rc-title">Live run · ${summary} <span class="muted">· ${joined}/${run.sessions.length} iPads joined</span></div>
     <div class="btn-row">
-      ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${_runBusy ? 'disabled' : ''}>▶ Start all</button>` : ''}
-      ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${_runBusy ? 'disabled' : ''}>⏸ Pause all</button>` : ''}
-      ${anyPaused ? `<button class="btn btn-primary" onclick="runAction('resume')" ${_runBusy ? 'disabled' : ''}>▶ Resume all</button>` : ''}
-      ${missing.length ? `<button class="btn btn-ghost" onclick="launchRun(true)" ${_runBusy ? 'disabled' : ''}>＋ Add ${missing.length} missing patient${missing.length === 1 ? '' : 's'}</button>` : ''}
-      <button class="btn btn-danger" onclick="runAction('end')" ${_runBusy ? 'disabled' : ''}>■ End all</button>
+      ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${dis}>▶ Start all</button>` : ''}
+      ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${dis}>⏸ Pause all</button>` : ''}
+      ${anyPaused ? `<button class="btn btn-primary" onclick="runAction('resume')" ${dis}>▶ Resume all</button>` : ''}
+      ${missing.length ? `<button class="btn btn-ghost" onclick="launchRun(true)" ${dis}>＋ Add ${missing.length} missing</button>` : ''}
+      <button class="btn btn-danger" onclick="runAction('end')" ${dis}>■ End all</button>
     </div>
-    <div class="status" id="run-status"></div>
-  </div>`;
-}
-function rerenderRunCard() {
-  const el = document.getElementById('run-card');
-  if (el && _runInc) el.innerHTML = runCardHtml(_runInc);
+    <div class="status" id="run-status"></div>`;
 }
 function startRunPoll() {
   if (_runPoll) clearInterval(_runPoll);
@@ -844,9 +1083,72 @@ function startRunPoll() {
   _runPoll = setInterval(async () => {
     if (!_runInc || _runInc.id !== incId || !document.getElementById('run-card')) { clearInterval(_runPoll); _runPoll = null; return; }
     if (_runBusy) return;
-    try { _run = await loadRun(_runInc); rerenderRunCard(); } catch (e) { /* next tick */ }
+    try { _run = await loadRun(_runInc); renderLive(); } catch (e) { /* next tick */ }
   }, RUN_POLL_MS);
 }
+
+// ── every patient's control page, running in the background ────────────────
+// Crew actions from an iPad (Treat / Assess / Talk) go into that session's
+// student_queue, and only an open sim_control.html for the session processes
+// them. So this page keeps one control page per live session loaded in a
+// hidden full-screen iframe; tapping a card brings that one to the front, and
+// its "← Back to incident" hides it again. sim_control.html skips its own
+// per-second redraw while in the background (mci_overview=1, see there), so a
+// hidden page costs a poll, not a graph render. Its queue claim is an
+// optimistic lock, so a control page also open elsewhere cannot double-process.
+let _ctlOpen = null;
+const CTL_STAGGER_MS = 1200;     // spread the page loads out rather than all at once
+let _ctlLoadChain = Promise.resolve();
+function controlFrames() { return Array.from(document.querySelectorAll('#ctl-stack iframe')); }
+function syncControlFrames() {
+  const stack = document.getElementById('ctl-stack');
+  if (!stack) return;
+  const want = new Set(_run && runIsLive(_run) ? _run.sessions.map(x => x.session_code) : []);
+  // An ended run keeps its pages so the debrief stays reachable from the card.
+  if (_run && !runIsLive(_run)) _run.sessions.forEach(x => { if (stack.querySelector(`iframe[data-code="${x.session_code}"]`)) want.add(x.session_code); });
+  controlFrames().forEach(f => { if (!want.has(f.dataset.code)) { if (_ctlOpen === f.dataset.code) closeControl(true); f.remove(); } });
+  want.forEach(code => {
+    if (stack.querySelector(`iframe[data-code="${code}"]`)) return;
+    const f = document.createElement('iframe');
+    f.dataset.code = code;
+    f.title = 'Patient control ' + code;
+    stack.appendChild(f);
+    _ctlLoadChain = _ctlLoadChain.then(() => new Promise(res => {
+      if (!f.isConnected) return res();
+      f.src = `sim_control.html?mode=mci&mci_overview=1&session=${encodeURIComponent(code)}`;
+      setTimeout(res, CTL_STAGGER_MS);
+    }));
+  });
+}
+function removeControlFrames() { controlFrames().forEach(f => f.remove()); }
+function frameFor(code) { return document.querySelector(`#ctl-stack iframe[data-code="${code}"]`); }
+function openControl(code) {
+  syncControlFrames();
+  const f = frameFor(code);
+  if (!f) return;
+  if (!f.getAttribute('src')) f.src = `sim_control.html?mode=mci&mci_overview=1&session=${encodeURIComponent(code)}`;
+  controlFrames().forEach(o => o.classList.toggle('on', o === f));
+  document.getElementById('ctl-stack').classList.add('open');
+  _ctlOpen = code;
+  try { f.contentWindow.mciSetForeground && f.contentWindow.mciSetForeground(true); } catch (e) { /* still loading: it starts in the foreground check */ }
+  if (!history.state || !history.state.mciCtl) history.pushState({ mciCtl: code }, '');
+}
+// Called by the control page's "← Back to incident" (and its logo), and by
+// the browser/iPad back gesture via popstate.
+function closeControl(fromCode) {
+  const stack = document.getElementById('ctl-stack');
+  if (!stack || !_ctlOpen) return;
+  const f = frameFor(_ctlOpen);
+  try { f && f.contentWindow.mciSetForeground && f.contentWindow.mciSetForeground(false); } catch (e) { /* ignore */ }
+  controlFrames().forEach(o => o.classList.remove('on'));
+  stack.classList.remove('open');
+  _ctlOpen = null;
+  if (fromCode !== true && history.state && history.state.mciCtl) history.back();
+  tickCards();
+}
+window.mciCloseControl = () => closeControl();
+window.mciIsForeground = code => _ctlOpen === code;
+window.addEventListener('popstate', () => { if (_ctlOpen) closeControl(true); });
 
 // Launch a new run, or (addMissing) add the iPad patients the current live
 // run lacks. Timelines were normally built at generation; any missing one is
