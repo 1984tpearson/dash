@@ -521,6 +521,22 @@
       + lines.join('\n') + '\n';
   }
 
+  // Other people at the same incident this patient knows — a mass casualty
+  // incident's roster (mci.html writes patient_meta.companions as
+  // [{name, relation}]). Absent on every single-patient scenario, which then
+  // renders nothing, so those prompts are byte-identical to before. The
+  // patient knows who these people are, not how badly they are hurt: they
+  // may well ask after them, which is what a real patient does.
+  function companionsBlock(meta) {
+    var list = (meta && Array.isArray(meta.companions)) ? meta.companions : [];
+    var lines = list.filter(function (c) { return c && c.name; }).map(function (c) {
+      return '- ' + c.name + (c.relation ? ' \u2014 ' + c.relation : '');
+    });
+    if (!lines.length) return '';
+    return 'Other people at this incident the patient knows. They know who these people are but NOT how badly hurt they are, unless the crew tells them. Like a real person they may ask after them, worry about them, or mention them by name or nickname when it fits, but do not invent their injuries or condition:\n'
+      + lines.join('\n') + '\n';
+  }
+
   // `fictionalDateTime` is the patient's OWN sense of the time — see
   // SimEngine.getScenarioFictionalNow() and each page's
   // scenarioFictionalDateTime(). Never pass the device clock: a scenario
@@ -546,6 +562,7 @@
       + 'Allergies: ' + (s.allergies || 'none documented') + '\n'
       + 'What the patient told the crew on scene: ' + (s.arrival_hx || '') + '\n'
       + historyBlock(s.hx)
+      + companionsBlock(s.patient_meta)
       + 'Current approximate condition: HR ' + v.HR + ', RR ' + v.RR + ', SpO2 ' + v.SpO2 + '%, GCS ' + gcsTotal + '/15 (Verbal component: ' + o.gcsV + '/5), pain ' + (v.pain != null ? v.pain + '/10' : 'unspecified') + '\n'
       + 'Treatments given so far: ' + (actions.length ? actions.join('; ') : 'none yet') + '\n'
       + orientation

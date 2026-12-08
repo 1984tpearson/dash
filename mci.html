@@ -69,6 +69,13 @@ textarea { resize: vertical; min-height: 70px; }
 .pt-head .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--grey); background: var(--light); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
 .pt-head .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .pt .why { font-size: 12px; color: var(--grey); margin-top: 4px; }
+.knows { margin-top: 6px; }
+.knows > label { font-size: 11px; font-weight: 700; color: var(--grey); display: block; margin-bottom: 2px; }
+.knows-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; }
+.knows-row span { white-space: nowrap; }
+.knows-row input { flex: 1; font-size: 14px; padding: 5px 7px; min-width: 0; }
+.knows-row .btn { min-height: 32px; padding: 2px 10px; }
+.knows select { font-size: 14px; padding: 5px 7px; margin-top: 2px; }
 .pt-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .pt-edit label { font-size: 11px; font-weight: 700; color: var(--grey); display: block; margin-bottom: 2px; }
 .pt-edit select, .pt-edit input { font-size: 15px; padding: 7px 8px; }
@@ -297,10 +304,11 @@ Rules:
 - Ages and sexes should be varied and plausible for the scene. Include children only where the scene makes it plausible.
 - Hazards are things the crew must manage for scene safety (fuel leak, live wires, traffic, fire, gas, structural instability, chemical exposure). Use [] if none.
 - Australian setting, Australian English and Australian clinical terminology. Do not name the patients.
+- knows: who this patient knows among the OTHER patients, from THIS patient's point of view, as [{"patient": <1-based position in your patients list>, "relation": "..."}]. relation is a few words saying who that person is to them, plus a nickname if they would use one: "wife", "her son", "best mate, calls him Tommo", "workmate from the site", "neighbour". People in the same car, house or workplace usually know each other; people in different vehicles usually do not. Put each relationship on BOTH people, each from their own side. Use [] for someone who knows nobody else here.
 - family: give patients who are related AND would share a surname (a parent and their children, siblings) the same short label, e.g. "A", and a second such family "B". Use null for everyone else, including a spouse who may have kept their own surname.
 - cat_key must be one of the category keys in the catalogue below, and cpg_key one of the condition keys listed under that same category (or null if none fits).
 Return exactly this JSON shape:
-{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there","family":null}]}
+{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there","knows":[],"family":null}]}
 age is whole years as a number, or a string like "8 months" for an infant. gender is "Male" or "Female". triage is one of: ${sys.categories.map(c => c.key).join(', ')}.
 
 CATALOGUE (category key: condition keys):
@@ -334,9 +342,11 @@ function normalisePlan(plan, input) {
       triage_expected: triage, triage_reason: String(p.triage_reason || '').trim(),
       kind: defaultKindFor(triage),
       family: normaliseFamily(p.family),
+      pid: i, knows: normaliseKnows(p.knows, i, patients.length),
       scenario_id: null, patient: null
     };
   });
+  nextPid = roster.length;
   rollNames(roster);
   return {
     input, triage_system: input.triage_system,
@@ -350,6 +360,18 @@ function normalisePlan(plan, input) {
     },
     roster
   };
+}
+// Relationships between patients. In the draft each entry points at the other
+// patient by pid, a stable id, so removing or reordering patients can't
+// re-point a link at the wrong person; saving converts pid to slot. One-sided
+// links are fine: companionsFor() gives the other person the reverse.
+let nextPid = 0;
+function normaliseKnows(arr, selfIdx, count) {
+  const seen = new Set();
+  return (Array.isArray(arr) ? arr : []).map(k => ({
+    pid: parseInt(k && k.patient, 10) - 1,
+    relation: String((k && k.relation) || '').trim().slice(0, 120)
+  })).filter(k => Number.isInteger(k.pid) && k.pid >= 0 && k.pid < count && k.pid !== selfIdx && k.relation && !seen.has(k.pid) && seen.add(k.pid));
 }
 // Name/ethnicity/skin tone come from the same code-side roll the generator uses,
 // fixed at preview time so the preview shows who each patient is. Re-rolled for
@@ -434,8 +456,27 @@ function previewPatientHtml(p, i) {
       <div><label>Condition</label><select onchange="draft.roster[${i}].cpg_key=this.value||null"><option value="">(none)</option>${cpgOpts.map(k => `<option value="${esc(k)}" ${k === p.cpg_key ? 'selected' : ''}>${esc(CPG_SUBTYPE_LABELS[k] || k)}</option>`).join('')}</select></div>
     </div>
     <textarea oninput="draft.roster[${i}].summary=this.value" style="min-height:56px">${esc(p.summary)}</textarea>
+    ${previewKnowsHtml(p, i)}
     ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
   </div>`;
+}
+function setKnowsRelation(i, j, v) { const k = draft.roster[i].knows[j]; if (k) k.relation = v.trim().slice(0, 120); }
+function removeKnows(i, j) { draft.roster[i].knows.splice(j, 1); showPreview(); }
+function addKnows(i, pidStr) {
+  const pid = parseInt(pidStr, 10); if (!Number.isInteger(pid)) return;
+  draft.roster[i].knows.push({ pid, relation: 'knows them' }); showPreview();
+}
+function previewKnowsHtml(p, i) {
+  const byPid = pid => draft.roster.find(x => x.pid === pid);
+  const rows = (p.knows || []).map((k, j) => {
+    const o = byPid(k.pid); if (!o) return '';
+    return `<div class="knows-row"><span>#${o.slot} ${esc(o.patient?.name || '')} —</span>
+      <input type="text" value="${esc(k.relation)}" onchange="setKnowsRelation(${i}, ${j}, this.value)">
+      <button class="btn btn-ghost" onclick="removeKnows(${i}, ${j})" title="Remove">✕</button></div>`;
+  }).join('');
+  const others = draft.roster.filter(o => o.pid !== p.pid && !(p.knows || []).some(k => k.pid === o.pid));
+  return `<div class="knows"><label>Knows</label>${rows || '<span class="muted">nobody here</span>'}
+    ${others.length ? `<select onchange="addKnows(${i}, this.value)"><option value="">＋ add someone they know…</option>${others.map(o => `<option value="${o.pid}">#${o.slot} ${esc(o.patient?.name || '')}</option>`).join('')}</select>` : ''}</div>`;
 }
 function renumber() { draft.roster.forEach((p, i) => { p.slot = i + 1; }); }
 function setTriage(i, v) { const p = draft.roster[i]; p.triage_expected = v; p.kind = defaultKindFor(v); p.triage_reason = ''; showPreview(); }
@@ -443,9 +484,13 @@ function setAge(i, v) { const p = draft.roster[i]; p.age = normaliseAge(/^\d+$/.
 function setFamily(i, v) { draft.roster[i].family = normaliseFamily(v); rollNames(draft.roster); showPreview(); }
 function setGender(i, v) { draft.roster[i].gender = v; rollNames(draft.roster); showPreview(); }
 function setCat(i, v) { const p = draft.roster[i]; p.cat_key = v; if (!(CATEGORY_TO_CPG[v] || []).includes(p.cpg_key)) p.cpg_key = null; showPreview(); }
-function removePatient(i) { draft.roster.splice(i, 1); renumber(); rollNames(draft.roster); showPreview(); }
+function removePatient(i) {
+  const gone = draft.roster[i].pid;
+  draft.roster.splice(i, 1);
+  draft.roster.forEach(p => { p.knows = (p.knows || []).filter(k => k.pid !== gone); });
+  renumber(); rollNames(draft.roster); showPreview(); }
 function addPatient() {
-  draft.roster.push({ slot: 0, cat_key: 'Adult|Trauma', cpg_key: null, age: 40, gender: 'Male', summary: '', triage_expected: 'P2', triage_reason: '', kind: 'device', family: null, scenario_id: null, patient: null });
+  draft.roster.push({ slot: 0, cat_key: 'Adult|Trauma', cpg_key: null, age: 40, gender: 'Male', summary: '', triage_expected: 'P2', triage_reason: '', kind: 'device', family: null, pid: nextPid++, knows: [], scenario_id: null, patient: null });
   renumber(); rollNames(draft.roster); showPreview();
 }
 
@@ -475,7 +520,9 @@ async function generatePatients() {
 }
 function stripRosterForSave(p) {
   return { slot: p.slot, kind: p.kind, cat_key: p.cat_key, cpg_key: p.cpg_key, age: p.age, gender: p.gender,
-    family: p.family || null, patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null };
+    family: p.family || null,
+    knows: (p.knows || []).map(k => ({ slot: (draft.roster.find(o => o.pid === k.pid) || {}).slot, relation: k.relation })).filter(k => k.slot),
+    patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null };
 }
 
 // Generates the given roster slots (PATIENT_CONCURRENCY at a time), saving each
@@ -513,6 +560,24 @@ async function runPatientGeneration(incident, slots) {
   await Promise.all(Array.from({ length: Math.min(PATIENT_CONCURRENCY, slots.length) }, worker));
 }
 
+// The people at this incident patient p knows, by name. Their own links
+// first; then anyone who listed p but whom p didn't list back gets the
+// reverse, so a one-sided link still reaches both patients.
+function companionsFor(incident, p) {
+  const roster = incident.roster || [];
+  const bySlot = slot => roster.find(o => o.slot === slot);
+  const out = [];
+  (p.knows || []).forEach(k => {
+    const o = bySlot(k.slot);
+    if (o && o.patient) out.push({ slot: o.slot, name: o.patient.name, relation: k.relation, theirSide: null });
+  });
+  roster.forEach(o => {
+    if (o.slot === p.slot || !o.patient || out.some(c => c.slot === o.slot)) return;
+    const k = (o.knows || []).find(x => x.slot === p.slot);
+    if (k) out.push({ slot: o.slot, name: o.patient.name, relation: `you are their ${k.relation}`, theirSide: k.relation });
+  });
+  return out;
+}
 function patientSeed(incident, p) {
   const sys = triageSystem(incident.triage_system), tc = triageCat(incident.triage_system, p.triage_expected);
   const s = incident.scene || {};
@@ -522,7 +587,7 @@ Incident: ${incident.title}. ${s.description || ''}
 Mechanism: ${s.mechanism || 'not stated'}. Location: ${s.location || 'not stated'}. Scene hazards: ${(s.hazards || []).length ? s.hazards.join('; ') : 'none'}.
 Crew arrival time: ${s.time_of_day} — vitals.TimeOfDay must be exactly "${s.time_of_day}".
 This patient: ${ageLabel(p.age)} ${p.gender}. ${p.summary}
-Triage category (${sys.label}): ${tc ? tc.label : p.triage_expected}. ${sys.sieve} The vitals, GCS and whether the patient can walk MUST produce exactly this category when run through that sieve — this is what the crew's triage will be marked against.
+${(() => { const c = companionsFor(incident, p); return c.length ? `People at this incident this patient knows (use these exact names; this patient does not know how they are hurt unless they could see it): ${c.map(x => `${x.name} — ${x.relation}`).join('; ')}. caller_hx, arrival_hx and social may mention them where natural.\n` : ''; })()}Triage category (${sys.label}): ${tc ? tc.label : p.triage_expected}. ${sys.sieve} The vitals, GCS and whether the patient can walk MUST produce exactly this category when run through that sieve — this is what the crew's triage will be marked against.
 caller_hx: what a bystander, another patient or the first person on scene said about this patient. arrival_hx: what the crew sees on reaching this patient within the scene. For the dispatch field, keep the required format, using this patient's own age, sex and complaint.`;
 }
 
@@ -550,6 +615,10 @@ async function generateOnePatient(incident, p) {
   const { demographicsMismatch } = ScenarioGen.normaliseGeneratedScenario(scenario, patient);
   if (demographicsMismatch) console.warn('MCI patient', p.slot, 'demographics mismatch — check dispatch vs patient_meta');
   if (p.cpg_key) scenario.scenario_type = p.cpg_key;
+  // Set code-side, not left to the model, so the patient's voice gets exactly
+  // the names on the roster (patient_voice.js reads this).
+  const companions = companionsFor(incident, p).map(c => ({ name: c.name, relation: c.relation }));
+  if (companions.length) scenario.patient_meta = { ...(scenario.patient_meta || {}), companions };
   const id = 'mci_' + Date.now() + '_' + p.slot;
   await sbFetch('mci_scenarios', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify(mciScenarioRow(scenario, id, incident.id, p.slot, isAv)) });
   return id;
@@ -631,6 +700,7 @@ function incidentPatientHtml(inc, p, st) {
       <span class="right">${right}</span>
     </div>
     <div>${esc(p.summary)}</div>
+    ${(() => { const c = companionsFor(inc, p); return c.length ? `<div class="why">Knows: ${c.map(x => `#${x.slot} ${esc(x.name)} (${esc(x.theirSide ? 'calls them their ' + x.theirSide : x.relation)})`).join(' · ')}</div>` : ''; })()}
     ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
   </div>`;
 }

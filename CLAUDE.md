@@ -1359,6 +1359,19 @@ takes everything page-specific (CPG context, active pack, the additional-CPG
 catalogue) as input and depends on no other file. The extraction was verified
 byte-identical (Anthropic request body and saved row) across both packs.
 
+**Patients know each other.** The plan gives each patient a `knows` list
+(`[{patient, relation}]`, from that patient's own side: "wife", "best mate,
+calls him Tommo"), editable in the preview, saved on the roster as
+`[{slot, relation}]`. `companionsFor()` resolves it to names and fills in the
+reverse of a one-sided link ("you are their wife"). It reaches each patient
+twice: in the generation seed, so caller_hx/arrival_hx can mention them, and
+set code-side as `patient_meta.companions` (`[{name, relation}]`), which
+`patient_voice.js`'s `companionsBlock()` renders into the voice prompt. The
+patient knows who they are, not how hurt they are. This is deliberately
+separate from `family`, which only decides shared surnames (a spouse may keep
+their own). Absent on single-patient scenarios, where the prompt is
+byte-identical to before.
+
 **`?mode=mci` is the whole of the sim pages' MCI support.** Both
 `sim_control.html` and `sim_patient.html` read every table name from
 `SIM_TABLES` (`SimEngine.simModeFromSearch(location.search)`, in
