@@ -159,7 +159,7 @@ const NON_PRESENTATION_CPGS = new Set(['rosc_management', 'withholding_resuscita
 // ── helpers ─────────────────────────────────────────────────────────────────
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 async function sbFetch(path, opts = {}) {
-  const token = _authSession?.access_token || SUPABASE_KEY;
+  const token = (!opts.anon && _authSession?.access_token) || SUPABASE_KEY;
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...opts,
     headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'Prefer': opts.prefer || 'return=representation', ...(opts.headers || {}) }
@@ -173,7 +173,10 @@ function isAvPack() { const p = (window.AVNav && AVNav.getServicePack) ? AVNav.g
 let _cachedAnthropicKey = null;
 async function getAnthropicKey() {
   if (_cachedAnthropicKey) return _cachedAnthropicKey;
-  const rows = await sbFetch('app_config?key=eq.anthropic_api_key&select=value').catch(() => []);
+  // app_config is readable by the anon role ONLY (its RLS policy names anon,
+  // not authenticated), so this must go with the anon key like generator.html
+  // does. Sent with the signed-in token it returns no rows, not an error.
+  const rows = await sbFetch('app_config?key=eq.anthropic_api_key&select=value', { anon: true }).catch(() => []);
   if (rows[0] && rows[0].value) return (_cachedAnthropicKey = rows[0].value);
   throw new Error('AI generation is temporarily unavailable. Please contact the administrator.');
 }
