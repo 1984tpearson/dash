@@ -1430,7 +1430,9 @@ Tim chose over a card grid. Walking wounded and deceased are chips under it.
 The table is one CSS grid with each row a `subgrid`, so the header and every row
 share column widths; padding on a subgrid comes out of its edge tracks, which is
 why the row's side padding sits on its first and last cells. Below 1000px wide
-(iPad portrait) each row wraps onto a second line holding labelled vitals. Each
+(iPad portrait) each row wraps onto a second line holding labelled vitals.
+**Landscape is the intended orientation**; Tim is happy with portrait as it is
+and does not want effort spent on it. Each
 row shows triage, name, run state, whether a device has joined, the
 scenario's `provisional` and `life_threats`, and vitals computed **here** from
 the session row with the same `SimEngine.getVitals` / `getSimNow` maths the sim
@@ -1455,7 +1457,8 @@ same via `pushState`/`popstate`. Two things about this worth keeping:
   pages would each redraw a full SVG graph every second.
 The queue claim is an optimistic lock on `student_queue_ack_id`, so a second
 copy of a control page open elsewhere cannot double-process an action.
-**Not measured on a real iPad yet**: up to ten control pages in one tab is the
+A quick real run (Dec 2026) worked at a glance, but a full 10-patient run on a
+tablet has not been checked: up to ten control pages in one tab is the
 memory risk to watch. If it struggles, the fallback is loading frames only for
 patients whose iPad has joined.
 
