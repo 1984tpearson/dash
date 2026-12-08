@@ -1333,7 +1333,10 @@ Decisions that shape everything else:
   has to be made twice. Voice stays as it is; the same-room mic cross-talk
   problem is parked, not solved.
 - **Walking wounded are roster entries only**: no scenario row, no session, no
-  iPad. Shown on the overview.
+  iPad. Shown on the overview. **Deceased** are handled the same way. The
+  planning prompt tells the model deaths are normal for a lethal mechanism
+  (fire, crush, high-speed crash, explosion, drowning, fall from height); the
+  earlier "only if plausible" wording left a 10-patient house fire with none.
 - **Up to 10 patients** as a setting, not a design limit.
 - **Treatments use the existing AI path unchanged.** A per-incident cost switch
   was considered and dropped (about US$1.50–2.50 per 10-patient exercise at
@@ -1417,7 +1420,9 @@ session with ONE shared timestamp and the same arithmetic as `toggleRun()` /
 just picks the new state up on its next poll (external End locks it and shows
 View Debrief, but does not pop the debrief). Every run is kept; the newest is
 the one the page controls. The iPad picker is on `sim_patient.html`'s join
-screen only (unfinished runs from the last 12 hours); its "Device joined" tag is
+screen only. The incident's QR carries `&incident=<id>`, which lists only that
+incident's newest unfinished run; a bare `?mode=mci` lists every incident's
+unfinished runs from the last 12 hours; its "Device joined" tag is
 `patient_connected`, which is never cleared, so it is a hint, not a lock.
 `sim_control.html` in MCI mode shows **← Back to incident** (no leave-confirm).
 
