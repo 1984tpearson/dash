@@ -1549,14 +1549,18 @@ async function joinMostRecentSession() {
 }
 
 // --- MCI patient picker (join screen only) ---------------------------------
-// Every iPad at a mass casualty incident opens the same bookmark
-// (sim_patient.html?mode=mci) and taps the patient it is playing. Lists the
-// sessions of incident runs created in the last 12 hours that have not ended,
+// Every iPad at a mass casualty incident scans the incident page's QR
+// (sim_patient.html?mode=mci&incident=<id>) and taps the patient it is
+// playing; that lists the incident's newest unfinished run only. A bare
+// ?mode=mci lists the unended runs of every incident from the last 12 hours,
 // newest run first. "iPad joined" comes from patient_connected, which is set
 // on connect and never cleared, so it is a hint (someone may have reloaded),
 // not a lock. Purely the join screen: once connected this is the ordinary
 // patient page, with nothing MCI-specific about it.
 const MCI_PICKER_REFRESH_MS = 5000;
+// ?incident=<id>, from the incident page's QR: list only that incident.
+// Without it (a typed or bookmarked link) every running incident is listed.
+const MCI_JOIN_INCIDENT = new URLSearchParams(location.search).get('incident');
 let _mciPickerTimer = null;
 function startMciPicker() {
   loadMciPicker();
@@ -1573,8 +1577,17 @@ async function loadMciPicker() {
   const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   try {
     const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-    const sessions = await sbGet(`${SIM_TABLES.sessions}?incident_session=not.is.null&ended_at=is.null&created_at=gte.${encodeURIComponent(since)}&select=session_code,scenario_id,incident_session,patient_connected,created_at&order=created_at.desc&limit=60`);
-    if (!sessions.length) { box.innerHTML = '<div style="font-size:13px;color:#64748b;text-align:center;">No incident is running yet. This list updates by itself once the controller launches one.</div>'; return; }
+    let scopeFilter = `&created_at=gte.${encodeURIComponent(since)}`;
+    if (MCI_JOIN_INCIDENT) {
+      const own = await sbGet(`${SIM_TABLES.scenarios}?incident_id=eq.${encodeURIComponent(MCI_JOIN_INCIDENT)}&select=id`);
+      if (!own.length) { box.innerHTML = '<div style="font-size:13px;color:#64748b;text-align:center;">This incident\'s patients have not been generated yet. This list updates by itself.</div>'; return; }
+      scopeFilter = `&scenario_id=in.(${own.map(x => encodeURIComponent(x.id)).join(',')})`;
+    }
+    let sessions = await sbGet(`${SIM_TABLES.sessions}?incident_session=not.is.null&ended_at=is.null${scopeFilter}&select=session_code,scenario_id,incident_session,patient_connected,created_at&order=created_at.desc&limit=60`);
+    // One incident: only its newest unfinished run, so an older run that was
+    // never ended can't put each patient on the list twice.
+    if (MCI_JOIN_INCIDENT && sessions.length) sessions = sessions.filter(x => x.incident_session === sessions[0].incident_session);
+    if (!sessions.length) { box.innerHTML = `<div style="font-size:13px;color:#64748b;text-align:center;">${MCI_JOIN_INCIDENT ? 'This incident is not running yet.' : 'No incident is running yet.'} This list updates by itself once the controller launches one.</div>`; return; }
     const scenIds = [...new Set(sessions.map(x => x.scenario_id))];
     const scens = await sbGet(`${SIM_TABLES.scenarios}?id=in.(${scenIds.map(encodeURIComponent).join(',')})&select=id,incident_id,roster_slot,patient_meta`);
     const scenById = {}; scens.forEach(x => { scenById[x.id] = x; });

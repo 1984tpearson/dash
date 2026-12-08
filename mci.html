@@ -391,7 +391,7 @@ async function planIncident(reuseInput) {
 You are writing the incident and its patient roster only. Each patient's full clinical detail is written separately later from your sketch, so keep each sketch short and concrete.
 Rules:
 - Every patient's injuries or illness must follow physically from the mechanism and from where that person was in the scene (driver, front passenger, rear passenger, pedestrian, bystander, worker, resident). Say where they are in each summary.
-- Use a realistic spread of triage categories for this mechanism. Most incidents have more minor than critical patients; do not make everyone critical. Include a Dead patient only if the mechanism plausibly produces one.
+- Use a realistic spread of triage categories for this mechanism. Most incidents have more minor than critical patients; do not make everyone critical. Deaths are a normal part of a realistic roster for a high-energy or lethal mechanism (fire and smoke, crush or collapse, high-speed or multi-vehicle crash, explosion, drowning, a fall from height): for those, include one or more Dead patients at a plausible rate for the scene, and do not leave them out to soften it. For a low-energy mechanism with no realistic fatal path, include none.
 - Triage is by ${sys.label}. ${sys.sieve} Each patient's triage category must be the one that sieve actually produces from the findings in their summary, and the summary must mention the findings that place them there (can they walk; breathing; how fast; perfusion).
 - Ages and sexes should be varied and plausible for the scene. Include children only where the scene makes it plausible.
 - Hazards are things the crew must manage for scene safety (fuel leak, live wires, traffic, fire, gas, structural instability, chemical exposure). Use [] if none.
@@ -979,7 +979,13 @@ function closeModal() { const m = document.getElementById('mci-modal'); if (m) m
 
 // The join QR points at the MCI picker, which lists this run's patients; it
 // never changes during a run, so it is drawn once per render of the view.
-function joinUrl() { return new URL('sim_patient.html?mode=mci', window.location.href).href; }
+// Scoped to this incident: the picker on the device then lists only this
+// incident's patients (its newest unfinished run), not every running incident.
+function joinUrl() {
+  const u = new URL('sim_patient.html?mode=mci', window.location.href);
+  if (_runInc && _runInc.id) u.searchParams.set('incident', _runInc.id);
+  return u.href;
+}
 function drawQr(canvas, width) {
   if (!canvas) return;
   if (!window.QRCode || !QRCode.toCanvas) { canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'join-url', textContent: joinUrl() })); return; }
