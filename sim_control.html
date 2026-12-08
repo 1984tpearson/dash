@@ -582,6 +582,13 @@ body.deep-loading #create-panel { visibility: hidden; }
 <script>
 const SUPABASE_URL = 'https://befsjenbaruxqrntuhpn.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlZnNqZW5iYXJ1eHFybnR1aHBuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MjA5MjAsImV4cCI6MjA4ODE5NjkyMH0.hOFFbIvd1wAgu-QyghupQ-7ttSpg7sxz_UsJbXyXztA';
+// Single-scenario vs MCI mode: picks which tables every read/write below
+// goes to (SimEngine.simModeFromSearch, sim_engine.js). The fallback only
+// covers a stale cached sim_engine.js that predates the helper.
+const SIM_MODE = (window.SimEngine && SimEngine.simModeFromSearch)
+  ? SimEngine.simModeFromSearch(window.location.search)
+  : { mode: 'single', isMci: false, tables: { sessions: 'sim_sessions', scenarios: 'scenarios', timelines: 'scenario_sim_timelines' } };
+const SIM_TABLES = SIM_MODE.tables;
 // Realtime client, used alongside (not instead of) the REST poll below —
 // postgres_changes pushes the session row the moment sim_patient.html
 // writes it, instead of waiting for the next 1.5s poll tick. The poll
@@ -593,7 +600,7 @@ let _rtChannel = null;
 function subscribeSessionRealtime(code) {
   if (_rtChannel) { sbRealtime.removeChannel(_rtChannel); _rtChannel = null; }
   _rtChannel = sbRealtime.channel(`sim_session_ctrl_${code}`)
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sim_sessions', filter: `session_code=eq.${code}` },
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: SIM_TABLES.sessions, filter: `session_code=eq.${code}` },
       payload => { if (payload.new) applySessionRow(payload.new); })
     .subscribe();
 }
@@ -1125,7 +1132,7 @@ function setMannerOverride(kind, value) {
   if (value) manner[kind] = value; else delete manner[kind];
   liveConfig.manner = manner;
   renderMannerTab();
-  sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify({ manner, updated_at: new Date().toISOString() })
   }).catch(() => { alert('Could not save the manner change — check the connection and try again.'); });
@@ -1249,7 +1256,7 @@ function renderScenarioInfoPanel() {
 async function loadRecentScenarios() {
   const sel = document.getElementById('scenario-select');
   try {
-    const rows = await sbFetch('scenarios?order=created_at.desc&limit=10&select=id,title,subtitle', { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.scenarios}?order=created_at.desc&limit=10&select=id,title,subtitle`, { method: 'GET' });
     if (!rows.length) { sel.innerHTML = '<option value="">No scenarios found</option>'; return; }
     sel.innerHTML = rows.map(r =>
       `<option value="${escapeHtml(r.id)}">${escapeHtml(r.title)}${r.subtitle ? ' — ' + escapeHtml(r.subtitle) : ''}</option>`
@@ -1516,7 +1523,7 @@ Decide this patient's fixed disorientation picture.`;
 }
 
 async function getOrBuildTimeline(scenario) {
-  const cached = await sbFetch(`scenario_sim_timelines?scenario_id=eq.${encodeURIComponent(scenario.id)}&select=*`, { method: 'GET' });
+  const cached = await sbFetch(`${SIM_TABLES.timelines}?scenario_id=eq.${encodeURIComponent(scenario.id)}&select=*`, { method: 'GET' });
   if (cached.length && cached[0].source_updated_at === scenario.updated_at) {
     return cached[0];
   }
@@ -1537,7 +1544,7 @@ async function getOrBuildTimeline(scenario) {
     orientation_profile: await buildOrientationProfile(scenario),
     source_updated_at: scenario.updated_at
   };
-  await sbFetch('scenario_sim_timelines?on_conflict=scenario_id', {
+  await sbFetch(`${SIM_TABLES.timelines}?on_conflict=scenario_id`, {
     method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
     body: JSON.stringify(row)
   });
@@ -1556,7 +1563,7 @@ async function createSession() {
 
   let scenario, timeline;
   try {
-    const rows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(scenarioId)}&select=*`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.scenarios}?id=eq.${encodeURIComponent(scenarioId)}&select=*`, { method: 'GET' });
     if (!rows.length) throw new Error('Scenario not found.');
     scenario = rows[0];
     statusEl.textContent = 'Preparing timeline (this may take a few seconds if not cached)…';
@@ -1591,7 +1598,7 @@ async function createSession() {
       .map(ev => ({ label: ev.label, startMs: startMs + ev.startOffsetMs }));
     overrides.rhythm = (startingRhythm ? [{ label: startingRhythm, startMs }] : []).concat(futureRhythm);
     try {
-      await sbFetch('sim_sessions', {
+      await sbFetch(`${SIM_TABLES.sessions}`, {
         method: 'POST',
         body: JSON.stringify({
           session_code: code,
@@ -1731,14 +1738,14 @@ async function joinSession() {
   await loadSimConfig(); // same ordering rule as createSession — before anything reads a tunable
 
   try {
-    const rows = await sbFetch(`sim_sessions?session_code=eq.${encodeURIComponent(code)}&select=*`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(code)}&select=*`, { method: 'GET' });
     if (!rows.length) throw new Error('No session with that code — check the patient device.');
     const row = rows[0];
     if (row.ended_at) throw new Error('That session has already been ended.');
 
     let scenario = null;
     if (row.scenario_id) {
-      const scenRows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(row.scenario_id)}&select=*`, { method: 'GET' });
+      const scenRows = await sbFetch(`${SIM_TABLES.scenarios}?id=eq.${encodeURIComponent(row.scenario_id)}&select=*`, { method: 'GET' });
       scenario = scenRows[0] || null;
     }
     if (!scenario) throw new Error('The scenario this session was built from could not be loaded.');
@@ -1775,7 +1782,7 @@ async function joinSession() {
 }
 
 function renderJoinQR() {
-  const joinUrl = new URL('sim_patient.html?code=' + sessionCode, window.location.href).href;
+  const joinUrl = new URL('sim_patient.html?code=' + sessionCode + (SIM_MODE.isMci ? '&mode=mci' : ''), window.location.href).href;
   const container = document.getElementById('qr-code');
   container.innerHTML = '';
   const canvas = document.createElement('canvas');
@@ -1804,7 +1811,7 @@ async function toggleRun() {
     patch = { is_paused: true, paused_at_ms: nowRaw };
   }
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
     });
@@ -1882,7 +1889,7 @@ async function endScenario() {
   const freezing = liveConfig.hasStarted && !liveConfig.isPaused;
   if (freezing) { patch.is_paused = true; patch.paused_at_ms = nowRaw; }
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
     });
@@ -2441,7 +2448,7 @@ function confirmResumeFromPrompt() {
 async function pollSession() {
   if (!sessionCode || !liveConfig) return;
   try {
-    const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=treatments,overrides,instant_mode,has_started,is_paused,paused_at_ms,total_paused_ms,patient_connected,patient_actions,action_controls,student_queue,student_queue_ack_id,voice_transcript,ended_at`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=treatments,overrides,instant_mode,has_started,is_paused,paused_at_ms,total_paused_ms,patient_connected,patient_actions,action_controls,student_queue,student_queue_ack_id,voice_transcript,ended_at`, { method: 'GET' });
     if (!rows.length) return;
     applySessionRow(rows[0]);
   } catch (e) { /* transient network hiccup — try again next poll */ }
@@ -2508,7 +2515,7 @@ async function updateInstantMode() {
   instantMode = document.getElementById('instant-toggle').checked;
   liveConfig.instantMode = instantMode;
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ instant_mode: instantMode, updated_at: new Date().toISOString() })
     });
@@ -3026,7 +3033,7 @@ function ensurePausedForRewind() {
   liveConfig.isPaused = true;
   liveConfig.pausedAtMs = nowRaw;
   renderRunControls();
-  sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify({ is_paused: true, paused_at_ms: nowRaw, updated_at: new Date().toISOString() })
   }).catch(() => {}); // best-effort — commitPlayheadRewind() writes total_paused_ms against this same local pausedAtMs regardless
@@ -3070,7 +3077,7 @@ async function commitPlayheadRewind() {
   // regardless of direction — round before it ever reaches the network.
   const newTotalPaused = Math.round(liveConfig.pausedAtMs - targetMs);
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ total_paused_ms: newTotalPaused, updated_at: new Date().toISOString() })
     });
@@ -3243,7 +3250,7 @@ async function commitPendingPoint() {
   pendingDrag = null;
   _dragPointerId = null;
   try {
-    const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
     const freshOverrides = (rows[0] && rows[0].overrides) || {};
     const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
     const floorMs = floorMsNow();
@@ -3264,7 +3271,7 @@ async function commitPendingPoint() {
     applyKey(drag.graphKey, drag.targetValue, drag.targetMs);
     if (drag.linked) applyKey(drag.linked.graphKey, drag.linked.targetValue, drag.targetMs);
 
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, updated_at: new Date().toISOString() })
     });
@@ -3284,7 +3291,7 @@ async function removeFuturePoint(graphKey, atMs) {
   if (!sessionCode) return;
   if (!confirm('Remove this point?')) return;
   try {
-    const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
     const freshOverrides = (rows[0] && rows[0].overrides) || {};
     const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
     const floorMs = floorMsNow();
@@ -3295,7 +3302,7 @@ async function removeFuturePoint(graphKey, atMs) {
     } else {
       freshOverrides[graphKey] = rebuildSeriesArray(freshOverrides[graphKey], floorMs, remaining);
     }
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, updated_at: new Date().toISOString() })
     });
@@ -4273,7 +4280,7 @@ async function undoLastAction() {
   const btn = document.getElementById('undo-action-btn');
   if (btn) btn.disabled = true;
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ treatments: snap.treatments, overrides: snap.overrides, updated_at: new Date().toISOString() })
     });
@@ -4349,7 +4356,7 @@ async function patchActionControls(next) {
   actionControls = next;
   renderPendingActionsStack(); // instant feedback — don't wait for the patient's echo to come back
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ action_controls: actionControls, updated_at: new Date().toISOString() })
     });
@@ -4480,7 +4487,7 @@ async function applyCodedEffect(entry, givenAtMs) {
   const onsetMin = entry.onsetMin[0] + Math.random() * (entry.onsetMin[1] - entry.onsetMin[0]);
   const onsetEndMs = givenAtMs + onsetMin * 60000;
 
-  const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+  const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
   const freshOverrides = (rows[0] && rows[0].overrides) || {};
   const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
   const existing = freshOverrides[entry.vital] || [];
@@ -4512,7 +4519,7 @@ async function applyCodedEffect(entry, givenAtMs) {
   }
   freshOverrides[entry.vital] = kept;
 
-  await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, updated_at: new Date().toISOString() })
   });
@@ -4571,7 +4578,7 @@ async function processStudentQueue(row) {
     for (const item of pending) {
       let claimed;
       try {
-        claimed = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&student_queue_ack_id=eq.${expectedAckId}`, {
+        claimed = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&student_queue_ack_id=eq.${expectedAckId}`, {
           method: 'PATCH', prefer: 'return=representation',
           body: JSON.stringify({ student_queue_ack_id: item.id, updated_at: new Date().toISOString() })
         });
@@ -4641,7 +4648,7 @@ async function processDefibFollowUps(row) {
     for (const entry of pending) {
       entry.followUpRequested = true; // claim first — persisted before any AI call starts
       try {
-        await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+        await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
           method: 'PATCH', prefer: 'return=minimal',
           body: JSON.stringify({ treatments: rowTreatments, updated_at: new Date().toISOString() })
         });
@@ -4675,7 +4682,7 @@ async function runDefibFollowUpPlan(entry, rowTreatments, followUpAtMs) {
   treatments = [...rowTreatments, newEntry];
   liveConfig.treatments = treatments;
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
     });
@@ -4688,7 +4695,7 @@ async function runDefibFollowUpPlan(entry, rowTreatments, followUpAtMs) {
     newEntry.assumptions = [`Could not compute follow-up trajectory: ${e.message}`];
     liveConfig.treatments = treatments;
     try {
-      await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+      await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
         method: 'PATCH', prefer: 'return=minimal',
         body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
       });
@@ -4722,7 +4729,7 @@ function recordVoiceExchange(question, replyText) {
   if (!liveConfig || !question || !replyText) return;
   const entry = { id: PatientVoice.nextTranscriptId(liveConfig.voiceTranscript), atMin: (simNow() - liveConfig.startTimeMs) / 60000, q: question, a: replyText };
   liveConfig.voiceTranscript = PatientVoice.mergeTranscript(liveConfig.voiceTranscript || [], [entry]);
-  sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify({ voice_transcript: liveConfig.voiceTranscript, updated_at: new Date().toISOString() })
   }).catch(() => {});
@@ -4803,7 +4810,7 @@ async function answerPatientQuestion(question, forId) {
   actionLog.push({ text: `\u{1F5E3}\uFE0F Patient: ${speak ? `"${replyText}"` : replyText}`, atMin: nowMin, kind: 'talk' });
   renderLog();
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ patient_reply: { id: Date.now(), forId, text: replyText, speak }, updated_at: new Date().toISOString() })
     });
@@ -4864,7 +4871,7 @@ Report the finding.`;
   actionLog.push({ text: `\u{1FA7A} Finding: ${replyText}`, atMin: nowMin, kind: 'assess' });
   renderLog();
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ patient_reply: { id: Date.now(), forId, text: replyText, speak: true }, updated_at: new Date().toISOString() })
     });
@@ -4887,7 +4894,7 @@ Report the finding.`;
 async function applyDefibrillation(joules, givenAtMs) {
   if (!currentScenario) return `Defibrillation ${joules}J: no scenario context — no effect modelled.`;
 
-  const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+  const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
   const freshOverrides = (rows[0] && rows[0].overrides) || {};
   const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
   const cfg = { ...liveConfig, overrides: freshOverrides };
@@ -4897,7 +4904,7 @@ async function applyDefibrillation(joules, givenAtMs) {
     SimEngine.spliceAiOverridePlan(freshOverrides, parsedOverrides, vitalsNow, givenAtMs);
     SimEngine.spliceRhythmPlan(freshOverrides, parsedRhythm, givenAtMs);
     autoEnableGraphSeriesFromOverrides(parsedOverrides);
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, updated_at: new Date().toISOString() })
     });
@@ -4928,7 +4935,7 @@ async function applyCprAction(mode, actionLabel) {
   snapshotForUndo();
   maybeHandleActionInitiated();
   const givenAtMs = simNow();
-  const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+  const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
   const freshOverrides = (rows[0] && rows[0].overrides) || {};
   const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
   const cfg = { ...liveConfig, overrides: freshOverrides };
@@ -4951,7 +4958,7 @@ async function applyCprAction(mode, actionLabel) {
   appendTreatmentEntry(newEntry);
 
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, treatments, updated_at: new Date().toISOString() })
     });
@@ -5120,12 +5127,12 @@ function assignAssumptions(entry, assumptions) {
 // calls this must also pass { diverged: true } into the AI call that
 // follows, so the cleared forward plan gets re-projected in full.
 async function resetDivergedFutureIfNeeded(givenAtMs) {
-  const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+  const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
   const freshOverrides = (rows[0] && rows[0].overrides) || {};
   const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
   const vitalsNow = vitalsSnapshotWithSat(liveConfig, givenAtMs);
   SimEngine.clearFutureFromFork(freshOverrides, vitalsNow, givenAtMs);
-  await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, updated_at: new Date().toISOString() })
   });
@@ -5160,7 +5167,7 @@ async function giveTreatment(providedText, opts) {
   const preEntryTreatments = treatments;
   appendTreatmentEntry(newEntry);
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
     });
@@ -5190,7 +5197,7 @@ async function giveTreatment(providedText, opts) {
     }
     newEntry.assumptions = [note];
     try {
-      await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+      await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
         method: 'PATCH', prefer: 'return=minimal',
         body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
       });
@@ -5240,7 +5247,7 @@ async function giveTreatment(providedText, opts) {
       for (const item of matched) notes.push(await noteForMatchedItem(item, givenAtMs));
       newEntry.assumptions = notes;
       try {
-        await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+        await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
           method: 'PATCH', prefer: 'return=minimal',
           body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
         });
@@ -5266,7 +5273,7 @@ async function giveTreatment(providedText, opts) {
       await regenerateTimelineAfterTreatment(reasoningText + contextNote, givenAtMs, { diverged, entry: newEntry });
       if (matchedNotes.length) {
         assignAssumptions(newEntry, [...matchedNotes, ...(newEntry.assumptions || [])]);
-        await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+        await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
           method: 'PATCH', prefer: 'return=minimal',
           body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
         });
@@ -5335,7 +5342,7 @@ async function regenerateTimelineAfterTreatment(action, givenAtMs, opts) {
   // what's currently scheduled (so it can react to/adjust/override it
   // instead of being kept in the dark about a plan it can't see) and later
   // to splice the new plan in.
-  const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+  const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
   const freshOverrides = (rows[0] && rows[0].overrides) || {};
   const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides)); // exact pre-treatment state, for the "previous trajectory" ghost line
   const scheduledSummary = {};
@@ -5443,7 +5450,7 @@ Project how this patient's vitals change from here, given this specific action.`
   const newSpontaneousLines = SimEngine.cleanSpontaneousLines(parsed.spontaneousLines);
   if (newSpontaneousLines.length) patchBody.spontaneous_lines = newSpontaneousLines;
 
-  await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify(patchBody)
   });
@@ -5483,7 +5490,7 @@ async function runAssessorCommand(providedText) {
   const preEntryTreatments = treatments;
   appendTreatmentEntry(newEntry);
   try {
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ treatments, updated_at: new Date().toISOString() })
     });
@@ -5523,7 +5530,7 @@ async function regenerateTimelineForScriptedEvent(command, givenAtMs, opts) {
   const remainingMin = Math.max(5, 60 - elapsedMin);
   const apiKey = await getAnthropicKey();
 
-  const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+  const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
   const freshOverrides = (rows[0] && rows[0].overrides) || {};
   const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
   const scheduledSummary = {};
@@ -5596,7 +5603,7 @@ Project how this patient's vitals change from here, given this command.`;
   const newSpontaneousLines = SimEngine.cleanSpontaneousLines(parsed.spontaneousLines);
   if (newSpontaneousLines.length) patchBody.spontaneous_lines = newSpontaneousLines;
 
-  await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+  await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
     method: 'PATCH', prefer: 'return=minimal',
     body: JSON.stringify(patchBody)
   });
@@ -5672,7 +5679,7 @@ async function applyOverride() {
   }
 
   try {
-    const rows = await sbFetch(`sim_sessions?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=overrides`, { method: 'GET' });
     const freshOverrides = (rows[0] && rows[0].overrides) || {};
     const previousSnapshot = JSON.parse(JSON.stringify(freshOverrides));
     def.overrideKeys.forEach(k => {
@@ -5681,7 +5688,7 @@ async function applyOverride() {
       if (!freshOverrides[k]) freshOverrides[k] = [];
       freshOverrides[k].push({ targetValue: target, startMs, endMs });
     });
-    await sbFetch(`sim_sessions?session_code=eq.${sessionCode}`, {
+    await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ overrides: freshOverrides, previous_overrides: previousSnapshot, updated_at: new Date().toISOString() })
     });
@@ -5702,10 +5709,14 @@ async function requireAuth() {
   if (session) return session;
   if (window.localStorage.getItem('av_guest_mode') === 'true') {
     alert("Guests can't control a live scenario — sign in to run one, or open sim_patient.html to join an existing session as the patient view.");
-    window.location.href = 'sim_patient.html';
+    window.location.href = SIM_MODE.isMci ? 'sim_patient.html?mode=mci' : 'sim_patient.html';
     return null;
   }
-  window.location.href = 'login.html?redirect=sim_control.html';
+  // MCI mode keeps its whole query through the login round trip: without
+  // mode=mci the page would come back pointed at the single-scenario tables.
+  window.location.href = SIM_MODE.isMci
+    ? 'login.html?redirect=' + encodeURIComponent('sim_control.html' + window.location.search)
+    : 'login.html?redirect=sim_control.html';
   return null;
 }
 // Same admin check as sim_config_admin.html's ADMIN AUTH GATE, but gating
@@ -5748,10 +5759,10 @@ async function regenerateScenarioTimeline() {
   btn.disabled = true;
   statusEl.textContent = 'Clearing cached timeline…';
   try {
-    const rows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(scenarioId)}&select=*`, { method: 'GET' });
+    const rows = await sbFetch(`${SIM_TABLES.scenarios}?id=eq.${encodeURIComponent(scenarioId)}&select=*`, { method: 'GET' });
     if (!rows.length) throw new Error('Scenario not found.');
     const scenario = rows[0];
-    await sbFetch(`scenario_sim_timelines?scenario_id=eq.${encodeURIComponent(scenarioId)}`, { method: 'DELETE', prefer: 'return=minimal' });
+    await sbFetch(`${SIM_TABLES.timelines}?scenario_id=eq.${encodeURIComponent(scenarioId)}`, { method: 'DELETE', prefer: 'return=minimal' });
     statusEl.textContent = 'Regenerating timeline (calling AI)…';
     await getOrBuildTimeline(scenario);
     statusEl.textContent = 'Timeline regenerated and cached — the next session created from this scenario will use it.';
@@ -5814,7 +5825,7 @@ async function handleScenarioDeepLink() {
   const alreadyListed = Array.from(sel.options).some(o => o.value === scenarioId);
   if (!alreadyListed) {
     try {
-      const rows = await sbFetch(`scenarios?id=eq.${encodeURIComponent(scenarioId)}&select=id,title,subtitle`, { method: 'GET' });
+      const rows = await sbFetch(`${SIM_TABLES.scenarios}?id=eq.${encodeURIComponent(scenarioId)}&select=id,title,subtitle`, { method: 'GET' });
       if (!rows.length) { document.getElementById('create-status').textContent = 'That scenario could not be found.'; failDeepLoading(); return; }
       const opt = document.createElement('option');
       opt.value = rows[0].id;

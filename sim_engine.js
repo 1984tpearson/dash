@@ -1590,7 +1590,27 @@
       }));
   }
 
+  // --- Single-scenario vs mass-casualty (MCI) mode ----------------------
+  // Both sim pages run unchanged for an MCI patient; the only difference is
+  // which tables they read and write. MCI patients live in separate mci_*
+  // tables (see supabase/migrations/20261208000000_mci_tables.sql) so they
+  // can never leak into recent lists, the verbal tool or session resume.
+  // Selected by ?mode=mci on the page URL. Kept here, the one file both
+  // pages already load, so the mapping can't drift between two copies.
+  const SIM_TABLE_SETS = {
+    single: { sessions: 'sim_sessions',     scenarios: 'scenarios',     timelines: 'scenario_sim_timelines' },
+    mci:    { sessions: 'mci_sim_sessions', scenarios: 'mci_scenarios', timelines: 'mci_scenario_sim_timelines' }
+  };
+  function simModeFromSearch(search) {
+    let mode = 'single';
+    try {
+      if (new URLSearchParams(search || '').get('mode') === 'mci') mode = 'mci';
+    } catch (e) {}
+    return { mode, isMci: mode === 'mci', tables: Object.assign({}, SIM_TABLE_SETS[mode]) };
+  }
+
   global.SimEngine = {
+    simModeFromSearch,
     get ACTION_DURATIONS() { return _cfg.ACTION_DURATIONS; },
     get GCS_V2_SOUNDS() { return _cfg.GCS_V2_SOUNDS; },
     get GCS_V3_WORDS() { return _cfg.GCS_V3_WORDS; },
