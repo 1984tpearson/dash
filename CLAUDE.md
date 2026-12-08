@@ -1306,6 +1306,59 @@ re-sorting on every single sample — it was re-sorting the same small
 array dozens of times per render, across both pages, not just while
 editing.
 
+## Mass casualty incidents (MCI) — in progress (Dec 2026)
+
+Multi-patient incidents (a two-car head-on, a gas leak, a fire) run live: one
+overview controller showing every patient, each patient on its own iPad running
+the ordinary `sim_patient.html`. Being built in phases on branch
+`claude/mass-casualty-scenarios-vkdaok`; agreed with Tim:
+
+- **Phase 1:** `scenario_gen.js` (done), `mci_*` tables (done), the `mci.html`
+  generator, and `?mode=mci` on `sim_control.html` / `sim_patient.html`.
+- **Phase 2:** launch every patient's session in one go, incident-wide
+  start/pause/end, a patient picker on the iPads.
+- **Phase 3:** the overview (`mci.html`'s control view). It is a grid of live
+  vitals summaries; clicking a patient opens that patient's normal
+  `sim_control.html` **in the same tab** with a "← Back to incident" link.
+
+Decisions that shape everything else:
+- **Triage is SMART**, stored as `mci_incidents.triage_system` so other systems
+  can be added later. Students use physical tags; the tool only holds the
+  correct category, for the controller.
+- **`sim_patient.html` is used unchanged** apart from the table switch. Tim was
+  explicit: no MCI-specific patient view, so a change to the patient page never
+  has to be made twice. Voice stays as it is; the same-room mic cross-talk
+  problem is parked, not solved.
+- **Walking wounded are roster entries only**: no scenario row, no session, no
+  iPad. Shown on the overview.
+- **Up to 10 patients** as a setting, not a design limit.
+- **Treatments use the existing AI path unchanged.** A per-incident cost switch
+  was considered and dropped (about US$1.50–2.50 per 10-patient exercise at
+  Dec 2026 prices).
+
+**Separate tables, same Supabase project.** `mci_incidents` (scene, roster,
+triage system) plus `mci_scenarios`, `mci_scenario_sim_timelines` and
+`mci_sim_sessions`, created `LIKE` the single-scenario tables (migration
+`20261208000000_mci_tables.sql`). Separate tables rather than an `incident_id`
+column on the shared ones, so an MCI patient can never appear in a recent list,
+the verbal tool, the featured/popular cards or session resume. A forgotten
+filter would have leaked them. Config, API keys, accounts and `ai_usage_log`
+stay shared.
+
+**The trap: `LIKE` copies columns once.** A column added to `scenarios`,
+`scenario_sim_timelines` or `sim_sessions` must also be added to its `mci_*`
+copy, in the same migration, or MCI mode breaks on the first read or write that
+names it. `REPLICA IDENTITY FULL` and the realtime publication are not copied by
+`LIKE` either; the migration sets both for `mci_sim_sessions` by hand.
+
+**`scenario_gen.js` is the single-patient generation prompt**, shared by
+`generator.html` and the MCI generator. It holds the demographics roll, the
+system and user prompt, `SCENARIO_JSON_TEMPLATE`, `parseFirstJSON` and the
+post-generation normalisation. Change the wording there, not in either page. It
+takes everything page-specific (CPG context, active pack, the additional-CPG
+catalogue) as input and depends on no other file. The extraction was verified
+byte-identical (Anthropic request body and saved row) across both packs.
+
 ## The homepage cards' blurb + image pipeline
 
 `index.html`'s **Featured Scenario** and **Most Popular** cards each show an AI
@@ -1424,6 +1477,18 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **MCI follow-ups parked with Tim (Dec 2026)**, not forgotten:
+  - a per-patient **presentation brief** ("how to play this patient, what
+    props to use") for actors, mannequins or an assessor reading aloud. It would
+    suit single-patient scenarios too;
+  - **"turn this walking wounded into a full patient"**: run the normal patient
+    generation for that roster entry and start a session for it;
+  - **raising the 10-patient cap**: mostly generation batching and overview
+    layout, nothing architectural;
+  - **mic isolation with several iPads in one room**. Self-echo suppression only
+    knows that iPad's own speech, so a neighbouring patient's voice reads as a
+    question. Options discussed: push-to-talk, sharing the text every patient
+    is currently saying across the incident, or close-talk headsets.
 - **Delete the orphaned `hume_evi_config_id` row from `app_config`.** Left
   behind when EVI was removed (see "EVI — evaluated and rejected"); nothing
   reads it any more. Harmless, flagged Nov 2026, deliberately parked by Tim —
