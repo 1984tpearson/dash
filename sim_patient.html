@@ -386,7 +386,7 @@ body.mode-avatar #monitor-col { display: none !important; }
 </script>
 <div id="session-gate" style="position:fixed;inset:0;background:rgba(20,30,45,0.92);z-index:100;display:flex;align-items:center;justify-content:center;">
   <div class="panel" style="width:280px;text-align:center;">
-    <h2 style="margin-bottom:10px;">Join Scenario Session</h2>
+    <h2 id="gate-heading" style="margin-bottom:10px;">Join Scenario Session</h2>
     <input id="gate-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="width:100%;font-size:18px;text-align:center;letter-spacing:4px;padding:8px;border:1px solid #d7dee6;border-radius:6px;font-family:'Courier New',monospace;margin-bottom:8px;">
     <button style="width:100%;padding:8px;font-size:13px;font-weight:700;color:#fff;background:#0369a1;border:none;border-radius:6px;cursor:pointer;" onclick="connectSession(document.getElementById('gate-code-input').value.trim())">Connect</button>
     <button style="width:100%;padding:7px;font-size:11px;font-weight:700;color:#33475a;background:#e2e8f0;border:none;border-radius:6px;cursor:pointer;margin-top:6px;" onclick="joinMostRecentSession()">Join Most Recent Session</button>
@@ -548,6 +548,13 @@ body.mode-avatar #monitor-col { display: none !important; }
 // --- Supabase session sync ------------------------------------------------
 const SUPABASE_URL = 'https://befsjenbaruxqrntuhpn.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlZnNqZW5iYXJ1eHFybnR1aHBuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MjA5MjAsImV4cCI6MjA4ODE5NjkyMH0.hOFFbIvd1wAgu-QyghupQ-7ttSpg7sxz_UsJbXyXztA';
+// Single-scenario vs MCI mode: picks which tables every read/write below
+// goes to (SimEngine.simModeFromSearch, sim_engine.js). The fallback only
+// covers a stale cached sim_engine.js that predates the helper.
+const SIM_MODE = (window.SimEngine && SimEngine.simModeFromSearch)
+  ? SimEngine.simModeFromSearch(window.location.search)
+  : { mode: 'single', isMci: false, tables: { sessions: 'sim_sessions', scenarios: 'scenarios', timelines: 'scenario_sim_timelines' } };
+const SIM_TABLES = SIM_MODE.tables;
 // Realtime client, alongside (not instead of) the REST poll below — see
 // sim_control.html's identical setup for why the poll stays as a fallback.
 const sbRealtime = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -556,7 +563,7 @@ let _rtChannel = null;
 function subscribeSessionRealtime(code) {
   if (_rtChannel) { sbRealtime.removeChannel(_rtChannel); _rtChannel = null; }
   _rtChannel = sbRealtime.channel(`sim_session_patient_${code}`)
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sim_sessions', filter: `session_code=eq.${code}` },
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: SIM_TABLES.sessions, filter: `session_code=eq.${code}` },
       payload => { if (payload.new) applySessionRow(payload.new); })
     .subscribe();
 }
@@ -1531,7 +1538,7 @@ async function joinMostRecentSession() {
   const errEl = document.getElementById('gate-error');
   errEl.textContent = '';
   try {
-    const rows = await sbGet('sim_sessions?select=session_code&order=created_at.desc&limit=1');
+    const rows = await sbGet(`${SIM_TABLES.sessions}?select=session_code&order=created_at.desc&limit=1`);
     if (!rows.length) { errEl.textContent = 'No sessions found.'; return; }
     document.getElementById('gate-code-input').value = rows[0].session_code;
     connectSession(rows[0].session_code);
@@ -1545,7 +1552,7 @@ async function connectSession(code) {
   errEl.textContent = '';
   try {
     await loadSimConfig(); // before buildAvatarBase()/tick() read anything it can affect
-    const rows = await sbGet(`sim_sessions?session_code=eq.${encodeURIComponent(code)}&select=*`);
+    const rows = await sbGet(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(code)}&select=*`);
     if (!rows.length) { errEl.textContent = 'No session found with that code.'; return; }
     const row = rows[0];
     testConfig = {
@@ -1570,7 +1577,7 @@ async function connectSession(code) {
     document.getElementById('session-gate').style.display = 'none';
     requestMicPermissionEarly();
     buildAvatarBase(row.scenario_id, null); // sensible defaults up front; refined below once scenario meta arrives
-    sbPatch(`sim_sessions?session_code=eq.${encodeURIComponent(code)}`, { patient_connected: true, updated_at: new Date().toISOString() })
+    sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(code)}`, { patient_connected: true, updated_at: new Date().toISOString() })
       .catch(() => {}); // best-effort — control just falls back to showing the join panel if this fails
     // Best-effort only — patient_meta.skin_colour drives the avatar's skin
     // tone, gender softly weights hair style (see buildAvatarBase() /
@@ -1591,7 +1598,7 @@ async function connectSession(code) {
       // direct-from-this-device Claude call (see
       // generateRealtimePatientReply()) — unused by anything else here, but
       // harmless to always have since this is a single-row fetch.
-      sbGet(`scenarios?id=eq.${encodeURIComponent(row.scenario_id)}&select=title,subtitle,dispatch,hx,vitals,medical_conditions,medications,allergies,arrival_hx,patient_meta,provisional`)
+      sbGet(`${SIM_TABLES.scenarios}?id=eq.${encodeURIComponent(row.scenario_id)}&select=title,subtitle,dispatch,hx,vitals,medical_conditions,medications,allergies,arrival_hx,patient_meta,provisional`)
         .then(rows2 => {
           const scen = rows2[0] || {};
           scenarioMeta = scen;
@@ -1649,7 +1656,7 @@ const _processedSkipEpoch = {};
 async function pollSession() {
   if (!sessionCode || !testConfig) return;
   try {
-    const rows = await sbGet(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}&select=treatments,overrides,instant_mode,has_started,is_paused,paused_at_ms,total_paused_ms,action_controls,patient_reply,spontaneous_lines,orientation_profile,voice_transcript,manner,ended_at`);
+    const rows = await sbGet(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}&select=treatments,overrides,instant_mode,has_started,is_paused,paused_at_ms,total_paused_ms,action_controls,patient_reply,spontaneous_lines,orientation_profile,voice_transcript,manner,ended_at`);
     if (!rows.length) return;
     applySessionRow(rows[0]);
   } catch (e) { /* transient network hiccup — try again next poll */ }
@@ -1906,7 +1913,7 @@ function pushActionState() {
   const json = JSON.stringify(summary);
   if (json === _lastPushedActionsJSON) return;
   _lastPushedActionsJSON = json;
-  sbPatch(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}`, { patient_actions: summary, updated_at: new Date().toISOString() }).catch(() => {});
+  sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}`, { patient_actions: summary, updated_at: new Date().toISOString() }).catch(() => {});
 }
 
 function countdownRemain(st) {
@@ -2412,7 +2419,7 @@ async function handleShockBtn() {
   const givenAtMin = (givenAtMs - testConfig.startTimeMs) / 60000;
   _skipNextOverridesPoll = true;
   try {
-    const rows = await sbGet(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}&select=treatments`);
+    const rows = await sbGet(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}&select=treatments`);
     const treatments = (rows[0] && rows[0].treatments) || [];
     // defibOutcome/followUpAtMin let sim_control.html's pollSession decide,
     // without regexing the prose note, whether this shock needs a follow-up
@@ -2421,7 +2428,7 @@ async function handleShockBtn() {
     const entry = { action: `Defibrillation ${joules}J`, givenAtMin, source: 'patient_device', assumptions: [note], defibOutcome: outcome };
     if (followUpDelayMin != null) entry.followUpAtMin = givenAtMin + followUpDelayMin;
     treatments.push(entry);
-    await sbPatch(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}`, {
+    await sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}`, {
       overrides: testConfig.overrides,
       treatments,
       updated_at: new Date().toISOString()
@@ -2580,6 +2587,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   setDisplayMode(localStorage.getItem(DISPLAY_MODE_LS_KEY) || defaultDisplayModeForDevice());
   document.getElementById('rt-voice-checkbox').checked = _rtVoiceEnabled;
   updateRtVoiceStatusLabel();
+  // In MCI mode the code is looked up in the incident's own session table,
+  // so a code typed on a plain sim_patient.html won't find it. Say which
+  // one this page is pointed at rather than leave that a silent difference.
+  if (SIM_MODE.isMci) document.getElementById('gate-heading').textContent = 'Join Incident Patient';
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   if (code && /^\d{6}$/.test(code)) {
@@ -4095,7 +4106,7 @@ function recordVoiceExchange(question, replyText) {
     q: question, a: replyText
   };
   testConfig.voiceTranscript = PatientVoice.mergeTranscript(testConfig.voiceTranscript || [], [entry]);
-  sbPatch(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}`, {
+  sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}`, {
     voice_transcript: testConfig.voiceTranscript,
     updated_at: new Date().toISOString()
   }).catch(() => {});
@@ -4663,11 +4674,11 @@ function playStreamedMp3(audio, body, callId, run) {
 // processStudentQueue() branches on `type` and reads whatever that type
 // defines, so nothing here needs to know about them.
 async function queueStudentItem(type, text, extra) {
-  const rows = await sbGet(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}&select=student_queue`);
+  const rows = await sbGet(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}&select=student_queue`);
   const queue = (rows[0] && rows[0].student_queue) || [];
   const id = Date.now();
   queue.push(Object.assign({ id, type, text }, extra || {}));
-  await sbPatch(`sim_sessions?session_code=eq.${encodeURIComponent(sessionCode)}`, { student_queue: queue, updated_at: new Date().toISOString() });
+  await sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}`, { student_queue: queue, updated_at: new Date().toISOString() });
   return id;
 }
 

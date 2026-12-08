@@ -1359,6 +1359,22 @@ takes everything page-specific (CPG context, active pack, the additional-CPG
 catalogue) as input and depends on no other file. The extraction was verified
 byte-identical (Anthropic request body and saved row) across both packs.
 
+**`?mode=mci` is the whole of the sim pages' MCI support.** Both
+`sim_control.html` and `sim_patient.html` read every table name from
+`SIM_TABLES` (`SimEngine.simModeFromSearch(location.search)`, in
+`sim_engine.js` so the mapping has one copy): the REST paths, the realtime
+`postgres_changes` subscription, everything. Nothing else differs. Three
+places carry the mode onward, since losing it silently points a page at the
+single-scenario tables: the join QR adds `&mode=mci`, the login redirect keeps
+the whole query in MCI mode, and the guest bounce goes to
+`sim_patient.html?mode=mci`. The patient gate's heading reads "Join Incident
+Patient" in MCI mode, because a code typed on a plain `sim_patient.html`
+looks in `sim_sessions` and will not find an MCI session. **Any new table
+reference in either page must go through `SIM_TABLES`**, or it reads the
+single-scenario table in MCI mode. Verified by reversing the substitution
+(single mode is textually the pre-change pages plus the declaration) and a
+mocked run of both pages in both modes that logged every table hit.
+
 ## The homepage cards' blurb + image pipeline
 
 `index.html`'s **Featured Scenario** and **Most Popular** cards each show an AI
