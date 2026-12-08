@@ -1317,8 +1317,8 @@ the ordinary `sim_patient.html`. Being built in phases on branch
   generator, and `?mode=mci` on `sim_control.html` / `sim_patient.html`.
 - **Phase 2 (done):** launch every patient's session in one go, incident-wide
   start/pause/end, a patient picker on the iPads.
-- **Phase 3 (done):** the overview (`mci.html`'s incident view). It is a grid of
-  live vitals cards; clicking a patient shows that patient's normal
+- **Phase 3 (done):** the overview (`mci.html`'s incident view). It is a table,
+  one patient per row with live vitals; clicking a patient shows that patient's normal
   `sim_control.html` **in the same tab** with a "← Back to incident" link.
 
 Decisions that shape everything else:
@@ -1422,11 +1422,16 @@ screen only (unfinished runs from the last 12 hours); its "iPad joined" tag is
 iPad screen without scrolling for up to 4 iPad patients, in either orientation:
 a one-line header, the scene (collapsible, remembered in
 `localStorage.mci_scene_open`), a run strip with the join **QR** (tap to
-enlarge), and the patient grid taking the rest. Walking wounded and deceased are
-chips under the grid. Each card shows triage, name, run state, iPad joined, the
+enlarge), and the patient table taking the rest: **one patient per row**, which
+Tim chose over a card grid. Walking wounded and deceased are chips under it.
+The table is one CSS grid with each row a `subgrid`, so the header and every row
+share column widths; padding on a subgrid comes out of its edge tracks, which is
+why the row's side padding sits on its first and last cells. Below 1000px wide
+(iPad portrait) each row wraps onto a second line holding labelled vitals. Each
+row shows triage, name, run state, iPad joined, the
 scenario's `provisional` and `life_threats`, and vitals computed **here** from
 the session row with the same `SimEngine.getVitals` / `getSimNow` maths the sim
-pages use (refreshed every second; rows re-polled every 3s). Before a run it
+pages use (refreshed every second; rows re-polled every 3s). Before a run a row
 shows the authored starting vitals, dimmed. The long roster summary, who they
 know and the triage reason are in a Details modal, as they are needed once.
 

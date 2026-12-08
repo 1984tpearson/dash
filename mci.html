@@ -118,38 +118,49 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .qr-box { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--grey); line-height: 1.3; }
 .qr-box canvas { display: block; border-radius: 6px; }
 .gen-note { display: flex; gap: 8px; }
-.pt-grid { flex: 1; min-height: 0; display: grid; gap: 8px; overflow: auto; align-content: start; }
-.pt-grid.fill { grid-auto-rows: minmax(min-content, 1fr); align-content: stretch; }
-.pcard { background: var(--white); border: 1px solid var(--border); border-top: 6px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
-.pcard > * { flex-shrink: 0; }
-.pcard.clickable { cursor: pointer; }
-.pcard.clickable:active { background: var(--light); }
-.pc-head { display: flex; align-items: center; gap: 8px; }
-.pc-head .pc-name { font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pc-head .btns { margin-left: auto; display: flex; gap: 6px; }
-.pc-head > .muted, .pc-head .btn { white-space: nowrap; }
-@container (max-width: 470px) { .pc-head > .muted { display: none; } }
-.pc-state { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
-.pc-state .code { margin-left: auto; font-family: 'Courier New', monospace; font-weight: 700; letter-spacing: 2px; color: var(--grey); }
-.ipad { font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: var(--light); color: var(--grey); border: 1px solid var(--border); }
+/* One patient per row. The table is one grid and each row a subgrid of it, so
+   every row (and the header) shares the same column widths.
+   Columns: triage | patient | status | condition | HR BP SpO2 RR GCS EtCO2 | rhythm | buttons */
+.pt-grid { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; row-gap: 4px;
+  grid-template-columns: 64px fit-content(220px) max-content minmax(140px, 1fr) 54px 78px 58px 46px 46px 56px fit-content(130px) max-content; }
+.pt-grid > .muted { grid-column: 1 / -1; }
+.prow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: 10px; background: var(--white); border: 1px solid var(--border); border-left: 6px solid var(--border); border-radius: 10px; padding: 8px 0; min-height: 58px; }
+/* Padding on a subgrid is taken out of its edge tracks, so the row's side
+   padding lives on its first and last cells instead. */
+.prow > :first-child { margin-left: 10px; } .prow > :last-child { margin-right: 10px; }
+.prow.phead { background: none; border: none; border-left: 6px solid transparent; min-height: 0; padding: 0; font-size: 10px; font-weight: 700; color: var(--grey); text-transform: uppercase; letter-spacing: .05em; }
+.prow.phead span:nth-child(n+5):nth-child(-n+10) { text-align: center; }
+.prow.clickable { cursor: pointer; }
+.prow.clickable:active { background: var(--light); }
+.pr-name, .pr-dx { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pr-name b, .pr-dx b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-name small, .pr-dx small { font-size: 12px; color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-dx b { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pr-name .code { font-family: 'Courier New', monospace; font-weight: 700; letter-spacing: 1px; }
+.pr-state { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.pr-vitals { display: contents; }
+.pr-btns { display: flex; gap: 6px; }
+.ipad { font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: var(--light); color: var(--grey); border: 1px solid var(--border); white-space: nowrap; }
 .ipad.on { background: var(--green-light); color: var(--green); border-color: #b5e2c2; }
-.pc-dx { font-size: 13px; line-height: 1.3; }
-.pc-dx b { display: block; }
-.pc-dx span { color: var(--grey); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.pc-vitals { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; }
-.vgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-@container (max-width: 470px) { .vgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.vgrid.static { opacity: 0.55; }
-.vc { background: var(--light); border-radius: 8px; padding: 4px 6px; text-align: center; line-height: 1.1; }
-.vc b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.vc span { font-size: 10px; font-weight: 700; color: var(--grey); text-transform: uppercase; letter-spacing: .04em; }
-.vc.sev1 { background: #FEF9E7; } .vc.sev1 b { color: #9A6B00; }
-.vc.sev2 { background: var(--amber-light); } .vc.sev2 b { color: #B9650B; }
-.vc.sev3, .vc.sev4 { background: var(--red-light); } .vc.sev3 b, .vc.sev4 b { color: var(--red); }
-.vfoot { font-size: 12px; color: var(--grey); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pc-foot { font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
-.pc-foot .waiting { color: #B9650B; font-weight: 700; }
-.pc-foot .tx { color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc { text-align: center; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; border-radius: 6px; padding: 2px 0; }
+.vc.rh { font-size: 12px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; color: var(--grey); }
+.vc.static { opacity: 0.5; }
+.vc.sev1 { color: #9A6B00; background: #FEF9E7; }
+.vc.sev2 { color: #B9650B; background: var(--amber-light); }
+.vc.sev3, .vc.sev4 { color: var(--red); background: var(--red-light); }
+.waiting { color: #B9650B; font-weight: 700; }
+/* Narrow screens (iPad portrait): still one patient per row, but each row
+   wraps onto a second line holding the vitals, each labelled. */
+@media (max-width: 1000px) {
+  .pt-grid { display: flex; flex-direction: column; gap: 6px; }
+  .prow.phead { display: none; }
+  .prow { grid-template-columns: 52px minmax(0, 1fr) max-content max-content; grid-template-areas: "tri name state btns" "dx dx dx dx" "vit vit vit vit"; row-gap: 6px; padding: 8px 10px; }
+  .prow > :first-child, .prow > :last-child { margin: 0; }
+  .prow > .triage { grid-area: tri; } .pr-name { grid-area: name; } .pr-state { grid-area: state; } .pr-btns { grid-area: btns; } .pr-dx { grid-area: dx; }
+  .pr-vitals { grid-area: vit; display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr 1fr 1fr 1.8fr; gap: 4px; }
+  .vc::before { content: attr(data-l); display: block; font-size: 9px; font-weight: 700; color: var(--grey); text-transform: uppercase; letter-spacing: .05em; }
+  .vc.rh { text-align: center; }
+}
 .minor-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .minor-row:empty { display: none; }
 .minor { display: inline-flex; align-items: center; gap: 6px; background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 36px; color: var(--text); }
@@ -825,11 +836,10 @@ function renderLive() {
   const devices = roster.filter(p => p.kind === 'device');
   const grid = document.getElementById('pt-grid');
   if (grid) {
-    const n = devices.length;
-    const cols = n <= 2 ? Math.max(1, n) : n <= 4 ? 2 : n <= 6 ? 3 : 4;
-    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-    grid.classList.toggle('fill', n <= 4);
-    grid.innerHTML = devices.map(p => patientCardHtml(inc, p)).join('') || '<div class="muted">No iPad patients in this incident.</div>';
+    grid.innerHTML = devices.length
+      ? `<div class="prow phead"><span></span><span>Patient</span><span>Status</span><span>Condition</span><span>HR</span><span>BP</span><span>SpO₂</span><span>RR</span><span>GCS</span><span class="c-et">EtCO₂</span><span class="c-rh">Rhythm</span><span></span></div>`
+        + devices.map(p => patientRowHtml(inc, p)).join('')
+      : '<div class="muted">No iPad patients in this incident.</div>';
   }
   const minor = document.getElementById('minor-row');
   if (minor) {
@@ -874,20 +884,21 @@ function cardVitals(p) {
   return null;
 }
 const SEV_CLASS = ['', 'sev1', 'sev2', 'sev3', 'sev4'];
+// One cell per column of the table; the wrapper is display:contents so
+// tickCards() can replace the cells in place every second.
 function vitalsHtml(v) {
-  if (!v) return '<div class="muted">Vitals appear once the patient is generated.</div>';
+  if (!v) return '<span class="vc muted">—</span>'.repeat(5) + '<span class="vc c-et muted">—</span><span class="vc c-rh muted">—</span>';
   const sev = (fn, val) => { try { return SEV_CLASS[Math.min(4, fn(val))] || ''; } catch (e) { return ''; } };
   const gcsSev = v.gcs <= 8 ? 'sev3' : v.gcs <= 12 ? 'sev2' : v.gcs < 15 ? 'sev1' : '';
-  const cell = (lbl, val, cls) => `<div class="vc ${cls}"><b>${val}</b><span>${lbl}</span></div>`;
-  return `<div class="vgrid ${v.live ? '' : 'static'}">
-      ${cell('HR', v.HR, sev(SimEngine.hrSeverity, v.HR))}
-      ${cell('BP', `${v.BPsys}/${v.BPdia}`, sev(SimEngine.bpSysSeverity, v.BPsys))}
-      ${cell('SpO₂', v.SpO2 + '%', sev(SimEngine.spo2Severity, v.SpO2))}
-      ${cell('RR', v.RR, sev(SimEngine.rrSeverity, v.RR))}
-      ${cell('GCS', v.gcs, gcsSev)}
-      ${cell('EtCO₂', v.EtCO2, '')}
-    </div>
-    <div class="vfoot">${v.rhythm ? `♥ ${esc(v.rhythm)}` : ''}${v.pain != null ? ` · Pain ${v.pain}/10` : ''}${v.live ? '' : ' · <i>starting values</i>'}</div>`;
+  const st = v.live ? '' : ' static';
+  const cell = (val, cls, l) => `<span class="vc ${cls}${st}" data-l="${l}">${val}</span>`;
+  return cell(v.HR, sev(SimEngine.hrSeverity, v.HR), 'HR')
+    + cell(`${v.BPsys}/${v.BPdia}`, sev(SimEngine.bpSysSeverity, v.BPsys), 'BP')
+    + cell(v.SpO2 + '%', sev(SimEngine.spo2Severity, v.SpO2), 'SpO₂')
+    + cell(v.RR, sev(SimEngine.rrSeverity, v.RR), 'RR')
+    + cell(v.gcs, gcsSev, 'GCS')
+    + cell(v.EtCO2, 'c-et', 'EtCO₂')
+    + `<span class="vc rh c-rh${st}" data-l="Rhythm" title="${esc(v.rhythm)}">${esc(v.rhythm || '—')}</span>`;
 }
 function tickCards() {
   if (!_runInc) return;
@@ -900,7 +911,7 @@ function tickCards() {
 }
 setInterval(() => { if (document.body.classList.contains('inc-mode') && !_ctlOpen) tickCards(); }, 1000);
 
-function patientCardHtml(inc, p) {
+function patientRowHtml(inc, p) {
   const tc = triageCat(inc.triage_system, p.triage_expected);
   const x = sessionFor(p), meta = _scenMeta[p.scenario_id];
   const gs = _genState[p.slot];
@@ -924,18 +935,15 @@ function patientCardHtml(inc, p) {
   const queue = x ? (x.student_queue || []).filter(it => it.id > (x.student_queue_ack_id || 0)).length : 0;
   const tx = x && (x.treatments || []).length ? x.treatments[x.treatments.length - 1] : null;
   const txText = tx ? [tx.action, tx.detail].filter(Boolean).join(' — ') : '';
+  const sub = queue ? `<span class="waiting">⏳ ${queue} crew action${queue === 1 ? '' : 's'} processing</span>` : txText ? `Last: ${esc(txText)}` : esc(threats);
   const open = x ? `onclick="openControl('${esc(x.session_code)}')"` : '';
-  return `<div class="pcard ${x ? 'clickable' : ''}" style="border-top-color:${tc ? tc.colour : 'var(--border)'}" ${open}>
-    <div class="pc-head">
-      <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
-      <span class="pc-name">#${p.slot} ${esc(p.patient?.name || '')}</span>
-      <span class="muted">${esc(ageLabel(p.age))} ${esc(p.gender || '')}</span>
-      <span class="btns"><button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button>${x ? '<button class="btn btn-navy btn-xs">Open ›</button>' : ''}</span>
-    </div>
-    <div class="pc-state">${state}${x ? `<span class="code">${esc(x.session_code)}</span>` : ''}</div>
-    ${meta ? `<div class="pc-dx"><b>${esc(meta.provisional)}</b>${threats ? `<span>${esc(threats)}</span>` : ''}</div>` : ''}
-    <div class="pc-vitals" id="pv-${p.slot}"></div>
-    ${queue || txText ? `<div class="pc-foot">${queue ? `<span class="waiting">⏳ ${queue} crew action${queue === 1 ? '' : 's'} processing</span>` : ''}${txText ? `<span class="tx">Last: ${esc(txText)}</span>` : ''}</div>` : ''}
+  return `<div class="prow ${x ? 'clickable' : ''}" style="border-left-color:${tc ? tc.colour : 'var(--border)'}" ${open}>
+    <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
+    <span class="pr-name"><b>#${p.slot} ${esc(p.patient?.name || '')}</b><small>${esc(ageLabel(p.age))} ${esc(p.gender || '')}${x ? ` · <span class="code">${esc(x.session_code)}</span>` : ''}</small></span>
+    <span class="pr-state">${state}</span>
+    <span class="pr-dx"><b>${esc(meta ? meta.provisional : '')}</b><small>${sub}</small></span>
+    <span class="pr-vitals" id="pv-${p.slot}"></span>
+    <span class="pr-btns"><button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button>${x ? '<button class="btn btn-navy btn-xs">Open ›</button>' : ''}</span>
   </div>`;
 }
 
