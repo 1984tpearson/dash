@@ -118,6 +118,8 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .qr-box { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--grey); line-height: 1.3; }
 .qr-box canvas { display: block; border-radius: 6px; }
 .gen-note { display: flex; gap: 8px; }
+.upgrade-box { margin-top: 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; }
+.upgrade-box .muted { margin: 4px 0 6px; }
 /* One patient per row. The table is one grid and each row a subgrid of it, so
    every row (and the header) shares the same column widths.
    Columns: triage | patient | status | condition | HR BP SpO2 RR GCS EtCO2 | rhythm | buttons */
@@ -220,7 +222,8 @@ window.__avSupabaseClient = _supabaseClient; // shared with nav.js
 let _authSession = null, _authProfile = null;
 _supabaseClient.auth.onAuthStateChange((_e, s) => { _authSession = s; });
 
-const MCI_MAX_PATIENTS = 10;      // a setting, not a design limit — see CLAUDE.md
+const MCI_MAX_PATIENTS = 10;      // assessable (device) patients; a setting, not a design limit — see CLAUDE.md
+const MCI_MAX_EXTRAS = 15;        // walking wounded, and separately deceased: roster-only, so cheap
 const PATIENT_CONCURRENCY = 3;    // patient generations in flight at once (rate limits)
 
 // Triage systems. Only SMART exists today; incidents store their system's key
@@ -244,7 +247,7 @@ function triageCat(sys, key) { return triageSystem(sys).categories.find(c => c.k
 
 // kind: 'device' = full generated patient, run live on an iPad;
 // 'walking' = walking wounded; 'deceased' — both roster-only.
-const KIND_LABELS = { device: 'Device patient', walking: 'Walking wounded', deceased: 'Deceased' };
+const KIND_LABELS = { device: 'Assessable', walking: 'Walking wounded', deceased: 'Deceased' };
 function defaultKindFor(triage) { return triage === 'P3' ? 'walking' : triage === 'Dead' ? 'deceased' : 'device'; }
 
 // Categories a patient in an MCI can plausibly sit under. Maternity/Newborn/
@@ -340,8 +343,15 @@ async function showHome() {
       <label class="fl" for="inc-text">Describe the incident</label>
       <textarea id="inc-text" placeholder="e.g. 4 patients involved in a 2 car head-on collision on a rural highway"></textarea>
       <div class="row">
-        <div><label class="fl" for="inc-count">Number of patients (optional)</label>
-          <input type="number" id="inc-count" min="2" max="${MCI_MAX_PATIENTS}" placeholder="AI decides (2–${MCI_MAX_PATIENTS})"></div>
+        <div><label class="fl" for="inc-dev">Assessable patients</label>
+          <input type="number" id="inc-dev" min="1" max="${MCI_MAX_PATIENTS}" placeholder="AI decides (1–${MCI_MAX_PATIENTS})"></div>
+        <div><label class="fl" for="inc-walk">Walking wounded</label>
+          <input type="number" id="inc-walk" min="0" max="${MCI_MAX_EXTRAS}" placeholder="AI decides"></div>
+        <div><label class="fl" for="inc-dead">Deceased</label>
+          <input type="number" id="inc-dead" min="0" max="${MCI_MAX_EXTRAS}" placeholder="AI decides"></div>
+      </div>
+      <div class="muted" style="margin-top:4px">Assessable patients each get a full scenario and run on their own device. Walking wounded and deceased are roster entries for triage only. Leave a box empty to let the AI choose.</div>
+      <div class="row">
         <div><label class="fl" for="inc-triage">Triage system</label>
           <select id="inc-triage">${Object.entries(TRIAGE_SYSTEMS).map(([k, s]) => `<option value="${k}">${esc(s.label)}</option>`).join('')}</select></div>
       </div>
@@ -375,15 +385,26 @@ function rosterCatalogue() {
   }).join('\n');
 }
 
+// An empty box means "AI decides" (null); anything typed is clamped to range.
+function readCount(id, min, max) {
+  const raw = (document.getElementById(id) || {}).value;
+  if (raw == null || String(raw).trim() === '') return null;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null;
+}
+const KIND_ORDER = { device: 0, walking: 1, deceased: 2 };
 async function planIncident(reuseInput) {
   if (busy) return;
   const input = reuseInput || {
     text: document.getElementById('inc-text').value.trim(),
-    count: parseInt(document.getElementById('inc-count').value, 10) || null,
+    counts: {
+      device: readCount('inc-dev', 1, MCI_MAX_PATIENTS),
+      walking: readCount('inc-walk', 0, MCI_MAX_EXTRAS),
+      deceased: readCount('inc-dead', 0, MCI_MAX_EXTRAS)
+    },
     triage_system: document.getElementById('inc-triage').value
   };
   if (!input.text) { setStatus('plan-status', 'Describe the incident first.', true); return; }
-  if (input.count != null) input.count = Math.max(2, Math.min(MCI_MAX_PATIENTS, input.count));
   const sys = triageSystem(input.triage_system);
   busy = true; toggleBtns(true);
   setStatus('plan-status', '✦ Planning the incident — usually 15–30 seconds…');
@@ -391,6 +412,8 @@ async function planIncident(reuseInput) {
 You are writing the incident and its patient roster only. Each patient's full clinical detail is written separately later from your sketch, so keep each sketch short and concrete.
 Rules:
 - Every patient's injuries or illness must follow physically from the mechanism and from where that person was in the scene (driver, front passenger, rear passenger, pedestrian, bystander, worker, resident). Say where they are in each summary.
+- Every patient has a kind. "assessable": a full patient the crew assesses and treats, played on its own device; these are the core of the exercise. "walking": walking wounded, a short roster entry used for triage only. "deceased": dead on the crew's arrival, a roster entry used for triage only. Every walking patient is ${sys.categories.find(c => c.key === 'P3') ? 'P3' : 'the walking category'} and every deceased patient is Dead. Every patient who cannot walk and is alive is assessable.
+- Assessable patients are mostly P1 and P2, but where the mechanism supports it include the occasional assessable P3: someone who can walk, so the sieve sorts them as P3, but who has a serious problem the sieve does not catch (smoke inhalation behind a minor burn, a splenic or liver injury in a seat-belted passenger, a head injury on anticoagulants). Their summary must name that hidden problem. Use this for at most one or two patients, and none where nothing about the mechanism suggests it.
 - Use a realistic spread of triage categories for this mechanism. Most incidents have more minor than critical patients; do not make everyone critical. Deaths are a normal part of a realistic roster for a high-energy or lethal mechanism (fire and smoke, crush or collapse, high-speed or multi-vehicle crash, explosion, drowning, a fall from height): for those, include one or more Dead patients at a plausible rate for the scene, and do not leave them out to soften it. For a low-energy mechanism with no realistic fatal path, include none.
 - Triage is by ${sys.label}. ${sys.sieve} Each patient's triage category must be the one that sieve actually produces from the findings in their summary, and the summary must mention the findings that place them there (can they walk; breathing; how fast; perfusion).
 - Ages and sexes should be varied and plausible for the scene. Include children only where the scene makes it plausible.
@@ -400,15 +423,19 @@ Rules:
 - family: give patients who are related AND would share a surname (a parent and their children, siblings) the same short label, e.g. "A", and a second such family "B". Use null for everyone else, including a spouse who may have kept their own surname.
 - cat_key must be one of the category keys in the catalogue below, and cpg_key one of the condition keys listed under that same category (or null if none fits).
 Return exactly this JSON shape:
-{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there","knows":[],"family":null}]}
+{"title":"short incident title, 3-7 words, no patient count","scene":{"description":"2-4 sentences: what the first crew sees on arrival","mechanism":"one sentence","location":"short","hazards":["..."],"dispatch":"pager-style incident dispatch, e.g. Priority 1 — MVA, multiple patients","time_of_day":"HH:MM 24-hour arrival time, consistent with the scene"},"patients":[{"kind":"assessable","cat_key":"Adult|Trauma","cpg_key":"major_trauma","age":34,"gender":"Male","summary":"1-2 sentences: where they are, their main injury or illness, whether they can walk","triage":"P1","triage_reason":"which sieve step puts them there","knows":[],"family":null}]}
 age is whole years as a number, or a string like "8 months" for an infant. gender is "Male" or "Female". triage is one of: ${sys.categories.map(c => c.key).join(', ')}.
 
 CATALOGUE (category key: condition keys):
 ${rosterCatalogue()}`;
+  const n = input.counts || {};
   const user = `Incident: ${input.text}
-Number of patients: ${input.count ? `exactly ${input.count}` : `choose a realistic number for this incident, between 2 and ${MCI_MAX_PATIENTS}`}.`;
+Assessable patients: ${n.device != null ? `exactly ${n.device}` : `choose a realistic number for this incident, between 1 and ${MCI_MAX_PATIENTS}`}.
+Walking wounded: ${n.walking != null ? (n.walking ? `exactly ${n.walking}` : 'none') : `as many as is realistic for this incident, up to ${MCI_MAX_EXTRAS}`}.
+Deceased: ${n.deceased != null ? (n.deceased ? `exactly ${n.deceased}` : 'none') : `decide from the mechanism as the rules above say, up to ${MCI_MAX_EXTRAS}`}.
+List the assessable patients first, then the walking wounded, then the deceased.`;
   try {
-    const plan = await callClaudeJSON({ system, user, maxTokens: 3000, label: 'mci plan: ' + input.text.slice(0, 60) });
+    const plan = await callClaudeJSON({ system, user, maxTokens: 8000, label: 'mci plan: ' + input.text.slice(0, 60) });
     draft = normalisePlan(plan, input);
     showPreview();
   } catch (e) {
@@ -419,10 +446,8 @@ Number of patients: ${input.count ? `exactly ${input.count}` : `choose a realist
 function normalisePlan(plan, input) {
   const sys = triageSystem(input.triage_system);
   const scene = plan.scene || {};
-  let patients = Array.isArray(plan.patients) ? plan.patients : [];
-  if (input.count) patients = patients.slice(0, input.count);
-  patients = patients.slice(0, MCI_MAX_PATIENTS);
-  const roster = patients.map((p, i) => {
+  const patients = Array.isArray(plan.patients) ? plan.patients : [];
+  let roster = patients.map((p, i) => {
     const cat = MCI_CAT_KEYS.includes(p.cat_key) ? p.cat_key : 'Adult|Trauma';
     const cpg = (CATEGORY_TO_CPG[cat] || []).includes(p.cpg_key) ? p.cpg_key : null;
     const triage = sys.categories.some(c => c.key === p.triage) ? p.triage : 'P2';
@@ -432,13 +457,24 @@ function normalisePlan(plan, input) {
       age: normaliseAge(p.age, cat), gender,
       summary: String(p.summary || '').trim(),
       triage_expected: triage, triage_reason: String(p.triage_reason || '').trim(),
-      kind: defaultKindFor(triage),
+      kind: kindFromPlan(p.kind, triage),
       family: normaliseFamily(p.family),
       pid: i, knows: normaliseKnows(p.knows, i, patients.length),
       scenario_id: null, patient: null
     };
   });
   nextPid = roster.length;
+  // Hold each kind to what was asked for (or to its cap when the AI decided),
+  // then list assessable patients first. Links are by pid, so dropping and
+  // reordering is safe; a link to someone dropped is removed.
+  const counts = input.counts || {};
+  const limit = { device: counts.device ?? MCI_MAX_PATIENTS, walking: counts.walking ?? MCI_MAX_EXTRAS, deceased: counts.deceased ?? MCI_MAX_EXTRAS };
+  const seen = { device: 0, walking: 0, deceased: 0 };
+  roster = roster.filter(p => ++seen[p.kind] <= limit[p.kind]);
+  const kept = new Set(roster.map(p => p.pid));
+  roster.forEach(p => { p.knows = p.knows.filter(k => kept.has(k.pid)); });
+  roster.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.pid - b.pid);
+  roster.forEach((p, i) => { p.slot = i + 1; });
   rollNames(roster);
   return {
     input, triage_system: input.triage_system,
@@ -458,6 +494,25 @@ function normalisePlan(plan, input) {
 // re-point a link at the wrong person; saving converts pid to slot. One-sided
 // links are fine: companionsFor() gives the other person the reverse.
 let nextPid = 0;
+// The plan's kind, made consistent with the triage category: the dead are
+// always deceased, only the walking category can be walking wounded, and an
+// "assessable" P3 stays assessable (the hidden-injury case).
+function kindFromPlan(raw, triage) {
+  if (triage === 'Dead') return 'deceased';
+  const k = String(raw || '').toLowerCase();
+  if (/^walk/.test(k)) return triage === 'P3' ? 'walking' : 'device';
+  if (/^(assess|device)/.test(k)) return 'device';
+  return defaultKindFor(triage);
+}
+// Any shortfall against the counts asked for, for the preview to point out.
+function planShortfall(d) {
+  const counts = (d.input && d.input.counts) || {};
+  const names = { device: 'assessable', walking: 'walking wounded', deceased: 'deceased' };
+  return Object.keys(names).filter(k => counts[k] != null).map(k => {
+    const have = d.roster.filter(p => p.kind === k).length;
+    return have !== counts[k] ? `${counts[k]} ${names[k]} asked for, ${have} planned` : '';
+  }).filter(Boolean);
+}
 function normaliseKnows(arr, selfIdx, count) {
   const seen = new Set();
   return (Array.isArray(arr) ? arr : []).map(k => ({
@@ -500,8 +555,12 @@ function showPreview() {
   setIncidentMode(false);
   const d = draft, sys = triageSystem(d.triage_system);
   const devCount = d.roster.filter(p => p.kind === 'device').length;
+  const walkCount = d.roster.filter(p => p.kind === 'walking').length, deadCount = d.roster.filter(p => p.kind === 'deceased').length;
+  const short = planShortfall(d);
   view().innerHTML = `
     <div class="section-label">Preview — nothing is saved until you generate</div>
+    ${short.length ? `<div class="card status error" style="margin-bottom:12px">The plan doesn't match what you asked for: ${esc(short.join('; '))}. Add or remove patients below, or re-plan.</div>` : ''}
+    ${devCount > MCI_MAX_PATIENTS ? `<div class="card status error" style="margin-bottom:12px">At most ${MCI_MAX_PATIENTS} assessable patients. Change some to walking wounded or deceased, or remove them.</div>` : ''}
     <div class="card">
       <label class="fl">Title</label><input type="text" value="${esc(d.title)}" oninput="draft.title=this.value">
       <label class="fl">What the first crew sees</label><textarea oninput="draft.scene.description=this.value">${esc(d.scene.description)}</textarea>
@@ -515,15 +574,15 @@ function showPreview() {
       </div>
       <label class="fl">Dispatch</label><input type="text" value="${esc(d.scene.dispatch)}" oninput="draft.scene.dispatch=this.value">
     </div>
-    <div class="section-label">Roster — ${d.roster.length} patients · ${devCount} on devices · ${esc(sys.label)}</div>
+    <div class="section-label">Roster — ${devCount} assessable · ${walkCount} walking wounded · ${deadCount} deceased · ${esc(sys.label)}</div>
     <div id="roster">${d.roster.map((p, i) => previewPatientHtml(p, i)).join('')}</div>
     <div class="btn-row">
-      ${d.roster.length < MCI_MAX_PATIENTS ? '<button class="btn btn-ghost" onclick="addPatient()">＋ Add patient</button>' : ''}
+      ${devCount < MCI_MAX_PATIENTS ? '<button class="btn btn-ghost" onclick="addPatient()">＋ Add patient</button>' : ''}
     </div>
     <div class="card" style="margin-top:16px">
-      <div class="muted">Generating writes the incident, then a full scenario for each device patient (${devCount}). Walking wounded and deceased stay as roster entries.</div>
+      <div class="muted">Generating writes the incident, then a full scenario for each assessable patient (${devCount}). Walking wounded and deceased stay as roster entries.</div>
       <div class="btn-row">
-        <button class="btn btn-primary" onclick="generatePatients()" ${devCount ? '' : 'disabled'}>✦ Generate ${devCount} patient${devCount === 1 ? '' : 's'}</button>
+        <button class="btn btn-primary" onclick="generatePatients()" ${devCount && devCount <= MCI_MAX_PATIENTS ? '' : 'disabled'}>✦ Generate ${devCount} patient${devCount === 1 ? '' : 's'}</button>
         <button class="btn btn-ghost" onclick="planIncident(draft.input)">↻ Re-plan from scratch</button>
         <button class="btn btn-ghost" onclick="showHome()">Cancel</button>
       </div>
@@ -591,7 +650,8 @@ function addPatient() {
 async function generatePatients() {
   if (busy) return;
   const d = draft;
-  if (d.roster.some(p => p.kind === 'device' && !p.summary.trim())) { setStatus('preview-status', 'Every device patient needs a summary.', true); return; }
+  if (d.roster.some(p => p.kind === 'device' && !p.summary.trim())) { setStatus('preview-status', 'Every assessable patient needs a summary.', true); return; }
+  if (d.roster.filter(p => p.kind === 'device').length > MCI_MAX_PATIENTS) { setStatus('preview-status', `At most ${MCI_MAX_PATIENTS} assessable patients.`, true); return; }
   busy = true; toggleBtns(true);
   setStatus('preview-status', 'Saving incident…');
   try {
@@ -694,6 +754,8 @@ Mechanism: ${s.mechanism || 'not stated'}. Location: ${s.location || 'not stated
 Crew arrival time: ${s.time_of_day} — vitals.TimeOfDay must be exactly "${s.time_of_day}".
 This patient: ${ageLabel(p.age)} ${p.gender}. ${p.summary}
 ${(() => { const c = companionsFor(incident, p); return c.length ? `People at this incident this patient knows (use these exact names; this patient does not know how they are hurt unless they could see it): ${c.map(x => `${x.name} — ${x.relation}`).join('; ')}. caller_hx, arrival_hx and social may mention them where natural.\n` : ''; })()}Triage category (${sys.label}): ${tc ? tc.label : p.triage_expected}. ${sys.sieve} The vitals, GCS and whether the patient can walk MUST produce exactly this category when run through that sieve — this is what the crew's triage will be marked against.
+${p.triage_expected === 'P3' ? `This patient can walk, so the sieve sorts them as minor, but they have a serious problem the sieve does not catch${p.hidden_note ? `: ${p.hidden_note}` : ' (use the one named above; if none is named, choose one that fits their injuries and the mechanism)'}. It is the lesson of this patient: keep it findable on a proper assessment (history, a focused exam, a second set of vitals), make the first impression reassuring, and let it be why they deteriorate if it is missed.
+` : ''}
 caller_hx: what a bystander, another patient or the first person on scene said about this patient. arrival_hx: what the crew sees on reaching this patient within the scene. For the dispatch field, keep the required format, using this patient's own age, sex and complaint.`;
 }
 
@@ -815,7 +877,8 @@ function renderIncident(inc, genState) {
         <dt>Triage</dt><dd>${esc(sys.label)} — correct categories are shown to the controller only</dd>
       </dl>
     </div>
-    ${running ? `<div class="run-strip"><span class="muted">Generating patients — usually 30–60 seconds each, up to 3 at a time. Keep this page open.</span></div>`
+    ${running ? `<div class="gen-note muted">Generating patients — usually 30–60 seconds each, up to 3 at a time. Keep this page open.</div>` : ''}
+    ${running && !runIsLive(_run) ? ''
       : `<div id="run-card" class="run-strip"><div id="run-controls"></div>
           <div class="qr-box" onclick="showQrLarge()" title="Tap to enlarge"><canvas id="join-qr"></canvas><span>Scan on each patient device,<br>then tap its patient</span></div></div>`}
     ${missing.length && !running ? `<div class="gen-note"><button class="btn btn-primary btn-sm" onclick="retryMissing('${esc(inc.id)}')">✦ Generate ${missing.length} remaining patient${missing.length === 1 ? '' : 's'}</button></div>` : ''}
@@ -963,7 +1026,55 @@ function showPatientDetails(slot) {
     ${meta && meta.provisional ? `<div class="why"><b>Provisional:</b> ${esc(meta.provisional)}</div>` : ''}
     ${meta && meta.life_threats.length ? `<div class="why"><b>Life threats:</b> ${esc(meta.life_threats.join(' · '))}</div>` : ''}
     ${c.length ? `<div class="why"><b>Knows:</b> ${c.map(o => `#${o.slot} ${esc(o.name)} (${esc(o.theirSide ? 'calls them their ' + o.theirSide : o.relation)})`).join(' · ')}</div>` : ''}
-    ${p.triage_reason ? `<div class="why"><b>Why ${esc(p.triage_expected)}:</b> ${esc(p.triage_reason)}</div>` : ''}`);
+    ${p.triage_reason ? `<div class="why"><b>Why ${esc(p.triage_expected)}:</b> ${esc(p.triage_reason)}</div>` : ''}
+    ${p.hidden_note ? `<div class="why"><b>Hidden problem:</b> ${esc(p.hidden_note)}</div>` : ''}
+    ${p.kind === 'walking' ? upgradeFormHtml(inc, p) : ''}`);
+}
+
+// ── turn a walking wounded into an assessable patient ──────────────────────
+// Runs the ordinary patient generation for that roster entry. They stay P3:
+// they can walk, which is what the crew triaged, and the point is a serious
+// problem underneath that the sieve misses. During a live run their session
+// is added to it, ready to start.
+function upgradeFormHtml(inc, p) {
+  const devCount = (inc.roster || []).filter(o => o.kind === 'device').length;
+  const generating = Object.values(_genState).some(v => /^(queued|running|timeline)$/.test(v));
+  const why = devCount >= MCI_MAX_PATIENTS ? `This incident already has ${MCI_MAX_PATIENTS} assessable patients.`
+    : generating ? 'Wait for the patients being generated to finish.' : '';
+  return `<div class="upgrade-box">
+    <b>Make this an assessable patient</b>
+    <div class="muted">Generates a full scenario for them, to run on its own device. They stay ${esc(p.triage_expected)} because they can walk; the scenario gives them a serious problem the triage sieve misses.</div>
+    <label class="fl" for="hidden-note">Hidden problem (optional)</label>
+    <input type="text" id="hidden-note" placeholder="e.g. splenic injury from the seat belt — leave empty and the AI picks one">
+    <div class="btn-row"><button class="btn btn-primary" onclick="upgradeWalking(${p.slot})" ${why ? 'disabled' : ''}>✦ Make assessable</button></div>
+    ${why ? `<div class="status error">${esc(why)}</div>` : ''}
+  </div>`;
+}
+async function upgradeWalking(slot) {
+  if (busy || !_runInc) return;
+  const note = ((document.getElementById('hidden-note') || {}).value || '').trim().slice(0, 300);
+  busy = true; closeModal();
+  try {
+    const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(_runInc.id)}&select=*`);
+    const entry = inc && (inc.roster || []).find(o => o.slot === slot);
+    if (!entry || entry.kind !== 'walking') throw new Error('That patient is no longer walking wounded.');
+    if (inc.roster.filter(o => o.kind === 'device').length >= MCI_MAX_PATIENTS) throw new Error(`This incident already has ${MCI_MAX_PATIENTS} assessable patients.`);
+    entry.kind = 'device';
+    entry.upgraded = true;
+    if (note) entry.hidden_note = note;
+    await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(inc.id)}`, {
+      method: 'PATCH', prefer: 'return=minimal',
+      body: JSON.stringify({ roster: inc.roster, updated_at: new Date().toISOString() })
+    });
+    _run = await loadRun(inc).catch(() => _run);
+    const wasLive = runIsLive(_run);
+    await runPatientGeneration(inc, [slot]);
+    busy = false;
+    const done = (_runInc.roster || []).find(o => o.slot === slot);
+    if (wasLive && runIsLive(_run) && done && done.scenario_id) await launchRun(true);
+  } catch (e) {
+    alert('Could not make that patient assessable: ' + e.message);
+  } finally { busy = false; }
 }
 function openModal(html) {
   let m = document.getElementById('mci-modal');
@@ -1083,7 +1194,7 @@ function runControlsHtml(inc) {
   const summary = anyRunning ? 'Running' : anyPaused ? 'Paused' : anyReady ? 'Ready — not started' : 'Ended';
   return `<div class="rc-title">Live run · ${summary} <span class="muted">· ${joined}/${run.sessions.length} devices joined</span></div>
     <div class="btn-row">
-      ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${dis}>▶ Start all</button>` : ''}
+      ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${dis}>▶ ${anyRunning || anyPaused ? 'Start new patient' + (states.filter(st => st.key === 'ready').length === 1 ? '' : 's') : 'Start all'}</button>` : ''}
       ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${dis}>⏸ Pause all</button>` : ''}
       ${anyPaused ? `<button class="btn btn-primary" onclick="runAction('resume')" ${dis}>▶ Resume all</button>` : ''}
       ${missing.length ? `<button class="btn btn-ghost" onclick="launchRun(true)" ${dis}>＋ Add ${missing.length} missing</button>` : ''}

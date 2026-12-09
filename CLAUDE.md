@@ -1337,7 +1337,27 @@ Decisions that shape everything else:
   planning prompt tells the model deaths are normal for a lethal mechanism
   (fire, crush, high-speed crash, explosion, drowning, fall from height); the
   earlier "only if plausible" wording left a 10-patient house fire with none.
-- **Up to 10 patients** as a setting, not a design limit.
+- **Three counts, not one.** The planning form asks separately for assessable
+  patients (full scenario, own device), walking wounded and deceased; an empty
+  box means the AI decides. Tim: an assessor asking for 8 patients means 8
+  they can assess, with walking wounded and deceased as extras on top. The
+  plan returns a `kind` per patient; `normalisePlan` holds each kind to the
+  count asked for and the preview flags any shortfall rather than silently
+  padding it. Assessable patients are listed first.
+- **Assessable P3s are deliberate.** The planning prompt asks for the
+  occasional patient who can walk (so the sieve says P3) but has a serious
+  problem it misses: the under-triage lesson. `patientSeed` tells generation
+  to make that problem findable on a proper assessment and the reason they
+  deteriorate if missed. `hidden_note` on the roster names it when the
+  controller supplied one.
+- **A walking wounded can be made assessable** from its Details modal
+  (`upgradeWalking`): kind becomes `device`, they stay P3, the ordinary
+  generation runs for that slot, and during a live run the session is added
+  to it ready to start ("Start new patient", which starts only the ready
+  sessions, so that patient's clock begins then).
+- **Up to 10 assessable patients** as a setting (`MCI_MAX_PATIENTS`), not a
+  design limit. Walking wounded and deceased have their own cap of 15 each
+  (`MCI_MAX_EXTRAS`), since they cost no generation, session or control page.
 - **Treatments use the existing AI path unchanged.** A per-incident cost switch
   was considered and dropped (about US$1.50–2.50 per 10-patient exercise at
   Dec 2026 prices).
@@ -1589,8 +1609,6 @@ so their docs can't be fetched from there. Paste the model's
   - a per-patient **presentation brief** ("how to play this patient, what
     props to use") for actors, mannequins or an assessor reading aloud. It would
     suit single-patient scenarios too;
-  - **"turn this walking wounded into a full patient"**: run the normal patient
-    generation for that roster entry and start a session for it;
   - **raising the 10-patient cap**: mostly generation batching and overview
     layout, nothing architectural;
   - **mic isolation with several iPads in one room**. Self-echo suppression only
