@@ -1234,10 +1234,17 @@ async function setTransported(slot, on) {
     if (x && !x.ended_at && x.has_started) {
       const now = Date.now(), iso = new Date(now).toISOString();
       const othersRunning = _run.sessions.some(o => o !== x && !o.ended_at && o.has_started && !o.is_paused && !sessionTransported(o));
-      let patch = null;
-      if (on && !x.is_paused) patch = { is_paused: true, paused_at_ms: now };
-      else if (!on && x.is_paused && othersRunning) patch = { is_paused: false, paused_at_ms: null, total_paused_ms: (x.total_paused_ms || 0) + (now - x.paused_at_ms) };
-      if (patch) await sbFetch(`${MCI_TABLES.sessions}?session_code=eq.${encodeURIComponent(x.session_code)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ ...patch, updated_at: iso }) });
+      const patch = {};
+      if (on && !x.is_paused) Object.assign(patch, { is_paused: true, paused_at_ms: now });
+      else if (!on && x.is_paused && othersRunning) Object.assign(patch, { is_paused: false, paused_at_ms: null, total_paused_ms: (x.total_paused_ms || 0) + (now - x.paused_at_ms) });
+      // Logged into the session's own treatment list, so it shows in that
+      // patient's debrief (Management Given, and a marker on its graph) and in
+      // the control page's Log. Treatments are a record only; they don't drive
+      // the vitals. Read fresh so an entry the control page just wrote is kept.
+      const [row] = await sbFetch(`${MCI_TABLES.sessions}?session_code=eq.${encodeURIComponent(x.session_code)}&select=treatments`);
+      const givenAtMin = Math.round((SimEngine.getSimNow(sessionCfg(x), now) - x.start_time_ms) / 600) / 100;
+      patch.treatments = ((row && row.treatments) || []).concat([{ action: on ? '🚑 Transported from scene (session paused)' : '↩ Back on scene (transport undone)', givenAtMin, source: 'mci_transport' }]);
+      await sbFetch(`${MCI_TABLES.sessions}?session_code=eq.${encodeURIComponent(x.session_code)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ ...patch, updated_at: iso }) });
       _run = await loadRun(_runInc).catch(() => _run);
     }
   } catch (e) {
@@ -1255,7 +1262,13 @@ function transportBtnHtml(p, cls) {
 }
 function saveMapSoon(map, now) {
   if (!_runInc) return;
-  const stored = Object.assign({}, map, { transported: { run: _run ? _run.id : null, slots: map.transported || [] } });
+  // `at` keeps when each patient was transported (wall clock), for the incident
+  // debrief; an entry survives re-saves and goes when the patient is brought back.
+  const prev = _runInc.scene_map && _runInc.scene_map.transported;
+  const prevAt = prev && !Array.isArray(prev) && _run && prev.run === _run.id ? (prev.at || {}) : {};
+  const slots = map.transported || [], at = {};
+  slots.forEach(sl => { at[sl] = prevAt[sl] || new Date().toISOString(); });
+  const stored = Object.assign({}, map, { transported: { run: _run ? _run.id : null, slots, at } });
   _runInc.scene_map = stored;
   clearTimeout(_mapSaveTimer);
   const id = _runInc.id;

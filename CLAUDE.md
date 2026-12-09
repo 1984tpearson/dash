@@ -1538,6 +1538,14 @@ to ONE run (`_run.id`), while the rest of the map belongs to the incident, so a
 new run starts with nobody transported; any other run's value, or the old
 bare-array shape, reads as nobody. A transported patient keeps their map
 position for the same reason. Not offered for the deceased.
+**It reaches the debrief two ways.** For an assessable patient, marking (and
+undoing) appends a `source:'mci_transport'` entry to that session's
+`treatments`, read fresh before the write so a just-written crew action is not
+lost: it shows in the patient's own debrief under Management Given, as a marker
+on its graph and in the control page's Log, and since the session pauses there,
+the debrief's duration ends at handover. Treatments are a record only and do
+not drive the vitals. Separately, `transported.at` keeps the wall-clock time per
+slot, including walking wounded (who have no session), for the incident debrief.
 
 The queue claim is an optimistic lock on `student_queue_ack_id`, so a second
 copy of a control page open elsewhere cannot double-process an action.
@@ -1670,7 +1678,9 @@ so their docs can't be fetched from there. Paste the model's
     for each and when, and anyone missed or reached late (assessable P3s
     flagged, so a missed hidden injury stands out). It cannot mark triage
     accuracy, since students use physical tags the tool never sees; it can
-    show the correct categories alongside for the assessor to compare;
+    show the correct categories alongside for the assessor to compare. It
+    should list who was transported and when (`scene_map.transported.at`, and
+    the `mci_transport` treatment entries), walking wounded included;
   - a per-patient **presentation brief** ("how to play this patient, what
     props to use") for actors, mannequins or an assessor reading aloud. It would
     suit single-patient scenarios too;
