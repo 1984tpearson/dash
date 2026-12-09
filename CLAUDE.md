@@ -1632,6 +1632,19 @@ so their docs can't be fetched from there. Paste the model's
     knows that iPad's own speech, so a neighbouring patient's voice reads as a
     question. Options discussed: push-to-talk, sharing the text every patient
     is currently saying across the incident, or close-talk headsets.
+  - **telling patients apart in the physical space**: devices are spread across
+    a room, an oval or a mock crash, and the controller has to match a row on
+    the overview to a body on the ground. Ideas raised, none chosen (Tim was
+    not keen on the first two): a short editable location line per patient
+    shown on its row; printable setup cards with a QR that joins that exact
+    patient; a "find this device" flash/chime (changes the patient page, so
+    held back); a scene map (see the next item).
+  - **scene map**, discussed as an idea only. The scenario world (a bus on a
+    highway) and the training venue (a room) are different spaces, and the
+    controller needs the venue, so the map is drawn of the real space, not
+    the fiction: a blank or photo backdrop, patients dragged on as numbered
+    triage-coloured dots, saved per incident (layouts vary per venue, so
+    possibly per run).
 - **Delete the orphaned `hume_evi_config_id` row from `app_config`.** Left
   behind when EVI was removed (see "EVI — evaluated and rejected"); nothing
   reads it any more. Harmless, flagged Nov 2026, deliberately parked by Tim —
