@@ -192,6 +192,9 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .map-tools button { font: inherit; font-size: 13px; font-weight: 600; min-height: 34px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--light); color: var(--text); cursor: pointer; }
 .map-tools button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
 .map-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-swatches { display: inline-flex; gap: 4px; align-items: center; padding: 0 4px; }
+.map-sw { width: 26px; min-height: 26px !important; height: 26px; padding: 0 !important; border-radius: 50% !important; border: 2px solid #fff !important; box-shadow: 0 0 0 1px var(--border); }
+.map-sw.on { box-shadow: 0 0 0 2px var(--navy); }
 .map-draw path { fill: none; stroke: #C0392B; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .map-notes { position: absolute; inset: 0; pointer-events: none; }
 .map-note { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #7a2318; background: rgba(255,255,255,0.9); border: 1px solid #e3b4ad; border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
@@ -1173,6 +1176,10 @@ let _mapOpen = false, _mapPress = null, _mapCardSlot = null, _mapSaveTimer = nul
 // {t:'line', pts:[[x,y],...]} or {t:'text', x, y, text}, all as room fractions,
 // so the sketch stretches with the room the same way the patients move with it.
 let _mapTool = 'move';
+// Pen colours. Each line and note stores its own; red is also the default for
+// anything saved before colours existed.
+const MAP_PEN_COLOURS = [{ c: '#C0392B', name: 'Red' }, { c: '#1A1A2E', name: 'Black' }, { c: '#2E86C1', name: 'Blue' }, { c: '#7D3C98', name: 'Purple' }];
+let _mapPenColour = MAP_PEN_COLOURS[0].c;
 const MAP_ERASE_RADIUS = 18;      // px from a line or note that a tap still counts as hitting it
 
 function mapData() {
@@ -1224,6 +1231,7 @@ function openMap() {
       <span class="map-tools" id="map-tools">
         <button data-tool="move" onclick="setMapTool('move')" title="Long-press a patient to move them, tap for details">✋ Patients</button>
         <button data-tool="pen" onclick="setMapTool('pen')" title="Draw a barrier, an entry or anything else">✏️ Pen</button>
+        <span class="map-swatches" id="map-swatches">${MAP_PEN_COLOURS.map(o => `<button class="map-sw" data-c="${o.c}" style="background:${o.c}" onclick="setMapColour('${o.c}')" title="${o.name}" aria-label="${o.name} pen"></button>`).join('')}</span>
         <button data-tool="text" onclick="setMapTool('text')" title="Tap the room to add a note">T Note</button>
         <button data-tool="erase" onclick="setMapTool('erase')" title="Tap a line or note to delete it">⌫ Erase</button>
         <button onclick="mapUndo()" title="Undo the last line or note">↶ Undo</button>
@@ -1243,6 +1251,7 @@ function openMap() {
   </div>`;
   m.style.display = 'flex';
   _mapOpen = true; _mapCardSlot = null;
+  document.querySelectorAll('#map-swatches .map-sw').forEach(b => b.classList.toggle('on', b.dataset.c === _mapPenColour));
   setMapTool('move');
   renderMap();
 }
@@ -1363,6 +1372,13 @@ function mapResizeUp(e) {
   renderMap();
 }
 
+// Picking a colour also switches to the Pen, unless a Note is being placed,
+// since a note takes the colour too.
+function setMapColour(c) {
+  _mapPenColour = c;
+  document.querySelectorAll('#map-swatches .map-sw').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+  if (_mapTool !== 'pen' && _mapTool !== 'text') setMapTool('pen');
+}
 function setMapTool(t) {
   _mapTool = t;
   const stage = document.getElementById('map-stage');
@@ -1376,9 +1392,10 @@ function setMapTool(t) {
 function renderMapDrawing(map) {
   const svg = document.getElementById('map-draw'), notes = document.getElementById('map-notes');
   if (!svg || !notes) return;
-  svg.innerHTML = map.drawing.filter(d => d.t === 'line').map(d => `<path d="${mapPathD(d.pts)}"/>`).join('');
+  const col = d => (/^#[0-9a-f]{6}$/i.test(d.c || '') ? d.c : MAP_PEN_COLOURS[0].c);
+  svg.innerHTML = map.drawing.filter(d => d.t === 'line').map(d => `<path d="${mapPathD(d.pts)}" style="stroke:${col(d)}"/>`).join('');
   notes.innerHTML = map.drawing.filter(d => d.t === 'text')
-    .map(d => `<div class="map-note" style="left:${d.x * 100}%;top:${d.y * 100}%">${esc(d.text)}</div>`).join('');
+    .map(d => `<div class="map-note" style="left:${d.x * 100}%;top:${d.y * 100}%;color:${col(d)};border-color:${col(d)}">${esc(d.text)}</div>`).join('');
 }
 function mapPathD(pts) { return pts.map((p, i) => (i ? 'L' : 'M') + Math.round(p[0] * 1000) + ' ' + Math.round(p[1] * 1000)).join(' '); }
 function mapRoomFrac(e) {
@@ -1392,6 +1409,7 @@ function mapDrawDown(e) {
   if (_mapTool === 'pen') {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     document.getElementById('map-draw').appendChild(path);
+    path.style.stroke = _mapPenColour;
     _mapPress = { draw: true, path, pts: [mapRoomFrac(e)], lx: e.clientX, ly: e.clientY };
     path.setAttribute('d', mapPathD(_mapPress.pts));
   } else {
@@ -1412,7 +1430,7 @@ function mapDrawUp(e) {
   _mapPress = null;
   const map = mapData();
   if (pr.draw) {
-    if (pr.pts.length > 1) { map.drawing.push({ t: 'line', pts: pr.pts }); saveMapSoon(map); }
+    if (pr.pts.length > 1) { map.drawing.push({ t: 'line', pts: pr.pts, c: _mapPenColour }); saveMapSoon(map); }
     renderMap();
     return;
   }
@@ -1421,7 +1439,7 @@ function mapDrawUp(e) {
     const [x, y] = mapRoomFrac(e);
     const text = (prompt('Note for the map (e.g. "Entry", "Fire truck", "Do not cross")') || '').trim().slice(0, 80);
     if (!text) return;
-    map.drawing.push({ t: 'text', x, y, text });
+    map.drawing.push({ t: 'text', x, y, text, c: _mapPenColour });
     saveMapSoon(map); renderMap();
   } else if (_mapTool === 'erase') {
     const i = mapHitDrawing(map, e.clientX, e.clientY);

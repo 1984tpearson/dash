@@ -1516,7 +1516,10 @@ Two additions on top. **Drawing tools** (Pen, Note, Erase, Undo, beside
 Patients in the map's toolbar) for barriers, entries, "fire truck" and the
 like: one ordered list in `scene_map.drawing` (`{t:'line',pts}` /
 `{t:'text',x,y,text}`, room fractions like everything else), so Undo just pops
-it and the sketch stretches with the room. In a drawing tool a transparent
+it and the sketch stretches with the room. Four pen colours
+(`MAP_PEN_COLOURS`); each line and note stores its own `c`, red when absent.
+Tapping a swatch switches to the Pen unless a Note is being placed, since
+notes take the colour too. In a drawing tool a transparent
 catcher (`.map-catch`) takes the pointer and the figures ignore it, so you can
 draw over a patient without moving them; in Patients mode it is the other way
 round. Erase is a pixel-distance hit test, not SVG hit-testing, for the same
