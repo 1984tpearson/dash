@@ -126,7 +126,7 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
    every row (and the header) shares the same column widths.
    Columns: triage | patient | status | condition | HR BP SpO2 RR GCS EtCO2 | rhythm | buttons */
 .pt-grid { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; row-gap: 4px;
-  grid-template-columns: 64px fit-content(220px) max-content minmax(140px, 1fr) 54px 78px 58px 46px 46px 56px fit-content(130px) max-content; }
+  grid-template-columns: 64px fit-content(220px) max-content minmax(110px, 1fr) 54px 78px 58px 46px 46px 56px fit-content(130px) max-content; }
 .pt-grid > .muted { grid-column: 1 / -1; }
 .prow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: 10px; background: var(--white); border: 1px solid var(--border); border-left: 6px solid var(--border); border-radius: 10px; padding: 8px 0; min-height: 58px; }
 /* Padding on a subgrid is taken out of its edge tracks, so the row's side
@@ -206,6 +206,8 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .map-stage[data-tool="pen"] .map-catch, .map-stage[data-tool="text"] .map-catch { cursor: crosshair; }
 .map-stage:not([data-tool="move"]) .map-room .map-pt { pointer-events: none; }
 .map-resize { z-index: 3; }
+.prow.tx { opacity: 0.6; }
+.btn-tx { padding: 3px 6px; }
 .tx-tag { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: #FBF1E6; color: #8a5a2b; border: 1px solid #e6cfb4; white-space: nowrap; }
 .map-tray-label { width: 100%; font-size: 12px; color: var(--grey); }
 .map-pt { display: flex; flex-direction: column; align-items: center; width: 72px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
@@ -1034,13 +1036,13 @@ setInterval(() => { if (document.body.classList.contains('inc-mode') && !_ctlOpe
 // Walking wounded and deceased, as a faded row under the assessable patients.
 function minorRowHtml(inc, p) {
   const tc = triageCat(inc.triage_system, p.triage_expected);
-  return `<div class="prow minor-pt" style="border-left-color:${tc ? tc.colour : 'var(--border)'}" onclick="showPatientDetails(${p.slot})">
+  return `<div class="prow minor-pt${isTransported(p.slot) ? ' tx' : ''}" style="border-left-color:${tc ? tc.colour : 'var(--border)'}" onclick="showPatientDetails(${p.slot})">
     <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
     <span class="pr-name"><b>#${p.slot} ${esc(p.patient?.name || '')}</b><small>${esc(ageLabel(p.age))} ${esc(p.gender || '')}</small></span>
     <span class="pr-state"><span class="kind-tag">${esc(KIND_LABELS[p.kind] || p.kind)}</span>${isTransported(p.slot) ? '<span class="tx-tag">🚑 Transported</span>' : ''}</span>
     <span class="pr-dx"><b>${esc(p.summary)}</b></span>
     <span class="pr-none"></span>
-    <span class="pr-btns"><button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button></span>
+    <span class="pr-btns">${transportBtnHtml(p, 'btn-xs')}<button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button></span>
   </div>`;
 }
 function patientRowHtml(inc, p) {
@@ -1069,13 +1071,13 @@ function patientRowHtml(inc, p) {
   const txText = tx ? [tx.action, tx.detail].filter(Boolean).join(' — ') : '';
   const sub = queue ? `<span class="waiting">⏳ ${queue} crew action${queue === 1 ? '' : 's'} processing</span>` : txText ? `Last: ${esc(txText)}` : esc(threats);
   const open = x ? `onclick="openControl('${esc(x.session_code)}')"` : '';
-  return `<div class="prow ${x ? 'clickable' : ''}" style="border-left-color:${tc ? tc.colour : 'var(--border)'}" ${open}>
+  return `<div class="prow ${x ? 'clickable' : ''}${isTransported(p.slot) ? ' tx' : ''}" style="border-left-color:${tc ? tc.colour : 'var(--border)'}" ${open}>
     <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
     <span class="pr-name"><b>#${p.slot} ${esc(p.patient?.name || '')}</b><small>${esc(ageLabel(p.age))} ${esc(p.gender || '')}${x ? ` · <span class="code">${esc(x.session_code)}</span>` : ''}</small></span>
     <span class="pr-state">${state}${isTransported(p.slot) ? '<span class="tx-tag">🚑 Transported</span>' : ''}</span>
     <span class="pr-dx"><b>${esc(meta ? meta.provisional : '')}</b><small>${sub}</small></span>
     <span class="pr-vitals" id="pv-${p.slot}"></span>
-    <span class="pr-btns"><button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button>${x ? '<button class="btn btn-navy btn-xs">Open ›</button>' : ''}</span>
+    <span class="pr-btns">${transportBtnHtml(p, 'btn-xs')}<button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button>${x ? '<button class="btn btn-navy btn-xs">Open ›</button>' : ''}</span>
   </div>`;
 }
 
@@ -1097,7 +1099,8 @@ function showPatientDetails(slot) {
     ${c.length ? `<div class="why"><b>Knows:</b> ${c.map(o => `#${o.slot} ${esc(o.name)} (${esc(o.theirSide ? 'calls them their ' + o.theirSide : o.relation)})`).join(' · ')}</div>` : ''}
     ${p.triage_reason ? `<div class="why"><b>Why ${esc(p.triage_expected)}:</b> ${esc(p.triage_reason)}</div>` : ''}
     ${p.kind === 'device' && p.triage_expected === 'P3' ? `<div class="why"><b>${p.hidden_problem ? 'Hidden problem' : 'Minor'}:</b> ${p.hidden_problem ? esc(p.hidden_note || 'chosen by the AI, see the scenario') : 'genuinely as well as described'}</div>` : ''}
-    ${p.kind === 'walking' ? upgradeFormHtml(inc, p) : ''}`);
+    ${runIsLive(_run) ? `<div class="btn-row" id="tx-btn">${transportBtnHtml(p, '')}</div>` : ''}
+    ${p.kind === 'walking' && !isTransported(p.slot) ? upgradeFormHtml(inc, p) : ''}`);
 }
 
 // ── turn a walking wounded into an assessable patient ──────────────────────
@@ -1186,21 +1189,80 @@ function mapData() {
   const m = (_runInc && _runInc.scene_map) || {};
   const room = m.room && m.room.w > 0 && m.room.h > 0 ? m.room : { w: 1, h: 1 };
   return { room: { w: room.w, h: room.h }, pos: Object.assign({}, m.pos || {}),
-    transported: (m.transported || []).slice(), drawing: (m.drawing || []).slice() };
+    transported: transportedSlots().slice(), drawing: (m.drawing || []).slice() };
 }
-// A transported patient has left the scene; shown in the map's Transported
-// area and tagged on their overview row. Purely a record for the controller —
-// it does not touch their session.
-function isTransported(slot) { const m = _runInc && _runInc.scene_map; return !!(m && (m.transported || []).includes(slot)); }
-function saveMapSoon(map) {
+// A transported patient has left the scene, so their session is paused: they
+// no longer exist in the scenario's world, and letting them keep deteriorating
+// would count against the crew in the debrief. Stored on the scene map as
+// {run, slots}: it belongs to ONE run (a new run starts with nobody
+// transported), while the rest of the map belongs to the incident. A stored
+// value for another run, or the old bare-array shape, reads as nobody.
+function transportedSlots() {
+  const t = _runInc && _runInc.scene_map && _runInc.scene_map.transported;
+  return t && !Array.isArray(t) && _run && t.run === _run.id && runIsLive(_run) ? (t.slots || []) : [];
+}
+function isTransported(slot) { return transportedSlots().includes(slot); }
+function sessionTransported(x) {
+  const p = _runInc && (_runInc.roster || []).find(o => o.scenario_id === x.scenario_id);
+  return !!(p && isTransported(p.slot));
+}
+async function toggleTransported(slot) {
+  const inc = _runInc, p = inc && (inc.roster || []).find(o => o.slot === slot);
+  if (!p) return;
+  const on = !isTransported(slot), name = `#${p.slot} ${p.patient?.name || ''}`.trim();
+  const msg = p.kind !== 'device' ? (on ? `Mark ${name} as transported?` : `Bring ${name} back to the scene?`)
+    : on ? `Mark ${name} as transported? Their session is paused, so they stop deteriorating and their debrief ends where the crew handed them over.`
+    : `Bring ${name} back to the scene? Their session resumes with the rest of the run.`;
+  const ok = window.AVNav && AVNav.confirmModal
+    ? await AVNav.confirmModal({ title: on ? 'Transported?' : 'Undo transport?', message: msg, confirmLabel: on ? '🚑 Transported' : 'Bring back' })
+    : confirm(msg);
+  if (ok) await setTransported(slot, on);
+}
+// Marks or unmarks, and pauses or resumes that one session to match. Resuming
+// only happens if the rest of the run is running: un-transporting during an
+// incident-wide pause leaves them paused, to resume with Resume all.
+async function setTransported(slot, on) {
   if (!_runInc) return;
-  _runInc.scene_map = map;
+  try {
+    _run = await loadRun(_runInc).catch(() => _run);
+    if (!runIsLive(_run)) { alert('Transport applies to a live run. Launch the run first.'); renderMap(); return; }
+    const map = mapData();
+    map.transported = map.transported.filter(s => s !== slot);
+    if (on) map.transported.push(slot);
+    saveMapSoon(map, true);
+    const p = (_runInc.roster || []).find(o => o.slot === slot), x = p && sessionFor(p);
+    if (x && !x.ended_at && x.has_started) {
+      const now = Date.now(), iso = new Date(now).toISOString();
+      const othersRunning = _run.sessions.some(o => o !== x && !o.ended_at && o.has_started && !o.is_paused && !sessionTransported(o));
+      let patch = null;
+      if (on && !x.is_paused) patch = { is_paused: true, paused_at_ms: now };
+      else if (!on && x.is_paused && othersRunning) patch = { is_paused: false, paused_at_ms: null, total_paused_ms: (x.total_paused_ms || 0) + (now - x.paused_at_ms) };
+      if (patch) await sbFetch(`${MCI_TABLES.sessions}?session_code=eq.${encodeURIComponent(x.session_code)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ ...patch, updated_at: iso }) });
+      _run = await loadRun(_runInc).catch(() => _run);
+    }
+  } catch (e) {
+    alert('Could not update transport: ' + e.message);
+  }
+  renderLive();
+  if (_mapOpen) renderMap();
+  if (document.getElementById('mci-modal')?.style.display === 'flex' && document.getElementById('tx-btn')) showPatientDetails(slot);
+}
+// Not offered for the deceased: they are not transported from the scene.
+function transportBtnHtml(p, cls) {
+  if (!runIsLive(_run) || p.kind === 'deceased') return '';
+  const on = isTransported(p.slot);
+  return `<button class="btn ${on ? 'btn-navy' : 'btn-ghost'} ${cls}${cls === 'btn-xs' ? ' btn-tx' : ''}" onclick="event.stopPropagation(); toggleTransported(${p.slot})" title="${on ? 'Transported. Tap to bring them back to the scene' : 'Mark as transported (pauses their session)'}">🚑${cls === 'btn-xs' ? '' : on ? ' Bring back to scene' : ' Mark transported'}</button>`;
+}
+function saveMapSoon(map, now) {
+  if (!_runInc) return;
+  const stored = Object.assign({}, map, { transported: { run: _run ? _run.id : null, slots: map.transported || [] } });
+  _runInc.scene_map = stored;
   clearTimeout(_mapSaveTimer);
   const id = _runInc.id;
   _mapSaveTimer = setTimeout(() => {
-    sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ scene_map: map }) })
+    sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ scene_map: _runInc && _runInc.id === id ? _runInc.scene_map : stored }) })
       .catch(e => { console.warn('Scene map save', e); const s = document.getElementById('map-status'); if (s) s.textContent = 'Could not save the map: ' + e.message; });
-  }, 400);
+  }, now ? 0 : 400);
 }
 function mapShortName(p) {
   const parts = String(p.patient?.name || '').trim().split(/\s+/).filter(Boolean);
@@ -1283,7 +1345,7 @@ function renderMap() {
   });
   tray.innerHTML = `<span class="map-tray-label">${unplaced.length ? 'Not placed yet — long-press and drag into the room' : 'Everyone is placed. Drag a patient here to take them off the map.'}</span>`
     + unplaced.map(p => mapFigureHtml(inc, p)).join('');
-  document.getElementById('map-tx').innerHTML = `<span class="map-tray-label">🚑 Transported${gone.length ? ` (${gone.length})` : ' — drag a patient here once they have left the scene'}</span>`
+  document.getElementById('map-tx').innerHTML = `<span class="map-tray-label">🚑 Transported${gone.length ? ` (${gone.length})` : runIsLive(_run) ? ' — drag a patient here once they have left the scene. Their session is paused.' : ' — available during a live run'}</span>`
     + gone.map(p => mapFigureHtml(inc, p)).join('');
   renderMapDrawing(map);
   renderMapCard();
@@ -1323,10 +1385,12 @@ function mapPtUp(e) {
     const r = document.getElementById('map-room').getBoundingClientRect();
     const txr = document.getElementById('map-tx').getBoundingClientRect();
     const inside = b => e.clientY >= b.top && e.clientY <= b.bottom && e.clientX >= b.left && e.clientX <= b.right;
-    map.transported = map.transported.filter(s => s !== pr.slot);
+    const wasTx = isTransported(pr.slot);
+    let toTx = false;
+    // A transported patient keeps their spot in the room, so the next run (where
+    // nobody is transported) puts them back where they were.
     if (inside(txr)) {
-      delete map.pos[pr.slot];
-      map.transported.push(pr.slot);
+      toTx = true;
     } else if (inside(tray)) {
       delete map.pos[pr.slot];
     } else {
@@ -1336,6 +1400,7 @@ function mapPtUp(e) {
     }
     saveMapSoon(map);
     renderMap();
+    if (toTx !== wasTx) setTransported(pr.slot, toTx);
   } else if (!pr.moved) {
     _mapCardSlot = _mapCardSlot === pr.slot ? null : pr.slot;
     renderMapCard();
@@ -1504,7 +1569,7 @@ function renderMapCard() {
   card.innerHTML = `<div class="mc-head"><span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
       <b>#${p.slot} ${esc(p.patient?.name || '')}</b> <span class="muted">${esc(ageLabel(p.age))} ${esc(p.gender || '')}</span></div>
     ${body}
-    <div class="btn-row"><button class="btn btn-ghost btn-xs" onclick="showPatientDetails(${p.slot})">Details</button>${x ? `<button class="btn btn-navy btn-xs" onclick="closeMap(); openControl('${esc(x.session_code)}')">Open ›</button>` : ''}</div>`;
+    <div class="btn-row"><button class="btn btn-ghost btn-xs" onclick="showPatientDetails(${p.slot})">Details</button>${transportBtnHtml(p, 'btn-xs')}${x ? `<button class="btn btn-navy btn-xs" onclick="closeMap(); openControl('${esc(x.session_code)}')">Open ›</button>` : ''}</div>`;
   card.style.display = 'block';
   // Beside the figure, on whichever side has room, kept inside the map area.
   const stage = document.getElementById('map-stage').getBoundingClientRect(), f = fig.getBoundingClientRect();
@@ -1624,13 +1689,15 @@ function runControlsHtml(inc) {
       <div class="btn-row"><button class="btn btn-primary" onclick="launchRun()" ${dis}>▶ ${run ? 'Launch a new run' : 'Launch run'}</button></div>
       <div class="status" id="run-status"></div>`;
   }
-  const states = run.sessions.filter(x => !x.ended_at).map(sessionState);
+  // Transported patients are paused on purpose and left out of Start/Pause/Resume all.
+  const states = run.sessions.filter(x => !x.ended_at && !sessionTransported(x)).map(sessionState);
+  const txCount = transportedSlots().length;
   const anyReady = states.some(st => st.key === 'ready'), anyRunning = states.some(st => st.key === 'running'), anyPaused = states.some(st => st.key === 'paused');
   const have = new Set(run.sessions.map(x => x.scenario_id));
   const missing = devices.filter(p => !have.has(p.scenario_id));
   const joined = run.sessions.filter(x => x.patient_connected).length;
-  const summary = anyRunning ? 'Running' : anyPaused ? 'Paused' : anyReady ? 'Ready — not started' : 'Ended';
-  return `<div class="rc-title">Live run · ${summary}${anyRunning || anyPaused ? ` · <span id="run-time" class="run-time">${runElapsed()}</span>` : ''} <span class="muted">· ${joined}/${run.sessions.length} devices joined</span></div>
+  const summary = anyRunning ? 'Running' : anyPaused ? 'Paused' : anyReady ? 'Ready — not started' : states.length ? 'Ended' : 'Everyone transported';
+  return `<div class="rc-title">Live run · ${summary}${anyRunning || anyPaused ? ` · <span id="run-time" class="run-time">${runElapsed()}</span>` : ''} <span class="muted">· ${joined}/${run.sessions.length} devices joined${txCount ? ` · ${txCount} transported` : ''}</span></div>
     <div class="btn-row">
       ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${dis}>▶ ${anyRunning || anyPaused ? 'Start new patient' + (states.filter(st => st.key === 'ready').length === 1 ? '' : 's') : 'Start all'}</button>` : ''}
       ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${dis}>⏸ Pause all</button>` : ''}
@@ -1771,7 +1838,7 @@ async function runAction(kind) {
     _run = await loadRun(_runInc); // act on fresh state, not the last poll
     const now = Date.now(), iso = new Date(now).toISOString();
     const patches = [];
-    (_run ? _run.sessions : []).filter(x => !x.ended_at).forEach(x => {
+    (_run ? _run.sessions : []).filter(x => !x.ended_at && (kind === 'end' || !sessionTransported(x))).forEach(x => {
       let patch = null;
       if (kind === 'start' && !x.has_started) patch = { has_started: true, is_paused: false, paused_at_ms: null, total_paused_ms: (x.total_paused_ms || 0) + (now - x.paused_at_ms) };
       else if (kind === 'pause' && x.has_started && !x.is_paused) patch = { is_paused: true, paused_at_ms: now };

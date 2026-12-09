@@ -1523,10 +1523,21 @@ notes take the colour too. In a drawing tool a transparent
 catcher (`.map-catch`) takes the pointer and the figures ignore it, so you can
 draw over a patient without moving them; in Patients mode it is the other way
 round. Erase is a pixel-distance hit test, not SVG hit-testing, for the same
-touch-reliability reason as the graph's Move tool. **A Transported area**
-beside the unplaced tray (`scene_map.transported`, a list of slots): dropping a
-patient there tags their overview row and map card "🚑 Transported". It is a
-record for the controller only and does not touch the patient's session.
+touch-reliability reason as the graph's Move tool.
+
+**Transported** is marked three ways: the 🚑 button on an overview row, the
+patient's Details modal or map card, or dragging them into the map's
+Transported area (`toggleTransported` / `setTransported`). It **pauses that
+patient's session** (Tim: once transported they no longer exist in the
+scenario's world, and a continued decline would be unfair in the debrief), and
+Start / Pause / Resume all skip transported sessions so Resume all cannot wake
+them. Bringing a patient back resumes them only if the rest of the run is
+running; during an incident-wide pause they stay paused for Resume all. End all
+still ends them. Stored as `scene_map.transported = {run, slots}`: it belongs
+to ONE run (`_run.id`), while the rest of the map belongs to the incident, so a
+new run starts with nobody transported; any other run's value, or the old
+bare-array shape, reads as nobody. A transported patient keeps their map
+position for the same reason. Not offered for the deceased.
 
 The queue claim is an optimistic lock on `student_queue_ack_id`, so a second
 copy of a control page open elsewhere cannot double-process an action.
