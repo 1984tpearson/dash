@@ -1491,6 +1491,27 @@ same via `pushState`/`popstate`. Two things about this worth keeping:
   parent through `mciSetForeground()`), which is its per-second graph redraw.
   It still polls, subscribes and processes its queue. Without this, ten hidden
   pages would each redraw a full SVG graph every second.
+**The scene map** (`openMap()`, the **Map** button in the incident header) is
+how the controller matches a row to a body on the ground once devices are spread
+across a room, an oval or a mock crash. It is a sketch of the **training venue,
+not the scenario world**: the fiction (a bus on a highway) is already in the
+scene text, and the controller needs to know where the devices physically are.
+A resizable room box on a grid (fills the map area by default), each roster
+patient a person figure in their triage colour with their number on it and
+name underneath; walking wounded and deceased are included, faded, since they
+are physically somewhere too. Unplaced patients wait in a tray below.
+**Long press (450ms) drags**, so a stray tap never moves anyone; a quick tap
+opens a small card with live vitals, Details and Open ›. Saved **per incident**
+(Tim's call, so every run reuses the layout) in `mci_incidents.scene_map`:
+`{room:{w,h}}` as a fraction of the map area and `{pos:{<slot>:{x,y}}}` as a
+fraction of the room, so resizing the room carries the patients with it. The
+tray has a fixed height for that reason: if it shrank as it emptied, the stage
+and so the room would change size. `renderMap()` is skipped while a finger is
+down, because the 3s poll re-render would otherwise replace the element under
+a drag and drop its pointer capture. Other ideas for the same problem were
+raised and turned down by Tim: a location line per row, printable setup cards
+with a per-patient QR, and a "find this device" flash.
+
 The queue claim is an optimistic lock on `student_queue_ack_id`, so a second
 copy of a control page open elsewhere cannot double-process an action.
 A quick real run (Dec 2026) worked at a glance, but a full 10-patient run on a
@@ -1632,19 +1653,6 @@ so their docs can't be fetched from there. Paste the model's
     knows that iPad's own speech, so a neighbouring patient's voice reads as a
     question. Options discussed: push-to-talk, sharing the text every patient
     is currently saying across the incident, or close-talk headsets.
-  - **telling patients apart in the physical space**: devices are spread across
-    a room, an oval or a mock crash, and the controller has to match a row on
-    the overview to a body on the ground. Ideas raised, none chosen (Tim was
-    not keen on the first two): a short editable location line per patient
-    shown on its row; printable setup cards with a QR that joins that exact
-    patient; a "find this device" flash/chime (changes the patient page, so
-    held back); a scene map (see the next item).
-  - **scene map**, discussed as an idea only. The scenario world (a bus on a
-    highway) and the training venue (a room) are different spaces, and the
-    controller needs the venue, so the map is drawn of the real space, not
-    the fiction: a blank or photo backdrop, patients dragged on as numbered
-    triage-coloured dots, saved per incident (layouts vary per venue, so
-    possibly per run).
 - **Delete the orphaned `hume_evi_config_id` row from `app_config`.** Left
   behind when EVI was removed (see "EVI — evaluated and rejected"); nothing
   reads it any more. Harmless, flagged Nov 2026, deliberately parked by Tim —

@@ -173,6 +173,34 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .pr-none { grid-column: 5 / 12; }
 .kind-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--grey); }
 .run-time { font-variant-numeric: tabular-nums; }
+#map-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 250; display: none; align-items: stretch; justify-content: center; padding: 16px; }
+.map-box { background: var(--white); border-radius: 14px; width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+.map-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.map-top .spacer { flex: 1; }
+.map-stage { position: relative; flex: 1; min-height: 0; }
+.map-room { position: absolute; top: 0; left: 0; border: 2px solid var(--navy-light); border-radius: 6px; background-color: #FAFBFC;
+  background-image: linear-gradient(rgba(44,79,124,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(44,79,124,0.07) 1px, transparent 1px); background-size: 40px 40px; }
+.map-resize { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; cursor: nwse-resize; touch-action: none; border-bottom-right-radius: 6px;
+  background: linear-gradient(135deg, transparent 50%, var(--navy-light) 50%); }
+/* Fixed height: the stage takes the rest, and the room is sized as a fraction of
+   the stage, so a tray that grew or shrank as patients left it would resize the room. */
+.map-tray { flex: 0 0 108px; overflow-y: auto; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; gap: 6px 10px; padding: 8px; border: 1px dashed var(--border); border-radius: 10px; background: var(--light); }
+.map-tray-label { width: 100%; font-size: 12px; color: var(--grey); }
+.map-pt { display: flex; flex-direction: column; align-items: center; width: 72px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+.map-room .map-pt { position: absolute; transform: translate(-50%, -30%); }
+.map-pt svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35)); }
+.map-pt.minor { opacity: 0.55; }
+.map-pt.dragging { z-index: 260; transform: translate(-50%, -30%) scale(1.25); opacity: 0.9; cursor: grabbing; }
+.map-name { margin-top: 1px; font-size: 12px; font-weight: 700; line-height: 1.2; max-width: 72px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(255,255,255,0.85); border-radius: 4px; padding: 0 3px; }
+.map-card { position: absolute; z-index: 5; width: 270px; background: var(--white); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); padding: 10px 12px; font-size: 13px; }
+.map-card .mc-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.map-card .mc-state { margin-bottom: 6px; }
+.map-card .mc-vitals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.map-card .mc-vitals span { display: flex; flex-direction: column; background: var(--light); border-radius: 6px; padding: 2px 6px; }
+.map-card .mc-vitals small { font-size: 10px; color: var(--grey); font-weight: 700; }
+.map-card .mc-vitals.static b { color: var(--grey); }
+.map-card .mc-line { margin-top: 4px; }
+.map-card .btn-row { margin-top: 8px; }
 #mci-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 300; display: none; align-items: center; justify-content: center; padding: 20px; }
 .mci-modal-box { position: relative; background: var(--white); border-radius: 14px; padding: 20px 22px; max-width: 640px; width: 100%; max-height: 85vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
 .mci-modal-box .why { font-size: 14px; color: var(--text); margin-top: 6px; }
@@ -875,6 +903,7 @@ function renderIncident(inc, genState) {
       <h2>${esc(inc.title)}</h2>
       <span class="counts">${counts.map(x => `<span class="triage" style="background:${x.c.colour}">${esc(x.c.key)}</span>×${x.n}`).join(' ')}</span>
       <span class="spacer"></span>
+      <button class="btn btn-ghost btn-sm" onclick="openMap()" title="Where each patient is in the training space">Map</button>
       <button class="btn btn-ghost btn-sm" id="scene-btn" onclick="toggleScene()">${sceneOpen() ? 'Scene ▴' : 'Scene ▾'}</button>
       ${!running ? `<button class="btn btn-danger btn-sm" onclick="deleteIncident('${esc(inc.id)}')" title="Delete incident">Delete</button>` : ''}
     </div>
@@ -918,6 +947,7 @@ function renderLive() {
   }
   tickCards();
   syncControlFrames();
+  if (_mapOpen) renderMap();
 }
 function rerenderRunCard() { renderLive(); }
 
@@ -975,6 +1005,7 @@ function tickCards() {
   });
   const rt = document.getElementById('run-time');
   if (rt) rt.textContent = runElapsed();
+  if (_mapOpen && _mapCardSlot != null && !_mapPress) renderMapCard();
 }
 setInterval(() => { if (document.body.classList.contains('inc-mode') && !_ctlOpen) tickCards(); }, 1000);
 
@@ -1105,6 +1136,219 @@ function openModal(html) {
   m.style.display = 'flex';
 }
 function closeModal() { const m = document.getElementById('mci-modal'); if (m) m.style.display = 'none'; }
+
+// ── scene map ───────────────────────────────────────────────────────────────
+// A sketch of the TRAINING VENUE (not the scenario world): a resizable room box
+// with each roster patient placed where their device or actor actually is, so
+// the controller can match a row to a body on the ground. Stored per incident
+// in mci_incidents.scene_map: room size as a fraction of the map area, each
+// patient's position as a fraction of the room (so resizing the room carries
+// the patients with it), keyed by roster slot. Long press drags, so a stray tap
+// never moves anyone; a quick tap opens a small card with live vitals.
+const MAP_LONG_PRESS_MS = 450;
+const MAP_MOVE_TOLERANCE = 10;   // px a finger may wander before a press stops counting as a tap
+let _mapOpen = false, _mapPress = null, _mapCardSlot = null, _mapSaveTimer = null;
+
+function mapData() {
+  const m = (_runInc && _runInc.scene_map) || {};
+  const room = m.room && m.room.w > 0 && m.room.h > 0 ? m.room : { w: 1, h: 1 };
+  return { room: { w: room.w, h: room.h }, pos: Object.assign({}, m.pos || {}) };
+}
+function saveMapSoon(map) {
+  if (!_runInc) return;
+  _runInc.scene_map = map;
+  clearTimeout(_mapSaveTimer);
+  const id = _runInc.id;
+  _mapSaveTimer = setTimeout(() => {
+    sbFetch(`mci_incidents?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ scene_map: map }) })
+      .catch(e => { console.warn('Scene map save', e); const s = document.getElementById('map-status'); if (s) s.textContent = 'Could not save the map: ' + e.message; });
+  }, 400);
+}
+function mapShortName(p) {
+  const parts = String(p.patient?.name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '#' + p.slot;
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+}
+function mapFigureHtml(inc, p) {
+  const tc = triageCat(inc.triage_system, p.triage_expected);
+  const col = tc ? tc.colour : '#6C7A89';
+  return `<div class="map-pt${p.kind === 'device' ? '' : ' minor'}" data-slot="${p.slot}"
+      onpointerdown="mapPtDown(event, ${p.slot})" onpointermove="mapPtMove(event)" onpointerup="mapPtUp(event)" onpointercancel="mapPtCancel()" oncontextmenu="return false"
+      title="#${p.slot} ${esc(p.patient?.name || '')}">
+    <svg viewBox="0 0 40 48" width="40" height="48" aria-hidden="true">
+      <circle cx="20" cy="11" r="9" fill="${col}" stroke="#fff" stroke-width="2"/>
+      <path d="M3 46 C3 30 10 22.5 20 22.5 C30 22.5 37 30 37 46 Z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      <text x="20" y="40" text-anchor="middle" font-size="${p.slot > 9 ? 12 : 14}" font-weight="800" fill="#fff">${p.slot}</text>
+    </svg>
+    <span class="map-name">${esc(mapShortName(p))}</span>
+  </div>`;
+}
+function openMap() {
+  if (!_runInc) return;
+  let m = document.getElementById('map-modal');
+  if (!m) { m = document.createElement('div'); m.id = 'map-modal'; document.body.appendChild(m); }
+  m.innerHTML = `<div class="map-box">
+    <div class="map-top">
+      <b>Scene map</b>
+      <span class="muted">Drag the corner to size the room · long-press a patient to move them · tap a patient for details</span>
+      <span class="spacer"></span>
+      <span class="status" id="map-status"></span>
+      <button class="btn btn-ghost btn-sm" onclick="closeMap()">Close</button>
+    </div>
+    <div class="map-stage" id="map-stage" onpointerdown="if (event.target === this || event.target.id === 'map-room') closeMapCard()">
+      <div class="map-room" id="map-room"><div class="map-resize" id="map-resize" title="Drag to size the room"
+        onpointerdown="mapResizeDown(event)" onpointermove="mapResizeMove(event)" onpointerup="mapResizeUp(event)" onpointercancel="mapResizeUp(event)"></div></div>
+      <div class="map-card" id="map-card" style="display:none"></div>
+    </div>
+    <div class="map-tray" id="map-tray"></div>
+  </div>`;
+  m.style.display = 'flex';
+  _mapOpen = true; _mapCardSlot = null;
+  renderMap();
+}
+function closeMap() {
+  const m = document.getElementById('map-modal');
+  if (m) m.style.display = 'none';
+  _mapOpen = false; _mapPress = null; _mapCardSlot = null;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _mapOpen && document.getElementById('mci-modal')?.style.display !== 'flex') closeMap(); });
+
+// Rebuilds the figures; skipped while a finger is down, since replacing the
+// element under a press would drop its pointer capture mid-drag.
+function renderMap() {
+  if (!_mapOpen || _mapPress || !_runInc) return;
+  const inc = _runInc, map = mapData();
+  const room = document.getElementById('map-room'), tray = document.getElementById('map-tray');
+  if (!room || !tray) return;
+  room.style.width = (map.room.w * 100) + '%';
+  room.style.height = (map.room.h * 100) + '%';
+  room.querySelectorAll('.map-pt').forEach(el => el.remove());
+  const roster = inc.roster || [];
+  const placed = roster.filter(p => map.pos[p.slot]), unplaced = roster.filter(p => !map.pos[p.slot]);
+  room.insertAdjacentHTML('beforeend', placed.map(p => mapFigureHtml(inc, p)).join(''));
+  placed.forEach(p => {
+    const el = room.querySelector(`.map-pt[data-slot="${p.slot}"]`), pos = map.pos[p.slot];
+    el.style.left = (pos.x * 100) + '%'; el.style.top = (pos.y * 100) + '%';
+  });
+  tray.innerHTML = `<span class="map-tray-label">${unplaced.length ? 'Not placed yet — long-press and drag into the room' : 'Everyone is placed. Drag a patient here to take them off the map.'}</span>`
+    + unplaced.map(p => mapFigureHtml(inc, p)).join('');
+  renderMapCard();
+}
+
+function mapPtDown(e, slot) {
+  if (e.button) return;
+  const el = e.currentTarget;
+  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  _mapPress = { slot, el, x0: e.clientX, y0: e.clientY, moved: false, dragging: false,
+    timer: setTimeout(() => mapStartDrag(), MAP_LONG_PRESS_MS) };
+}
+function mapStartDrag() {
+  const pr = _mapPress;
+  if (!pr || pr.moved) return;
+  pr.dragging = true;
+  closeMapCard();
+  pr.el.classList.add('dragging');
+  pr.el.style.position = 'fixed';
+  pr.el.style.left = pr.x0 + 'px'; pr.el.style.top = pr.y0 + 'px';
+  if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+}
+function mapPtMove(e) {
+  const pr = _mapPress;
+  if (!pr) return;
+  if (pr.dragging) { pr.el.style.left = e.clientX + 'px'; pr.el.style.top = e.clientY + 'px'; return; }
+  if (Math.hypot(e.clientX - pr.x0, e.clientY - pr.y0) > MAP_MOVE_TOLERANCE) { pr.moved = true; clearTimeout(pr.timer); }
+}
+function mapPtUp(e) {
+  const pr = _mapPress;
+  if (!pr) return;
+  clearTimeout(pr.timer);
+  _mapPress = null;
+  if (pr.dragging) {
+    const map = mapData();
+    const tray = document.getElementById('map-tray').getBoundingClientRect();
+    const r = document.getElementById('map-room').getBoundingClientRect();
+    if (e.clientY >= tray.top && e.clientY <= tray.bottom && e.clientX >= tray.left && e.clientX <= tray.right) {
+      delete map.pos[pr.slot];
+    } else {
+      // Dropped anywhere else counts as the room; clamped so a figure can't be lost off its edge.
+      const cl = v => Math.round(Math.min(0.97, Math.max(0.03, v)) * 1000) / 1000;
+      map.pos[pr.slot] = { x: cl((e.clientX - r.left) / r.width), y: cl((e.clientY - r.top) / r.height) };
+    }
+    saveMapSoon(map);
+    renderMap();
+  } else if (!pr.moved) {
+    _mapCardSlot = _mapCardSlot === pr.slot ? null : pr.slot;
+    renderMapCard();
+  }
+}
+function mapPtCancel() {
+  const pr = _mapPress;
+  if (!pr) return;
+  clearTimeout(pr.timer);
+  _mapPress = null;
+  if (pr.dragging) renderMap();
+}
+
+function mapResizeDown(e) {
+  e.stopPropagation();
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+  _mapPress = { resize: true };
+  closeMapCard();
+}
+function mapResizeMove(e) {
+  if (!_mapPress || !_mapPress.resize) return;
+  const s = document.getElementById('map-stage').getBoundingClientRect(), room = document.getElementById('map-room');
+  const cl = v => Math.min(1, Math.max(0.2, v));
+  room.style.width = (cl((e.clientX - s.left) / s.width) * 100) + '%';
+  room.style.height = (cl((e.clientY - s.top) / s.height) * 100) + '%';
+}
+function mapResizeUp(e) {
+  if (!_mapPress || !_mapPress.resize) return;
+  _mapPress = null;
+  const s = document.getElementById('map-stage').getBoundingClientRect(), r = document.getElementById('map-room').getBoundingClientRect();
+  const map = mapData();
+  map.room = { w: Math.round(r.width / s.width * 1000) / 1000, h: Math.round(r.height / s.height * 1000) / 1000 };
+  saveMapSoon(map);
+  renderMap();
+}
+
+function closeMapCard() { _mapCardSlot = null; const c = document.getElementById('map-card'); if (c) c.style.display = 'none'; }
+// The tapped patient's card, refreshed every second by tickCards() so its
+// vitals stay live while the map is open.
+function renderMapCard() {
+  const card = document.getElementById('map-card');
+  if (!card) return;
+  const inc = _runInc, p = _mapCardSlot != null && inc ? (inc.roster || []).find(o => o.slot === _mapCardSlot) : null;
+  const fig = p && document.querySelector(`#map-modal .map-pt[data-slot="${p.slot}"]`);
+  if (!p || !fig) { card.style.display = 'none'; return; }
+  const tc = triageCat(inc.triage_system, p.triage_expected), meta = _scenMeta[p.scenario_id], x = sessionFor(p);
+  let body;
+  if (p.kind === 'device') {
+    const v = cardVitals(p), st = x ? sessionState(x) : null;
+    const cell = (l, val) => `<span><small>${l}</small><b>${val}</b></span>`;
+    body = `${st ? `<div class="mc-state"><span class="st-pill" style="background:${st.colour}">${st.label}</span> <span class="joined ${x.patient_connected ? 'on' : ''}">${x.patient_connected ? 'Joined ✓' : 'Not joined'}</span></div>` : ''}
+      ${v ? `<div class="mc-vitals${v.live ? '' : ' static'}">${cell('HR', v.HR)}${cell('BP', `${v.BPsys}/${v.BPdia}`)}${cell('SpO₂', v.SpO2 + '%')}${cell('RR', v.RR)}${cell('GCS', v.gcs)}${cell('EtCO₂', v.EtCO2)}</div>
+        ${v.rhythm ? `<div class="muted">${esc(v.rhythm)}</div>` : ''}` : ''}
+      ${meta && meta.provisional ? `<div class="mc-line"><b>${esc(meta.provisional)}</b></div>` : ''}
+      ${meta && meta.life_threats.length ? `<div class="mc-line muted">${esc(meta.life_threats.join(' · '))}</div>` : ''}`;
+  } else {
+    body = `<div class="mc-line"><span class="kind-tag">${esc(KIND_LABELS[p.kind] || p.kind)}</span></div><div class="mc-line">${esc(p.summary)}</div>`;
+  }
+  card.innerHTML = `<div class="mc-head"><span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
+      <b>#${p.slot} ${esc(p.patient?.name || '')}</b> <span class="muted">${esc(ageLabel(p.age))} ${esc(p.gender || '')}</span></div>
+    ${body}
+    <div class="btn-row"><button class="btn btn-ghost btn-xs" onclick="showPatientDetails(${p.slot})">Details</button>${x ? `<button class="btn btn-navy btn-xs" onclick="closeMap(); openControl('${esc(x.session_code)}')">Open ›</button>` : ''}</div>`;
+  card.style.display = 'block';
+  // Beside the figure, on whichever side has room, kept inside the map area.
+  const stage = document.getElementById('map-stage').getBoundingClientRect(), f = fig.getBoundingClientRect();
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  let left = f.right - stage.left + 8;
+  if (left + cw > stage.width) left = f.left - stage.left - cw - 8;
+  left = Math.max(4, Math.min(left, stage.width - cw - 4));
+  let top = f.top - stage.top + f.height / 2 - ch / 2;
+  top = Math.max(4, Math.min(top, stage.height - ch - 4));
+  card.style.left = left + 'px'; card.style.top = top + 'px';
+}
 
 // The join QR points at the MCI picker, which lists this run's patients; it
 // never changes during a run, so it is drawn once per render of the view.
