@@ -1512,6 +1512,19 @@ a drag and drop its pointer capture. Other ideas for the same problem were
 raised and turned down by Tim: a location line per row, printable setup cards
 with a per-patient QR, and a "find this device" flash.
 
+Two additions on top. **Drawing tools** (Pen, Note, Erase, Undo, beside
+Patients in the map's toolbar) for barriers, entries, "fire truck" and the
+like: one ordered list in `scene_map.drawing` (`{t:'line',pts}` /
+`{t:'text',x,y,text}`, room fractions like everything else), so Undo just pops
+it and the sketch stretches with the room. In a drawing tool a transparent
+catcher (`.map-catch`) takes the pointer and the figures ignore it, so you can
+draw over a patient without moving them; in Patients mode it is the other way
+round. Erase is a pixel-distance hit test, not SVG hit-testing, for the same
+touch-reliability reason as the graph's Move tool. **A Transported area**
+beside the unplaced tray (`scene_map.transported`, a list of slots): dropping a
+patient there tags their overview row and map card "🚑 Transported". It is a
+record for the controller only and does not touch the patient's session.
+
 The queue claim is an optimistic lock on `student_queue_ack_id`, so a second
 copy of a control page open elsewhere cannot double-process an action.
 A quick real run (Dec 2026) worked at a glance, but a full 10-patient run on a
