@@ -120,6 +120,8 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 .gen-note { display: flex; gap: 8px; }
 .upgrade-box { margin-top: 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; }
 .upgrade-box .muted { margin: 4px 0 6px; }
+.hp-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 6px 0; cursor: pointer; }
+.hp-check input { margin-top: 3px; }
 /* One patient per row. The table is one grid and each row a subgrid of it, so
    every row (and the header) shares the same column widths.
    Columns: triage | patient | status | condition | HR BP SpO2 RR GCS EtCO2 | rhythm | buttons */
@@ -162,11 +164,15 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
   .pr-vitals { grid-area: vit; display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr 1fr 1fr 1.8fr; gap: 4px; }
   .vc::before { content: attr(data-l); display: block; font-size: 9px; font-weight: 700; color: var(--grey); text-transform: uppercase; letter-spacing: .05em; }
   .vc.rh { text-align: center; }
+  .pr-none { display: none; }
 }
-.minor-row { display: flex; gap: 6px; flex-wrap: wrap; }
-.minor-row:empty { display: none; }
-.minor { display: inline-flex; align-items: center; gap: 6px; background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 36px; color: var(--text); }
-.minor .kind { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--grey); }
+/* Walking wounded and deceased: roster entries only, below the assessable
+   patients and faded, with no vitals (there is no session to compute them from). */
+.prow.minor-pt { opacity: 0.55; min-height: 44px; cursor: pointer; }
+.prow.minor-pt .pr-dx b { font-weight: 500; }
+.pr-none { grid-column: 5 / 12; }
+.kind-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--grey); }
+.run-time { font-variant-numeric: tabular-nums; }
 #mci-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 300; display: none; align-items: center; justify-content: center; padding: 20px; }
 .mci-modal-box { position: relative; background: var(--white); border-radius: 14px; padding: 20px 22px; max-width: 640px; width: 100%; max-height: 85vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
 .mci-modal-box .why { font-size: 14px; color: var(--text); margin-top: 6px; }
@@ -458,6 +464,7 @@ function normalisePlan(plan, input) {
       summary: String(p.summary || '').trim(),
       triage_expected: triage, triage_reason: String(p.triage_reason || '').trim(),
       kind: kindFromPlan(p.kind, triage),
+      hidden_problem: triage === 'P3' && kindFromPlan(p.kind, triage) === 'device',
       family: normaliseFamily(p.family),
       pid: i, knows: normaliseKnows(p.knows, i, patients.length),
       scenario_id: null, patient: null
@@ -607,6 +614,7 @@ function previewPatientHtml(p, i) {
       <div><label>Family</label><input type="text" value="${esc(p.family || '')}" placeholder="—" onchange="setFamily(${i}, this.value)"></div>
       <div><label>Condition</label><select onchange="draft.roster[${i}].cpg_key=this.value||null"><option value="">(none)</option>${cpgOpts.map(k => `<option value="${esc(k)}" ${k === p.cpg_key ? 'selected' : ''}>${esc(CPG_SUBTYPE_LABELS[k] || k)}</option>`).join('')}</select></div>
     </div>
+    ${p.kind === 'device' && p.triage_expected === 'P3' ? `<label class="hp-check"><input type="checkbox" ${p.hidden_problem ? 'checked' : ''} onchange="draft.roster[${i}].hidden_problem=this.checked"> Hidden serious problem the triage sieve misses (name it in the summary). Untick for a genuinely minor patient.</label>` : ''}
     <textarea oninput="draft.roster[${i}].summary=this.value" style="min-height:56px">${esc(p.summary)}</textarea>
     ${previewKnowsHtml(p, i)}
     ${p.triage_reason ? `<div class="why">Why ${esc(p.triage_expected)}: ${esc(p.triage_reason)}</div>` : ''}
@@ -675,7 +683,8 @@ function stripRosterForSave(p) {
   return { slot: p.slot, kind: p.kind, cat_key: p.cat_key, cpg_key: p.cpg_key, age: p.age, gender: p.gender,
     family: p.family || null,
     knows: (p.knows || []).map(k => ({ slot: (draft.roster.find(o => o.pid === k.pid) || {}).slot, relation: k.relation })).filter(k => k.slot),
-    patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null };
+    patient: p.patient, summary: p.summary.trim(), triage_expected: p.triage_expected, triage_reason: p.triage_reason, scenario_id: p.scenario_id || null,
+    hidden_problem: !!(p.kind === 'device' && p.triage_expected === 'P3' && p.hidden_problem) };
 }
 
 // Generates the given roster slots (PATIENT_CONCURRENCY at a time), saving each
@@ -754,8 +763,11 @@ Mechanism: ${s.mechanism || 'not stated'}. Location: ${s.location || 'not stated
 Crew arrival time: ${s.time_of_day} — vitals.TimeOfDay must be exactly "${s.time_of_day}".
 This patient: ${ageLabel(p.age)} ${p.gender}. ${p.summary}
 ${(() => { const c = companionsFor(incident, p); return c.length ? `People at this incident this patient knows (use these exact names; this patient does not know how they are hurt unless they could see it): ${c.map(x => `${x.name} — ${x.relation}`).join('; ')}. caller_hx, arrival_hx and social may mention them where natural.\n` : ''; })()}Triage category (${sys.label}): ${tc ? tc.label : p.triage_expected}. ${sys.sieve} The vitals, GCS and whether the patient can walk MUST produce exactly this category when run through that sieve — this is what the crew's triage will be marked against.
-${p.triage_expected === 'P3' ? `This patient can walk, so the sieve sorts them as minor, but they have a serious problem the sieve does not catch${p.hidden_note ? `: ${p.hidden_note}` : ' (use the one named above; if none is named, choose one that fits their injuries and the mechanism)'}. It is the lesson of this patient: keep it findable on a proper assessment (history, a focused exam, a second set of vitals), make the first impression reassuring, and let it be why they deteriorate if it is missed.
-` : ''}
+${p.triage_expected === 'P3' ? (p.hidden_problem
+  ? `This patient can walk, so the sieve sorts them as minor, but they have a serious problem the sieve does not catch${p.hidden_note ? `: ${p.hidden_note}` : ' (use the one named above; if none is named, choose one that fits their injuries and the mechanism)'}. It is the lesson of this patient: keep it findable on a proper assessment (history, a focused exam, a second set of vitals), make the first impression reassuring, and let it be why they deteriorate if it is missed.
+`
+  : `This patient can walk and is genuinely minor: their injuries are exactly what the summary above describes and no worse. Do not add a hidden or more serious problem. Keep their vitals and findings in keeping with a minor injury and their course stable; the point of assessing them is to confirm they are as well as they look.
+`) : ''}
 caller_hx: what a bystander, another patient or the first person on scene said about this patient. arrival_hx: what the crew sees on reaching this patient within the scene. For the dispatch field, keep the required format, using this patient's own age, sex and complaint.`;
 }
 
@@ -882,8 +894,7 @@ function renderIncident(inc, genState) {
       : `<div id="run-card" class="run-strip"><div id="run-controls"></div>
           <div class="qr-box" onclick="showQrLarge()" title="Tap to enlarge"><canvas id="join-qr"></canvas><span>Scan on each patient device,<br>then tap its patient</span></div></div>`}
     ${missing.length && !running ? `<div class="gen-note"><button class="btn btn-primary btn-sm" onclick="retryMissing('${esc(inc.id)}')">✦ Generate ${missing.length} remaining patient${missing.length === 1 ? '' : 's'}</button></div>` : ''}
-    <div id="pt-grid" class="pt-grid"></div>
-    <div id="minor-row" class="minor-row"></div>`;
+    <div id="pt-grid" class="pt-grid"></div>`;
   renderLive();
   renderJoinQr();
 }
@@ -896,21 +907,14 @@ function renderLive() {
   const inc = _runInc, roster = inc.roster || [];
   const ctl = document.getElementById('run-controls');
   if (ctl) ctl.innerHTML = runControlsHtml(inc);
-  const devices = roster.filter(p => p.kind === 'device');
+  const devices = roster.filter(p => p.kind === 'device'), others = roster.filter(p => p.kind !== 'device');
   const grid = document.getElementById('pt-grid');
   if (grid) {
-    grid.innerHTML = devices.length
+    grid.innerHTML = roster.length
       ? `<div class="prow phead"><span></span><span>Patient</span><span>Status</span><span>Condition</span><span>HR</span><span>BP</span><span>SpO₂</span><span>RR</span><span>GCS</span><span class="c-et">EtCO₂</span><span class="c-rh">Rhythm</span><span></span></div>`
         + devices.map(p => patientRowHtml(inc, p)).join('')
-      : '<div class="muted">No device patients in this incident.</div>';
-  }
-  const minor = document.getElementById('minor-row');
-  if (minor) {
-    const others = roster.filter(p => p.kind !== 'device');
-    minor.innerHTML = others.length ? others.map(p => {
-      const tc = triageCat(inc.triage_system, p.triage_expected);
-      return `<button class="minor" onclick="showPatientDetails(${p.slot})"><span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span> #${p.slot} ${esc(p.patient?.name || '')} · ${esc(ageLabel(p.age))} <span class="kind">${esc(KIND_LABELS[p.kind] || p.kind)}</span></button>`;
-    }).join('') : '';
+        + others.map(p => minorRowHtml(inc, p)).join('')
+      : '<div class="muted">No patients in this incident.</div>';
   }
   tickCards();
   syncControlFrames();
@@ -968,12 +972,24 @@ function tickCards() {
   (_runInc.roster || []).filter(p => p.kind === 'device').forEach(p => {
     const el = document.getElementById('pv-' + p.slot);
     if (el) el.innerHTML = vitalsHtml(cardVitals(p));
-    const x = sessionFor(p), t = document.getElementById('pt-time-' + p.slot);
-    if (t && x) t.textContent = sessionElapsed(x);
   });
+  const rt = document.getElementById('run-time');
+  if (rt) rt.textContent = runElapsed();
 }
 setInterval(() => { if (document.body.classList.contains('inc-mode') && !_ctlOpen) tickCards(); }, 1000);
 
+// Walking wounded and deceased, as a faded row under the assessable patients.
+function minorRowHtml(inc, p) {
+  const tc = triageCat(inc.triage_system, p.triage_expected);
+  return `<div class="prow minor-pt" style="border-left-color:${tc ? tc.colour : 'var(--border)'}" onclick="showPatientDetails(${p.slot})">
+    <span class="triage" style="background:${tc ? tc.colour : 'var(--grey)'}">${esc(p.triage_expected)}</span>
+    <span class="pr-name"><b>#${p.slot} ${esc(p.patient?.name || '')}</b><small>${esc(ageLabel(p.age))} ${esc(p.gender || '')}</small></span>
+    <span class="pr-state"><span class="kind-tag">${esc(KIND_LABELS[p.kind] || p.kind)}</span></span>
+    <span class="pr-dx"><b>${esc(p.summary)}</b></span>
+    <span class="pr-none"></span>
+    <span class="pr-btns"><button class="btn btn-ghost btn-xs" onclick="event.stopPropagation(); showPatientDetails(${p.slot})">Details</button></span>
+  </div>`;
+}
 function patientRowHtml(inc, p) {
   const tc = triageCat(inc.triage_system, p.triage_expected);
   const x = sessionFor(p), meta = _scenMeta[p.scenario_id];
@@ -981,7 +997,7 @@ function patientRowHtml(inc, p) {
   let state = '';
   if (x) {
     const st = sessionState(x);
-    state = `<span class="st-pill" style="background:${st.colour}">${st.label}</span> <span class="muted" id="pt-time-${p.slot}">${sessionElapsed(x)}</span>
+    state = `<span class="st-pill" style="background:${st.colour}">${st.label}</span>
       <span class="joined ${x.patient_connected ? 'on' : ''}" title="${x.patient_connected ? 'A device has joined as this patient' : 'No device has joined as this patient yet'}">${x.patient_connected ? 'Joined ✓' : 'Not joined'}</span>`;
   } else if (!p.scenario_id) {
     state = gs === 'queued' ? '<span class="gen-state run">Queued</span>'
@@ -1027,7 +1043,7 @@ function showPatientDetails(slot) {
     ${meta && meta.life_threats.length ? `<div class="why"><b>Life threats:</b> ${esc(meta.life_threats.join(' · '))}</div>` : ''}
     ${c.length ? `<div class="why"><b>Knows:</b> ${c.map(o => `#${o.slot} ${esc(o.name)} (${esc(o.theirSide ? 'calls them their ' + o.theirSide : o.relation)})`).join(' · ')}</div>` : ''}
     ${p.triage_reason ? `<div class="why"><b>Why ${esc(p.triage_expected)}:</b> ${esc(p.triage_reason)}</div>` : ''}
-    ${p.hidden_note ? `<div class="why"><b>Hidden problem:</b> ${esc(p.hidden_note)}</div>` : ''}
+    ${p.kind === 'device' && p.triage_expected === 'P3' ? `<div class="why"><b>${p.hidden_problem ? 'Hidden problem' : 'Minor'}:</b> ${p.hidden_problem ? esc(p.hidden_note || 'chosen by the AI, see the scenario') : 'genuinely as well as described'}</div>` : ''}
     ${p.kind === 'walking' ? upgradeFormHtml(inc, p) : ''}`);
 }
 
@@ -1043,16 +1059,17 @@ function upgradeFormHtml(inc, p) {
     : generating ? 'Wait for the patients being generated to finish.' : '';
   return `<div class="upgrade-box">
     <b>Make this an assessable patient</b>
-    <div class="muted">Generates a full scenario for them, to run on its own device. They stay ${esc(p.triage_expected)} because they can walk; the scenario gives them a serious problem the triage sieve misses.</div>
-    <label class="fl" for="hidden-note">Hidden problem (optional)</label>
-    <input type="text" id="hidden-note" placeholder="e.g. splenic injury from the seat belt — leave empty and the AI picks one">
+    <div class="muted">Generates a full scenario for them, to run on its own device. They stay ${esc(p.triage_expected)} because they can walk. By default they stay exactly as well as described above, which suits a crew who has over-triaged them.</div>
+    <label class="hp-check"><input type="checkbox" id="hidden-on" onchange="document.getElementById('hidden-note').disabled=!this.checked"> Give them a hidden serious problem the triage sieve misses</label>
+    <input type="text" id="hidden-note" disabled placeholder="e.g. splenic injury from the seat belt — leave empty and the AI picks one">
     <div class="btn-row"><button class="btn btn-primary" onclick="upgradeWalking(${p.slot})" ${why ? 'disabled' : ''}>✦ Make assessable</button></div>
     ${why ? `<div class="status error">${esc(why)}</div>` : ''}
   </div>`;
 }
 async function upgradeWalking(slot) {
   if (busy || !_runInc) return;
-  const note = ((document.getElementById('hidden-note') || {}).value || '').trim().slice(0, 300);
+  const hidden = !!(document.getElementById('hidden-on') || {}).checked;
+  const note = hidden ? ((document.getElementById('hidden-note') || {}).value || '').trim().slice(0, 300) : '';
   busy = true; closeModal();
   try {
     const [inc] = await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(_runInc.id)}&select=*`);
@@ -1061,7 +1078,8 @@ async function upgradeWalking(slot) {
     if (inc.roster.filter(o => o.kind === 'device').length >= MCI_MAX_PATIENTS) throw new Error(`This incident already has ${MCI_MAX_PATIENTS} assessable patients.`);
     entry.kind = 'device';
     entry.upgraded = true;
-    if (note) entry.hidden_note = note;
+    entry.hidden_problem = hidden;
+    if (note) entry.hidden_note = note; else delete entry.hidden_note;
     await sbFetch(`mci_incidents?id=eq.${encodeURIComponent(inc.id)}`, {
       method: 'PATCH', prefer: 'return=minimal',
       body: JSON.stringify({ roster: inc.roster, updated_at: new Date().toISOString() })
@@ -1175,6 +1193,15 @@ function sessionElapsed(x) {
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
+// One clock for the run: every session starts, pauses and resumes together,
+// so the longest-running one is the incident's time. A patient added mid-run
+// starts later and so never sets it.
+function runElapsed() {
+  const live = (_run ? _run.sessions : []).filter(x => !x.ended_at && x.has_started);
+  if (!live.length) return '0:00';
+  const ms = x => (x.is_paused && x.paused_at_ms ? x.paused_at_ms : Date.now()) - x.start_time_ms - (x.total_paused_ms || 0);
+  return sessionElapsed(live.reduce((a, b) => (ms(b) > ms(a) ? b : a)));
+}
 function runControlsHtml(inc) {
   const devices = (inc.roster || []).filter(p => p.kind === 'device' && p.scenario_id);
   if (!devices.length) return '<span class="muted">Generate the device patients to launch a run.</span>';
@@ -1192,7 +1219,7 @@ function runControlsHtml(inc) {
   const missing = devices.filter(p => !have.has(p.scenario_id));
   const joined = run.sessions.filter(x => x.patient_connected).length;
   const summary = anyRunning ? 'Running' : anyPaused ? 'Paused' : anyReady ? 'Ready — not started' : 'Ended';
-  return `<div class="rc-title">Live run · ${summary} <span class="muted">· ${joined}/${run.sessions.length} devices joined</span></div>
+  return `<div class="rc-title">Live run · ${summary}${anyRunning || anyPaused ? ` · <span id="run-time" class="run-time">${runElapsed()}</span>` : ''} <span class="muted">· ${joined}/${run.sessions.length} devices joined</span></div>
     <div class="btn-row">
       ${anyReady ? `<button class="btn btn-primary" onclick="runAction('start')" ${dis}>▶ ${anyRunning || anyPaused ? 'Start new patient' + (states.filter(st => st.key === 'ready').length === 1 ? '' : 's') : 'Start all'}</button>` : ''}
       ${anyRunning ? `<button class="btn btn-ghost" onclick="runAction('pause')" ${dis}>⏸ Pause all</button>` : ''}

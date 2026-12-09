@@ -1348,13 +1348,19 @@ Decisions that shape everything else:
   occasional patient who can walk (so the sieve says P3) but has a serious
   problem it misses: the under-triage lesson. `patientSeed` tells generation
   to make that problem findable on a proper assessment and the reason they
-  deteriorate if missed. `hidden_note` on the roster names it when the
-  controller supplied one.
+  deteriorate if missed. The roster flag is `hidden_problem` (set for planned
+  assessable P3s, a checkbox in the preview); `hidden_note` names the problem
+  when the controller supplied one. An assessable P3 WITHOUT the flag is told
+  the opposite: genuinely minor, exactly as described, stable.
 - **A walking wounded can be made assessable** from its Details modal
   (`upgradeWalking`): kind becomes `device`, they stay P3, the ordinary
-  generation runs for that slot, and during a live run the session is added
-  to it ready to start ("Start new patient", which starts only the ready
-  sessions, so that patient's clock begins then).
+  generation runs for that slot. **The hidden problem is opt-in there** (a
+  checkbox, off by default). Tim gave two reasons an assessor does this: to
+  add a genuine extra patient, or because a crew over-triaged a walking
+  patient as sicker than they are; the second needs them to stay exactly as
+  well as they were. During a live run they are added to it, ready to
+  start ("Start new patient", which starts only the ready sessions, so that
+  patient's clock begins then).
 - **Up to 10 assessable patients** as a setting (`MCI_MAX_PATIENTS`), not a
   design limit. Walking wounded and deceased have their own cap of 15 each
   (`MCI_MAX_EXTRAS`), since they cost no generation, session or control page.
@@ -1451,7 +1457,12 @@ iPad screen without scrolling for up to 4 iPad patients, in either orientation:
 a one-line header, the scene (collapsible, remembered in
 `localStorage.mci_scene_open`), a run strip with the join **QR** (tap to
 enlarge), and the patient table taking the rest: **one patient per row**, which
-Tim chose over a card grid. Walking wounded and deceased are chips under it.
+Tim chose over a card grid. Walking wounded and deceased are rows too, below
+the assessable patients, faded and without vitals (there is no session to
+compute them from); tapping one opens its Details. There is **one run clock**,
+in the run strip, not a timer per row: every session starts and pauses
+together, so a per-row timer repeated the same number and, in proportional
+digits, made its column change width every second.
 The table is one CSS grid with each row a `subgrid`, so the header and every row
 share column widths; padding on a subgrid comes out of its edge tracks, which is
 why the row's side padding sits on its first and last cells. Below 1000px wide
@@ -1606,6 +1617,12 @@ so their docs can't be fetched from there. Paste the model's
 ## Open TODOs
 
 - **MCI follow-ups parked with Tim (Dec 2026)**, not forgotten:
+  - an **incident debrief**: one view across every patient in a run, with
+    the order patients were reached and how long each waited, what was done
+    for each and when, and anyone missed or reached late (assessable P3s
+    flagged, so a missed hidden injury stands out). It cannot mark triage
+    accuracy, since students use physical tags the tool never sees; it can
+    show the correct categories alongside for the assessor to compare;
   - a per-patient **presentation brief** ("how to play this patient, what
     props to use") for actors, mannequins or an assessor reading aloud. It would
     suit single-patient scenarios too;
