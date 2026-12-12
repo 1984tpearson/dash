@@ -191,6 +191,8 @@ select, input[type=number], input[type=text] { font-family: 'Courier New', monos
 .deb-list-item { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid #f0f0f0; }
 .deb-list-item .dl-time { color: var(--grey); white-space: nowrap; font-size: 11px; }
 .deb-empty { font-size: 11px; color: var(--grey); padding: 4px 0; }
+.deb-list-item.deb-alarm-high span:first-child { color: #b91c1c; font-weight: 700; }
+.deb-list-item.deb-alarm-off span:first-child { font-weight: 700; }
 .deb-graph-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 10px; margin-top: 6px; }
 .deb-graph-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .deb-graph-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
@@ -596,6 +598,7 @@ body.deep-loading #create-panel { visibility: hidden; }
 <script src="https://1984tpearson.github.io/dash/sim_session_prep.js"></script>
 <script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
+<script src="https://1984tpearson.github.io/dash/monitor_alarms.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_config_schema.js"></script>
 <script>
 const SUPABASE_URL = 'https://befsjenbaruxqrntuhpn.supabase.co';
@@ -1822,6 +1825,10 @@ function showDebrief() {
     <div class="deb-section-title">Management Given</div>
     ${renderDebriefListHtml(mgmtItems)}
   </div>
+  <div class="deb-section">
+    <div class="deb-section-title">Monitor Alarms</div>
+    <div id="debrief-alarms"><div class="deb-empty">Loading…</div></div>
+  </div>
 
   <div class="deb-section">
     <div class="deb-section-title">Vitals Trajectory</div>
@@ -1843,6 +1850,29 @@ function showDebrief() {
   document.getElementById('debrief-overlay').classList.add('open');
   document.body.style.overflow = 'hidden';
   renderDebriefGraph();
+  loadDebriefAlarms(durationMin);
+}
+
+// The patient device writes sim_sessions.monitor_alarms ({limits, log}) and is
+// its only writer; this page only reads it, on demand, here. Deliberately NOT
+// in pollSession's select: the debrief is the only reader, and a column named
+// there that doesn't exist would break the whole poll rather than one section.
+async function loadDebriefAlarms(endMin) {
+  const el = document.getElementById('debrief-alarms');
+  if (!el) return;
+  try {
+    if (!window.MonitorAlarms) throw new Error('monitor_alarms.js not loaded');
+    const rows = await sbFetch(`${SIM_TABLES.sessions}?session_code=eq.${sessionCode}&select=monitor_alarms`, { method: 'GET' });
+    const log = (rows[0] && rows[0].monitor_alarms && rows[0].monitor_alarms.log) || [];
+    const items = MonitorAlarms.debriefItems(log, endMin);
+    el.innerHTML = !items.length ? '<div class="deb-empty">No alarms and no alarm changes.</div>'
+      : items.map(it => {
+        const cls = it.priority === 'high' ? ' deb-alarm-high' : (it.kind === 'off' || it.kind === 'pause') ? ' deb-alarm-off' : '';
+        return `<div class="deb-list-item${cls}"><span>${escapeHtml(it.text)}</span><span class="dl-time">t+${it.atMin.toFixed(1)} min</span></div>`;
+      }).join('');
+  } catch (e) {
+    el.innerHTML = '<div class="deb-empty">Monitor alarm record unavailable.</div>';
+  }
 }
 
 // The topbar logo links home. Leaving mid-session doesn't stop anything on the

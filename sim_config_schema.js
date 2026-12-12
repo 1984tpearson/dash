@@ -231,6 +231,12 @@
             help: 'Time per charge-tower row fill during the defib charging animation.',
             default: 180
           },
+          AUTO_DISARM_MS: {
+            type: 'number',
+            label: 'Auto-disarm after (ms)',
+            help: 'An unused charge is dumped automatically after this long, as on a real manual defibrillator (about 60 s).',
+            default: 60000
+          },
           ENERGY_FACTOR_TABLE: {
             type: 'map_str_num',
             label: 'Shock energy-efficacy thresholds',
@@ -251,6 +257,37 @@
         readonlyNotes: [
           'The per-shock outcome PROBABILITY math (computeShockableOutcome, computeOrganizedShockOutcome in sim_engine.js ~lines 373-412) is not editable here — it’s a tangle of coupled formulas (downtime decay, survivability weighting, induced-VF chance), not independent named constants. Changing it needs a code change, not a config edit.'
         ]
+      },
+
+      alarms: {
+        label: 'Monitor Alarms',
+        owner: 'sim_patient.html + monitor_alarms.js',
+        fields: {
+          LIMITS_ADULT: {
+            type: 'map_str_num',
+            label: 'Default alarm limits — adult',
+            help: 'Starting limits on the patient monitor; the crew can change them on the device. SpO2_desat is the red (cannot be switched off) desaturation alarm; the others are yellow limit alarms.',
+            default: { HR_low: 50, HR_high: 120, SpO2_low: 90, SpO2_desat: 80, EtCO2_low: 25, EtCO2_high: 50, NIBP_low: 90, NIBP_high: 160 }
+          },
+          LIMITS_PAED: {
+            type: 'map_str_num',
+            label: 'Default alarm limits — paediatric (1 to under 12)',
+            help: 'Used when the scenario patient is aged 1 to under 12.',
+            default: { HR_low: 70, HR_high: 160, SpO2_low: 90, SpO2_desat: 80, EtCO2_low: 25, EtCO2_high: 50, NIBP_low: 75, NIBP_high: 140 }
+          },
+          LIMITS_INFANT: {
+            type: 'map_str_num',
+            label: 'Default alarm limits — infant (under 1)',
+            help: 'Used when the scenario patient is under 1 year old.',
+            default: { HR_low: 100, HR_high: 180, SpO2_low: 90, SpO2_desat: 80, EtCO2_low: 25, EtCO2_high: 50, NIBP_low: 60, NIBP_high: 110 }
+          },
+          ALARM_SETTINGS: {
+            type: 'map_str_num',
+            label: 'Alarm behaviour',
+            help: 'EXTREME_HR_DELTA: extreme brady/tachy (red) sit this many bpm beyond the HR limits. ONSET_DELAY_MS / CLEAR_DELAY_MS: how long a condition must hold before an alarm starts / stops. PAUSE_MS: how long Alarm Pause silences the audio.',
+            default: { EXTREME_HR_DELTA: 20, ONSET_DELAY_MS: 5000, CLEAR_DELAY_MS: 3000, PAUSE_MS: 120000 }
+          }
+        }
       },
 
       timers: {

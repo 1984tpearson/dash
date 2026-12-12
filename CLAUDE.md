@@ -852,6 +852,50 @@ tested on two scenarios, and **removed**. Recording why, because the appeal
 
 **Deepgram therefore stays as the STT** (`/v1/listen`), with Hume for TTS.
 Two vendors, deliberately.
+### Monitor alarms and defib sounds (`sim_patient.html` + `monitor_alarms.js`)
+
+Real-monitor alarms on the patient device's monitor, plus the defib's own
+sounds. **No QRS or SpO2 pulse beeps, deliberately** (Tim: "Hollywood
+nonsense"): in prehospital use they are mostly off or ignored, and in an MCI
+room they would bury the alarms that matter. Don't add them.
+
+- **`monitor_alarms.js`** (`window.MonitorAlarms`) is the pure logic: which
+  conditions alarm, at what priority, the onset/clear delays (`createTracker`)
+  and turning the log into debrief lines. Loaded by `sim_patient.html` and
+  `sim_control.html` (debrief only). No DOM, no audio, no other dependencies.
+- **Only connected things alarm** (no ECG leads, no HR/rhythm alarm; NIBP
+  from the last completed reading). Red `***` alarms (asystole, VF/VT, VT,
+  extreme brady/tachy, desat) cannot be switched off; each parameter's yellow
+  `**` limit alarms can. A lethal rhythm replaces the HR limit alarms, and the
+  rhythm comes from `_currentRhythmKey`, i.e. what the ECG is actually drawing.
+- **The crew sets limits on the device** (Alarms key in the defib strip).
+  Defaults are per patient category (adult / paed 1-12 / infant), chosen from
+  `patient_meta.age` once the scenario loads, admin-editable in the schema's
+  `alarms` section. Limit changes apply live but are logged on Done as a diff,
+  so stepping 120 to 150 logs one change, not six.
+- **Alarm Pause** silences audio for `PAUSE_MS` (2 min); visual alarms carry on.
+  The device's Sound checkbox is a per-device setting (localStorage) but
+  switching it off is still logged.
+- **Stored in `sim_sessions.monitor_alarms`** (`{limits, log}`; and in
+  `mci_sim_sessions`). Written only by a device that shows the monitor, so in
+  a two-device split the Avatar Only device never overwrites the log; read by
+  the debrief's **Monitor Alarms** section, fetched on open rather than added
+  to `pollSession`'s select, so a missing column can only break that section.
+  The patient page saves through its own best-effort PATCH for the same reason.
+- **Sound is `<audio>` elements primed by the first tap, not Web Audio** (same
+  reason as the ready chime: oscillators never sounded on iOS). Two elements,
+  alarm and defib, so a charge never cuts off an alarm. The WAVs are
+  synthesised by `sounds/make_sounds.py`: IEC 60601-1-8-shaped patterns,
+  nothing recorded, no licence question. The charging whine is one 6 s file
+  started part-way in (`#t=`) so it ends with the charge at any energy.
+- **Flashing is a timer toggling `flash-hi`/`flash-med` on `#monitor-col`**,
+  not a CSS animation: `renderMonitor()` rebuilds the vital blocks every tick,
+  which would restart an animation once a second. The alarm bar is a fixed
+  height for a similar reason: showing/hiding it would resize the ECG area,
+  and a resize rebuilds the ECG engine.
+- **Defib auto-disarm** after `defib.AUTO_DISARM_MS` (60 s), as on a real
+  manual defib; the Charge key reads "Disarmed" briefly so the crew can tell.
+
 ### Patient avatar (`sim_patient.html` only)
 
 The `#head-wrap` placeholder is a hand-built inline SVG face, not a photo —

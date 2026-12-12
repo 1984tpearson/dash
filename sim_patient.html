@@ -46,6 +46,8 @@ body.nogate #session-gate { display: none !important; }
 #topbar-right { display: flex; align-items: center; gap: 14px; }
 #instant-mode-label { font-size: 10px; display: flex; align-items: center; gap: 4px; color: rgba(255,255,255,0.85); cursor: pointer; user-select: none; }
 #scenario-timer { font-size: 13px; font-weight: 700; color: #4ade80; }
+#monitor-sound-label { font-size: 10px; display: flex; align-items: center; gap: 4px; color: rgba(255,255,255,0.85); cursor: pointer; user-select: none; }
+body.mode-avatar #monitor-sound-label { display: none !important; }
 #patient-info { flex-shrink: 0; }
 #main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px; overflow: hidden; }
 @media (min-width: 800px) { #main { flex-direction: row; } }
@@ -145,6 +147,50 @@ body.mode-avatar #monitor-col { display: none !important; }
 .joule-row { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; color: #c0d4e8; border-bottom: 1px solid #101c2c; cursor: pointer; -webkit-tap-highlight-color: rgba(255,255,255,0.15); }
 .joule-row.joule-charged { background: #274a66; color: #eaf6ff; }
 .joule-row.joule-selected { background: #0369a1; color: #fff; }
+
+/* Monitor alarms — see the "Monitor alarms" block in the script and
+   monitor_alarms.js. The bar is always present at a fixed height: showing
+   and hiding it would resize the ECG area, and a resize rebuilds the ECG
+   engine (observeEcgResize). Flashing is driven by classes toggled on
+   #monitor-col from a timer (flash-hi / flash-med), NOT a CSS animation:
+   renderMonitor() rebuilds the vital blocks every tick, which would restart
+   an animation once a second. */
+#alarm-bar { display: flex; align-items: center; gap: 6px; height: 24px; flex-shrink: 0; padding: 0 8px; background: #060910; border-bottom: 2px solid #0d1f35; font-family: 'Courier New', monospace; font-size: 11px; font-weight: 900; letter-spacing: 0.5px; overflow: hidden; }
+#alarm-msgs { flex: 1; min-width: 0; display: flex; gap: 6px; overflow: hidden; }
+.alarm-msg { padding: 2px 8px; border-radius: 3px; white-space: nowrap; }
+.alarm-msg.alarm-high { background: #dc2626; color: #fff; }
+.alarm-msg.alarm-medium { background: #facc15; color: #111; }
+#alarm-bar-status { flex-shrink: 0; color: #fbbf24; font-size: 10px; white-space: nowrap; }
+.alarm-none { color: #2c4157; font-size: 10px; font-weight: 700; }
+#monitor-col.flash-hi .vblock.alarm-high { background: #dc2626; }
+#monitor-col.flash-hi .vblock.alarm-high .vlabel, #monitor-col.flash-hi .vblock.alarm-high .vvalue { color: #fff; }
+#monitor-col.flash-med .vblock.alarm-medium { background: #facc15; }
+#monitor-col.flash-med .vblock.alarm-medium .vlabel, #monitor-col.flash-med .vblock.alarm-medium .vvalue { color: #111; }
+#monitor-col.flash-hi .alarm-msg.alarm-high { background: #7f1d1d; }
+#defib-alarms-btn { color: #c0d4e8; cursor: pointer; }
+#defib-pause-btn { color: #fbbf24; cursor: pointer; }
+#defib-pause-btn.alarm-paused { background: rgba(251,191,36,0.18); }
+#defib-alarms-btn:active, #defib-pause-btn:active { background: rgba(255,255,255,0.08); }
+
+/* Alarm limits panel — covers the ECG/vitals area, above the joule tower. */
+#alarm-limits-panel { position: absolute; inset: 0 0 40px 0; z-index: 25; display: none; flex-direction: column; background: #060910; color: #c0d4e8; font-family: 'Courier New', monospace; overflow-y: auto; }
+#alarm-limits-panel.open { display: flex; }
+.al-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 2px solid #0d1f35; font-size: 12px; font-weight: 900; letter-spacing: 1px; color: #00ff88; text-transform: uppercase; }
+.al-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid #101c2c; flex-wrap: wrap; }
+.al-row.al-off .al-limit { opacity: 0.35; }
+.al-name { width: 78px; font-size: 13px; font-weight: 900; }
+.al-name small { display: block; font-size: 9px; font-weight: 400; color: #4a6a8a; }
+.al-limit { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #6b8299; }
+.al-step { width: 34px; height: 30px; border: 1px solid #274a66; background: #0b1624; color: #eaf6ff; font-size: 16px; font-weight: 900; border-radius: 4px; cursor: pointer; font-family: inherit; }
+.al-step:active { background: #274a66; }
+.al-val { min-width: 34px; text-align: center; font-size: 16px; font-weight: 900; color: #eaf6ff; }
+.al-toggle { margin-left: auto; border: 1px solid #274a66; background: #0b1624; color: #00ff88; font-family: inherit; font-size: 11px; font-weight: 900; padding: 6px 10px; border-radius: 4px; cursor: pointer; min-width: 90px; }
+.al-toggle.is-off { color: #fbbf24; border-color: #a16207; }
+.al-fixed { margin-left: auto; font-size: 9px; color: #dc2626; min-width: 90px; text-align: center; }
+.al-foot { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-top: auto; border-top: 2px solid #0d1f35; font-size: 10px; color: #4a6a8a; }
+.al-foot button { font-family: inherit; font-size: 11px; font-weight: 900; padding: 7px 12px; border-radius: 4px; cursor: pointer; }
+.al-btn-reset { background: transparent; border: 1px solid #4a6a8a; color: #c0d4e8; }
+.al-btn-done { background: rgba(0,255,136,0.1); border: 2px solid #00ff88; color: #00ff88; margin-left: auto; }
 
 /* Voice capture — Give Treatment / Talk to Patient ------------------------ */
 #voice-fab-strip { display: flex; flex-direction: row; gap: 6px; flex-shrink: 0; width: 100%; max-width: 240px; }
@@ -375,6 +421,9 @@ body.mode-avatar #monitor-col { display: none !important; }
       <input type="checkbox" id="rt-voice-checkbox" onchange="setRtVoiceEnabled(this.checked)">&#9889; Realtime Voice
     </label>
     <span id="rt-voice-status"></span>
+    <label id="monitor-sound-label" title="Monitor alarm and defib sounds on this device. Switching sound off is recorded in the debrief.">
+      <input type="checkbox" id="monitor-sound-checkbox" onchange="setMonitorSound(this.checked)">&#128276; Sound
+    </label>
     <div id="scenario-timer">00:00</div>
   </div>
 </div>
@@ -429,6 +478,7 @@ body.mode-avatar #monitor-col { display: none !important; }
 </div>
 <div id="main">
   <div id="monitor-col" class="panel" style="flex:2;min-width:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+    <div id="alarm-bar"><div id="alarm-msgs"><span class="alarm-none">NO ALARMS</span></div><span id="alarm-bar-status"></span></div>
     <div id="monitor-main">
       <div id="ecg-section">
         <div class="ecg-section-bar">
@@ -446,9 +496,10 @@ body.mode-avatar #monitor-col { display: none !important; }
     <div id="monitor-actions-bar"></div>
     <div id="oneoff-strip"></div>
     <div id="joule-tower"></div>
+    <div id="alarm-limits-panel"></div>
     <div id="defib-strip">
-      <button class="defib-btn" disabled></button>
-      <button class="defib-btn" disabled></button>
+      <button class="defib-btn" id="defib-alarms-btn" onclick="openAlarmLimits()">Alarms</button>
+      <button class="defib-btn" id="defib-pause-btn" onclick="toggleAlarmPause()">Alarm Pause</button>
       <button class="defib-btn" disabled></button>
       <button class="defib-btn" id="defib-discharge-btn" onclick="handleDischargeBtn()" disabled></button>
       <button class="defib-btn" id="defib-charge-btn" onclick="handleChargeBtn()">Charge</button>
@@ -542,6 +593,7 @@ body.mode-avatar #monitor-col { display: none !important; }
 <script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
+<script src="https://1984tpearson.github.io/dash/monitor_alarms.js"></script>
 <script src="https://1984tpearson.github.io/dash/avatar_assets.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_config_schema.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -620,6 +672,13 @@ async function loadSimConfig() {
     ACTION_LABELS = pick(field('medications', 'ACTION_LABELS'), ACTION_LABELS);
     JOULE_LEVELS = pick(field('defib', 'JOULE_LEVELS'), JOULE_LEVELS);
     CHARGE_STEP_MS = pick(field('defib', 'CHARGE_STEP_MS'), CHARGE_STEP_MS);
+    DEFIB_AUTO_DISARM_MS = pick(field('defib', 'AUTO_DISARM_MS'), DEFIB_AUTO_DISARM_MS);
+    if (window.MonitorAlarms) {
+      MonitorAlarms.applyConfigOverrides({
+        adult: field('alarms', 'LIMITS_ADULT'), paed: field('alarms', 'LIMITS_PAED'), infant: field('alarms', 'LIMITS_INFANT')
+      }, field('alarms', 'ALARM_SETTINGS'));
+      alarmLimits = MonitorAlarms.defaultLimits(alarmLimits.category); // loadSimConfig runs before connect, so nothing is settled yet
+    }
     VITALS_TICK_MS = pick(field('timers', 'VITALS_TICK_MS'), VITALS_TICK_MS);
     DB_POLL_MS = pick(field('timers', 'DB_POLL_MS'), DB_POLL_MS);
 
@@ -1641,6 +1700,7 @@ async function connectSession(code) {
     instantMode = row.instant_mode;
     actionControls = row.action_controls || {};
     sessionCode = code;
+    restoreMonitorAlarms(row);
     subscribeSessionRealtime(code);
     document.getElementById('session-gate').style.display = 'none';
     requestMicPermissionEarly();
@@ -1691,6 +1751,7 @@ async function connectSession(code) {
           // the patient device connected would be ignored until the next poll.
           applyResolvedMood();
           buildAvatarBase(row.scenario_id, meta.skin_colour, gender, age);
+          setAlarmDefaultsForAge(parseAgeYears(age));
           renderPatientInfoPanel(scen, meta, gender, age);
           prefetchHumeVoice(); // must follow buildAvatarBase() — the pick is seeded off avatarBuild.voiceSeed
         })
@@ -2413,8 +2474,13 @@ function handleChargeBtn() {
 function startCharging() {
   defibState = 'charging';
   chargeFillCount = 0;
+  _disarmNoticeUntil = 0;
   updateDefibButtons();
   const targetPos = JOULE_LEVELS.length - JOULE_LEVELS.indexOf(selectedJoules);
+  // The rising whine is one fixed-length file, started part-way in so it
+  // finishes as the charge does, whatever energy was picked.
+  const chargeSec = (targetPos * CHARGE_STEP_MS) / 1000;
+  playMonitorSound('defib', 'charging', { fromSec: Math.max(0, CHARGING_SOUND_SEC - chargeSec) });
   clearInterval(_chargeTimer);
   _chargeTimer = setInterval(() => {
     chargeFillCount++;
@@ -2423,8 +2489,34 @@ function startCharging() {
       clearInterval(_chargeTimer);
       defibState = 'charged';
       updateDefibButtons();
+      playMonitorSound('defib', 'charged', { loop: true });
+      clearTimeout(_autoDisarmTimer);
+      _autoDisarmTimer = setTimeout(autoDisarm, DEFIB_AUTO_DISARM_MS);
     }
   }, CHARGE_STEP_MS);
+}
+
+// Real manual defibs dump an unused charge after about a minute. Same
+// stand-down as Discharge, plus a brief notice on the Charge key so the crew
+// can tell it disarmed itself rather than wondering where the charge went.
+let _autoDisarmTimer = null;
+let _disarmNoticeUntil = 0;
+function autoDisarm() {
+  if (defibState !== 'charged') return;
+  disarmDefib();
+  _disarmNoticeUntil = Date.now() + 3000;
+  updateDefibButtons();
+  setTimeout(updateDefibButtons, 3100);
+}
+
+function disarmDefib() {
+  clearInterval(_chargeTimer);
+  clearTimeout(_autoDisarmTimer);
+  defibState = 'idle';
+  chargeFillCount = 0;
+  renderJouleTower();
+  updateDefibButtons();
+  playMonitorSound('defib', 'disarm');
 }
 
 function updateDefibButtons() {
@@ -2432,7 +2524,8 @@ function updateDefibButtons() {
   const shockBtn = document.getElementById('defib-shock-btn');
   const dischargeBtn = document.getElementById('defib-discharge-btn');
   chargeBtn.disabled = defibState === 'charging' || defibState === 'charged';
-  chargeBtn.textContent = defibState === 'charging' ? 'Charging…' : defibState === 'charged' ? 'Charged' : 'Charge';
+  chargeBtn.textContent = defibState === 'charging' ? 'Charging…' : defibState === 'charged' ? 'Charged'
+    : (defibState === 'idle' && Date.now() < _disarmNoticeUntil) ? 'Disarmed' : 'Charge';
   shockBtn.disabled = defibState !== 'charged';
   const charged = defibState === 'charged';
   dischargeBtn.disabled = !charged;
@@ -2443,11 +2536,7 @@ function updateDefibButtons() {
 // this is purely "stand down".
 function handleDischargeBtn() {
   if (defibState !== 'charged') return;
-  clearInterval(_chargeTimer);
-  defibState = 'idle';
-  chargeFillCount = 0;
-  renderJouleTower();
-  updateDefibButtons();
+  disarmDefib();
 }
 
 // Computed and applied LOCALLY, immediately — this used to go through
@@ -2465,6 +2554,8 @@ async function handleShockBtn() {
   if (defibState !== 'charged' || !sessionCode || !testConfig) return;
   const joules = selectedJoules;
   clearInterval(_chargeTimer);
+  clearTimeout(_autoDisarmTimer);
+  playMonitorSound('defib', 'shock');
   defibState = 'idle';
   chargeFillCount = 0;
   renderJouleTower();
@@ -2511,6 +2602,341 @@ async function handleShockBtn() {
 }
 updateDefibButtons();
 
+// --- Monitor alarms & monitor sounds -----------------------------------------
+// Real-monitor alarms (see monitor_alarms.js for the model: what alarms, at
+// what priority, which can be switched off) plus the defib's own sounds. No
+// QRS or SpO2 pulse beeps, deliberately: in prehospital use those are mostly
+// off or ignored, and in an MCI room with several devices they would bury the
+// alarms that matter.
+//
+// Sound goes through <audio> elements primed in a real tap, NOT Web Audio —
+// see the comment above REALTIME_READY_CHIME_WAV_DATA_URI for why
+// (oscillators never sounded on iOS Safari here). Two elements, one for
+// alarms and one for the defib, so a defib charge never cuts off an alarm.
+// The files are synthesised by sounds/make_sounds.py.
+//
+// Only a device that SHOWS the monitor evaluates alarms (not Avatar Only).
+// That also makes it the only writer of sim_sessions.monitor_alarms, which
+// matters in a two-device split: the avatar device never overwrites the
+// monitor device's log.
+let ALARM_HIGH_REPEAT_GAP_MS = 2000;   // silence between high-priority bursts (IEC allows 2.5-15 s burst intervals; the burst itself is ~3 s)
+let ALARM_MEDIUM_REPEAT_GAP_MS = 6000;
+let DEFIB_AUTO_DISARM_MS = 60000;      // admin-editable (defib.AUTO_DISARM_MS); real manual defibs dump an unused charge after about a minute
+const MONITOR_SOUND_LS_KEY = 'sim_monitor_sound_on';
+const SOUND_FILES = {
+  alarm_high: 'sounds/alarm_high.wav',
+  alarm_medium: 'sounds/alarm_medium.wav',
+  charging: 'sounds/defib_charging.wav',
+  charged: 'sounds/defib_charged.wav',
+  shock: 'sounds/defib_shock.wav',
+  disarm: 'sounds/defib_disarm.wav'
+};
+const CHARGING_SOUND_SEC = 6; // length of defib_charging.wav — see playChargingSound()
+
+let _monitorSoundOn = localStorage.getItem(MONITOR_SOUND_LS_KEY) !== 'false';
+let _monAudio = { alarm: null, defib: null };
+let _monAudioUnlocked = false;
+function unlockMonitorAudio() {
+  if (_monAudioUnlocked) return;
+  _monAudioUnlocked = true;
+  try {
+    ['alarm', 'defib'].forEach(k => {
+      const el = new Audio(SILENT_WAV_DATA_URI);
+      el.play().catch(() => {});
+      _monAudio[k] = el;
+    });
+  } catch (e) { /* best-effort — no sound, everything visual still works */ }
+}
+// Any tap or key primes them; joining a session alone takes several taps, so
+// they are primed long before anything can alarm.
+['click', 'touchend', 'keydown'].forEach(evt => document.addEventListener(evt, unlockMonitorAudio, { capture: true, passive: true }));
+
+function playMonitorSound(channel, key, opts) {
+  const el = _monAudio[channel];
+  if (!el || !_monitorSoundOn) return;
+  try {
+    el.onended = null;
+    el.loop = !!(opts && opts.loop);
+    el.src = SOUND_FILES[key] + ((opts && opts.fromSec) ? '#t=' + opts.fromSec.toFixed(2) : '');
+    if (opts && opts.onended) el.onended = opts.onended;
+    el.play().catch(() => {});
+  } catch (e) {}
+}
+function stopMonitorSound(channel) {
+  const el = _monAudio[channel];
+  if (!el) return;
+  try { el.onended = null; el.loop = false; el.pause(); } catch (e) {}
+}
+
+// Alarm sound: one repeating burst at the priority of the highest active
+// alarm. Changing priority restarts it; the same priority leaves it alone.
+let _alarmSoundPriority = null;
+let _alarmRepeatTimer = null;
+function setAlarmSound(priority) {
+  if (priority === _alarmSoundPriority) return;
+  _alarmSoundPriority = priority;
+  clearTimeout(_alarmRepeatTimer);
+  stopMonitorSound('alarm');
+  if (!priority) return;
+  const key = priority === 'high' ? 'alarm_high' : 'alarm_medium';
+  const gap = priority === 'high' ? ALARM_HIGH_REPEAT_GAP_MS : ALARM_MEDIUM_REPEAT_GAP_MS;
+  const playBurst = () => {
+    if (_alarmSoundPriority !== priority) return;
+    playMonitorSound('alarm', key, { onended: () => { _alarmRepeatTimer = setTimeout(playBurst, gap); } });
+  };
+  playBurst();
+}
+
+function setMonitorSound(on) {
+  if (on === _monitorSoundOn) return;
+  _monitorSoundOn = on;
+  localStorage.setItem(MONITOR_SOUND_LS_KEY, on ? 'true' : 'false');
+  const cb = document.getElementById('monitor-sound-checkbox');
+  if (cb) cb.checked = on;
+  if (!on) { setAlarmSound(null); stopMonitorSound('defib'); }
+  else { _alarmSoundPriority = null; } // next tick restarts whatever should be sounding
+  logAlarmEvent({ kind: 'sound', on });
+}
+
+// --- Alarm state ---
+// monitor_alarms.js is a separate <script src>; if it failed to load, the
+// monitor runs exactly as before with no alarms rather than the page dying.
+const _alarmsAvailable = !!window.MonitorAlarms;
+let alarmLimits = _alarmsAvailable ? MonitorAlarms.defaultLimits('adult') : null;
+let _alarmLimitsSettled = false; // true once limits came from the session row, the patient's age, or the student
+let _alarmLog = [];
+let _alarmTracker = _alarmsAvailable ? MonitorAlarms.createTracker() : null;
+let _activeAlarms = [];
+let _alarmPausedUntil = null; // real ms; audio-only, visual alarms continue
+
+function scenarioMinNow() {
+  if (!testConfig) return 0;
+  return (SimEngine.getSimNow(testConfig, Date.now()) - testConfig.startTimeMs) / 60000;
+}
+
+function logAlarmEvent(entry) {
+  if (!testConfig || !testConfig.hasStarted) return;
+  _alarmLog.push(Object.assign({ atMin: Math.round(scenarioMinNow() * 100) / 100 }, entry));
+  scheduleAlarmSave();
+}
+
+// Debounced, best-effort, and its own PATCH so a failure here (e.g. the
+// monitor_alarms column missing) can never take another write down with it.
+let _alarmSaveTimer = null;
+let _alarmSaveWarned = false;
+function scheduleAlarmSave() {
+  if (!sessionCode || !_alarmsAvailable || _patientDisplayMode === 'avatar') return;
+  clearTimeout(_alarmSaveTimer);
+  _alarmSaveTimer = setTimeout(() => {
+    sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(sessionCode)}`, { monitor_alarms: { limits: alarmLimits, log: _alarmLog } })
+      .catch(e => { if (!_alarmSaveWarned) { _alarmSaveWarned = true; console.warn('Monitor alarm log not saved (is the monitor_alarms column there?)', e); } });
+  }, 1500);
+}
+
+// Called once on connect with the session row: a reloaded or second monitor
+// device picks up the limits the crew set and carries on the same log.
+function restoreMonitorAlarms(row) {
+  if (!_alarmsAvailable) return;
+  const saved = row && row.monitor_alarms;
+  if (!saved) return;
+  if (saved.limits) { alarmLimits = MonitorAlarms.normaliseLimits(saved.limits); _alarmLimitsSettled = true; }
+  if (Array.isArray(saved.log)) _alarmLog = saved.log.slice();
+}
+
+// Once the patient's age is known: paediatric and infant defaults, unless the
+// limits are already settled (saved on the session, or changed by the crew).
+function setAlarmDefaultsForAge(ageYears) {
+  if (_alarmLimitsSettled || !_alarmsAvailable) return;
+  alarmLimits = MonitorAlarms.defaultLimits(MonitorAlarms.categoryForAge(ageYears));
+  _alarmLimitsSettled = true;
+}
+
+function alarmsDisplayed() {
+  return _alarmsAvailable && _patientDisplayMode !== 'avatar' && testConfig && testConfig.hasStarted && !testConfig.endedAt;
+}
+
+function updateMonitorAlarms(v, now) {
+  if (!alarmsDisplayed()) { setAlarmSound(null); renderAlarmBar(); return; }
+  const conds = MonitorAlarms.evaluate({
+    applied: {
+      ecg: actionState.ecg.status === 'done',
+      spo2: actionState.spo2.status === 'done',
+      etco2: actionState.etco2.status === 'done',
+      bp: lastBP.sys != null
+    },
+    hr: v.HR, spo2: v.SpO2, etco2: v.EtCO2,
+    rhythmKey: _currentRhythmKey,
+    nibpSys: lastBP.sys
+  }, alarmLimits);
+  const res = _alarmTracker.update(conds, now);
+  _activeAlarms = res.active;
+  res.events.forEach(e => logAlarmEvent({ kind: e.type === 'on' ? 'alarm' : 'clear', id: e.id, label: e.label, priority: e.priority }));
+
+  if (_alarmPausedUntil && now >= _alarmPausedUntil) {
+    _alarmPausedUntil = null;
+    logAlarmEvent({ kind: 'resume', reason: 'timeout' });
+  }
+  const top = _activeAlarms[0];
+  const audible = top && !_alarmPausedUntil && !testConfig.isPaused;
+  setAlarmSound(audible ? top.priority : null);
+
+  // Flash the alarming numerics. renderMonitor() rebuilt them this tick, so
+  // the classes are re-applied every time rather than tracked.
+  const blockFor = { HR: '.v-hr', SpO2: '.v-spo2', EtCO2: '.v-etco2', NIBP: '.v-bp' };
+  const byParam = {};
+  _activeAlarms.forEach(a => { if (!byParam[a.param] || a.priority === 'high') byParam[a.param] = a.priority; });
+  Object.keys(blockFor).forEach(p => {
+    const el = document.querySelector('#monitor-box ' + blockFor[p]);
+    if (!el) return;
+    el.classList.toggle('alarm-high', byParam[p] === 'high');
+    el.classList.toggle('alarm-medium', byParam[p] === 'medium');
+  });
+  renderAlarmBar(now);
+}
+
+function renderAlarmBar(now) {
+  const msgs = document.getElementById('alarm-msgs');
+  const status = document.getElementById('alarm-bar-status');
+  const pauseBtn = document.getElementById('defib-pause-btn');
+  if (!msgs) return;
+  const shown = alarmsDisplayed() ? _activeAlarms : [];
+  msgs.innerHTML = shown.length
+    ? shown.slice(0, 3).map(a => `<span class="alarm-msg alarm-${a.priority}">${a.priority === 'high' ? '***' : '**'} ${escHtml(a.label)}</span>`).join('')
+      + (shown.length > 3 ? `<span class="alarm-msg alarm-medium">+${shown.length - 3}</span>` : '')
+    : '<span class="alarm-none">NO ALARMS</span>';
+  const offParams = !alarmLimits ? [] : Object.keys(alarmLimits.off).filter(p => alarmLimits.off[p]).map(p => MonitorAlarms.PARAM_LABELS[p]);
+  const bits = [];
+  if (_alarmPausedUntil) bits.push('\u{1F515} AUDIO PAUSED ' + fmtTimer(Math.max(0, _alarmPausedUntil - (now || Date.now()))));
+  if (!_monitorSoundOn) bits.push('\u{1F507} SOUND OFF');
+  if (offParams.length) bits.push(offParams.join('/') + ' ALARMS OFF');
+  status.textContent = bits.join('  ·  ');
+  if (pauseBtn) {
+    pauseBtn.classList.toggle('alarm-paused', !!_alarmPausedUntil);
+    pauseBtn.textContent = _alarmPausedUntil ? 'Paused ' + fmtTimer(Math.max(0, _alarmPausedUntil - (now || Date.now()))) : 'Alarm Pause';
+  }
+}
+
+function escHtml(t) {
+  return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// Flash phase: high ~2 Hz, medium ~0.7 Hz, toggled as classes on the column.
+let _alarmFlashStep = 0;
+setInterval(() => {
+  _alarmFlashStep = (_alarmFlashStep + 1) % 6;
+  const col = document.getElementById('monitor-col');
+  if (!col) return;
+  col.classList.toggle('flash-hi', _alarmFlashStep % 2 === 0);
+  col.classList.toggle('flash-med', _alarmFlashStep < 3);
+}, 250);
+
+function toggleAlarmPause() {
+  if (_alarmPausedUntil) {
+    _alarmPausedUntil = null;
+    logAlarmEvent({ kind: 'resume', reason: 'manual' });
+  } else {
+    _alarmPausedUntil = Date.now() + MonitorAlarms.settings.PAUSE_MS;
+    logAlarmEvent({ kind: 'pause' });
+  }
+  if (testConfig) tick();
+}
+
+// --- Alarm limits panel ---
+// Changes apply live as the student steps them (so they can watch an alarm
+// clear), but are LOGGED on Done, as a diff against the panel's opening
+// state — otherwise stepping HR high from 120 to 150 would log six changes.
+let _alarmLimitsAtOpen = null;
+function openAlarmLimits() {
+  if (!_alarmsAvailable) return;
+  _alarmLimitsAtOpen = JSON.parse(JSON.stringify(alarmLimits));
+  renderAlarmLimits();
+  document.getElementById('alarm-limits-panel').classList.add('open');
+}
+
+function renderAlarmLimits() {
+  const panel = document.getElementById('alarm-limits-panel');
+  const L = alarmLimits;
+  const catLabel = { adult: 'Adult', paed: 'Paediatric', infant: 'Infant' }[L.category] || 'Adult';
+  const rows = MonitorAlarms.LIMIT_ROWS.map((r, ri) => {
+    const off = r.offable && L.off[r.param];
+    const limits = r.keys.map(([k, lbl]) => `
+      <span class="al-limit">${lbl}
+        <button class="al-step" onclick="stepAlarmLimit(${ri},'${k}',-1)">−</button>
+        <span class="al-val">${L[k]}</span>
+        <button class="al-step" onclick="stepAlarmLimit(${ri},'${k}',1)">+</button>
+      </span>`).join('');
+    const right = r.offable
+      ? `<button class="al-toggle${off ? ' is-off' : ''}" onclick="toggleAlarmParam('${r.param}')">${off ? 'ALARMS OFF' : 'ALARMS ON'}</button>`
+      : `<span class="al-fixed">*** always on</span>`;
+    return `<div class="al-row${off ? ' al-off' : ''}"><div class="al-name">${r.label}<small>${r.unit}</small></div>${limits}${right}</div>`;
+  }).join('');
+  panel.innerHTML = `
+    <div class="al-head"><span>Alarm Limits</span><span style="color:#6b8299;font-size:10px">${catLabel} defaults</span></div>
+    ${rows}
+    <div class="al-foot">
+      <span>Red *** alarms (asystole, VF/VT, extreme brady/tachy, desat) cannot be switched off.</span>
+      <button class="al-btn-reset" onclick="resetAlarmLimits()">Restore defaults</button>
+      <button class="al-btn-done" onclick="closeAlarmLimits()">Done</button>
+    </div>`;
+}
+
+function stepAlarmLimit(rowIdx, key, dir) {
+  const r = MonitorAlarms.LIMIT_ROWS[rowIdx];
+  let val = alarmLimits[key] + dir * r.step;
+  val = Math.max(r.min, Math.min(r.max, val));
+  // Keep low below high (and desat below the SpO2 low limit) so a limit can't be stepped through its partner.
+  const pair = { HR_low: ['HR_high', 1], HR_high: ['HR_low', -1], EtCO2_low: ['EtCO2_high', 1], EtCO2_high: ['EtCO2_low', -1],
+                 NIBP_low: ['NIBP_high', 1], NIBP_high: ['NIBP_low', -1], SpO2_desat: ['SpO2_low', 1], SpO2_low: ['SpO2_desat', -1] }[key];
+  if (pair) {
+    const other = alarmLimits[pair[0]];
+    if (pair[1] === 1 && val >= other) return;
+    if (pair[1] === -1 && val <= other) return;
+  }
+  alarmLimits[key] = val;
+  _alarmLimitsSettled = true;
+  renderAlarmLimits();
+  if (testConfig) tick();
+}
+
+function toggleAlarmParam(param) {
+  alarmLimits.off[param] = !alarmLimits.off[param];
+  _alarmLimitsSettled = true;
+  renderAlarmLimits();
+  if (testConfig) tick();
+}
+
+function resetAlarmLimits() {
+  alarmLimits = MonitorAlarms.defaultLimits(alarmLimits.category);
+  _alarmLimitsSettled = true;
+  renderAlarmLimits();
+  if (testConfig) tick();
+}
+
+function closeAlarmLimits() {
+  document.getElementById('alarm-limits-panel').classList.remove('open');
+  const before = _alarmLimitsAtOpen;
+  _alarmLimitsAtOpen = null;
+  if (!before) return;
+  const fresh = MonitorAlarms.defaultLimits(alarmLimits.category);
+  const isDefault = Object.keys(MonitorAlarms.LIMIT_LABELS).every(k => alarmLimits[k] === fresh[k])
+    && Object.keys(fresh.off).every(p => alarmLimits.off[p] === false);
+  const changedKeys = Object.keys(MonitorAlarms.LIMIT_LABELS).filter(k => before[k] !== alarmLimits[k]);
+  const changedOff = Object.keys(alarmLimits.off).filter(p => !!before.off[p] !== !!alarmLimits.off[p]);
+  if (!changedKeys.length && !changedOff.length) return;
+  if (isDefault && changedKeys.length + changedOff.length > 1) logAlarmEvent({ kind: 'reset' });
+  else {
+    changedKeys.forEach(k => logAlarmEvent({ kind: 'limit', key: k, from: before[k], to: alarmLimits[k] }));
+    changedOff.forEach(p => logAlarmEvent({ kind: 'off', param: p, on: !alarmLimits.off[p] }));
+  }
+  scheduleAlarmSave(); // limits are saved even before the scenario starts (logAlarmEvent only logs once it has)
+}
+
+function stopMonitorSounds() {
+  setAlarmSound(null);
+  stopMonitorSound('defib');
+  clearTimeout(_autoDisarmTimer);
+}
+
 let _lastTickMs = Date.now();
 // Called every tick once testConfig.endedAt is set instead of the normal
 // render path — swaps the live monitor for a static screen and stops
@@ -2524,6 +2950,7 @@ function showEncounterEndedScreen() {
   if (_endedScreenShown) return;
   _endedScreenShown = true;
   try { stopAnyPatientAudio(); } catch (e) {}
+  try { stopMonitorSounds(); document.getElementById('alarm-limits-panel').classList.remove('open'); } catch (e) {}
   try { closeVoiceModal(); } catch (e) {} // in case a crew member was mid Treat/Assess/Talk when this landed
 }
 
@@ -2548,6 +2975,7 @@ function tick() {
   const v = SimEngine.getVitals(testConfig, simNow);
   renderMonitor(v, now);
   updateEcgMain(v.HR);
+  try { updateMonitorAlarms(v, now); } catch (e) { console.warn('monitor alarms', e); } // never let alarms stop the tick
   renderOneOff();
   renderMonitorActionsBar();
   _lastHR = v.HR;
@@ -2654,6 +3082,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await requireAuth();
   setDisplayMode(localStorage.getItem(DISPLAY_MODE_LS_KEY) || defaultDisplayModeForDevice());
   document.getElementById('rt-voice-checkbox').checked = _rtVoiceEnabled;
+  document.getElementById('monitor-sound-checkbox').checked = _monitorSoundOn;
   updateRtVoiceStatusLabel();
   // In MCI mode the code is looked up in the incident's own session table,
   // so a code typed on a plain sim_patient.html won't find it. Say which
