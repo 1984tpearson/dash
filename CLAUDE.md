@@ -1734,6 +1734,17 @@ so their docs can't be fetched from there. Paste the model's
     knows that iPad's own speech, so a neighbouring patient's voice reads as a
     question. Options discussed: push-to-talk, sharing the text every patient
     is currently saying across the incident, or close-talk headsets.
+- **Two old AV leftovers in `index.html`, flagged Dec 2026, parked by Tim**
+  (he asked for them on this list, not removed yet):
+  - `#disclaimer-modal` ("Not an Official AV Product") is never opened by
+    anything: `acceptDisclaimer()` only closes it and writes
+    `av_disclaimer_accepted`, which nothing reads. Dead code, and its wording
+    is AV-specific. The temporary `dev_notice.js` notice now covers the
+    general "may be wrong, not clinical guidance" message.
+  - The site footer's copyright paragraph still says "the digital adaptation
+    of AV verbal scenario assessment processes", unconditionally, whatever
+    service pack is active.
+  Ask Tim how he wants each handled before changing either.
 - **Delete the orphaned `hume_evi_config_id` row from `app_config`.** Left
   behind when EVI was removed (see "EVI — evaluated and rejected"); nothing
   reads it any more. Harmless, flagged Nov 2026, deliberately parked by Tim —
