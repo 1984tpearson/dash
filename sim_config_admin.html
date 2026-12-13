@@ -209,7 +209,7 @@ function renderSection() {
   const ownerLine = document.createElement('div');
   ownerLine.className = 'section-owner';
   const meta = sectionMeta[sk];
-  ownerLine.textContent = `Owner: ${schemaSec.owner}` + (meta.customized ? ` · last saved ${new Date(meta.updated_at).toLocaleString()}${meta.updated_by ? ' by ' + meta.updated_by : ''}` : ' · using shipped defaults (never saved)');
+  ownerLine.textContent = `Owner: ${schemaSec.owner}` + (meta.customized ? ` · last saved ${new Date(meta.updated_at).toLocaleString()}${meta.updated_by ? ' by ' + (meta.updated_by === (_userSession && _userSession.user && _userSession.user.id) ? 'you' : 'another admin') : ''}` : ' · using shipped defaults (never saved)');
   content.appendChild(ownerLine);
 
   (schemaSec.readonlyNotes || []).forEach(note => {
@@ -630,7 +630,8 @@ async function saveSection(sk) {
       section_key: sk,
       value: workingData[sk],
       updated_at: new Date().toISOString(),
-      updated_by: (_userSession && _userSession.user && _userSession.user.email) || 'admin'
+      // A user id, not an email: sim_config is publicly readable.
+      updated_by: (_userSession && _userSession.user && _userSession.user.id) || 'admin'
     };
     await sbFetch('sim_config?on_conflict=section_key', {
       method: 'POST',

@@ -239,8 +239,69 @@
     }).join('');
   }
 
+  // ── Profile photos are private (Dec 2026) ─────────────────────────────
+  // The `avatars` bucket is private, so a stored avatar_url of the
+  // `.../object/public/avatars/<path>` form is only a LOCATOR now — loading it
+  // straight into an <img> fails. avatarSrc() swaps it for a short-lived signed
+  // URL (storage RLS lets a user sign their own photos and an admin sign
+  // anyone's; everyone else gets nothing). Presets (`avatars/<file>` in this
+  // repo) and anything else pass straight through. The stored format is
+  // deliberately unchanged, so the generate-avatar edge function and every
+  // existing profile row keep working.
+  //
+  // avatarImgHtml() is the sync way to render one: it emits a placeholder
+  // <img data-avatar-src> and schedules hydrateAvatars() for the next tick, by
+  // which time the caller has assigned its innerHTML. Anything that renders a
+  // profile photo should go through one of these two, never a raw src.
+  var AVATAR_PATH_MARKERS = ['/object/public/avatars/', '/object/sign/avatars/', '/object/authenticated/avatars/'];
+  function avatarStoragePath(url) {
+    if (!url) return null;
+    for (var i = 0; i < AVATAR_PATH_MARKERS.length; i++) {
+      var idx = url.indexOf(AVATAR_PATH_MARKERS[i]);
+      if (idx >= 0) return decodeURIComponent(url.slice(idx + AVATAR_PATH_MARKERS[i].length).split('?')[0]);
+    }
+    return null;
+  }
+  var _signedAvatarCache = {};
+  async function avatarSrc(url, expiresSec) {
+    if (!url) return '';
+    var path = avatarStoragePath(url);
+    if (!path) return url;
+    var ttl = expiresSec || 3600;
+    var key = path + '|' + ttl;
+    var hit = _signedAvatarCache[key];
+    if (hit && hit.until > Date.now()) return hit.url;
+    try {
+      var res = await _sb.storage.from('avatars').createSignedUrl(path, ttl);
+      if (res.error || !res.data) throw res.error || new Error('no signed url');
+      _signedAvatarCache[key] = { url: res.data.signedUrl, until: Date.now() + (ttl - 60) * 1000 };
+      return res.data.signedUrl;
+    } catch (e) {
+      console.warn('AVNav.avatarSrc: could not sign avatar', e && e.message);
+      return '';
+    }
+  }
+  var _hydrateQueued = false;
+  function hydrateAvatars() {
+    _hydrateQueued = false;
+    document.querySelectorAll('img[data-avatar-src]').forEach(function (img) {
+      var raw = img.getAttribute('data-avatar-src');
+      img.removeAttribute('data-avatar-src');
+      avatarSrc(raw).then(function (src) {
+        if (src) img.src = src;
+        else img.style.visibility = 'hidden';
+      });
+    });
+  }
+  function avatarImgHtml(url, attrs) {
+    if (!url) return '';
+    if (!avatarStoragePath(url)) return '<img src="' + escapeHtml(url) + '" alt=""' + (attrs ? ' ' + attrs : '') + '>';
+    if (!_hydrateQueued) { _hydrateQueued = true; setTimeout(hydrateAvatars, 0); }
+    return '<img data-avatar-src="' + escapeHtml(url) + '" alt=""' + (attrs ? ' ' + attrs : '') + '>';
+  }
+
   function avatarHtmlFor(name, avatarUrl) {
-    if (avatarUrl) return '<img src="' + escapeHtml(avatarUrl) + '" alt="">';
+    if (avatarUrl) return avatarImgHtml(avatarUrl);
     var initials = (name || '').split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).slice(0, 2).join('').toUpperCase() || '?';
     return escapeHtml(initials);
   }
@@ -542,6 +603,11 @@
             '<div class="avnav-form-group"><label>Branch / Location</label><input type="text" id="avnav-settings-branch" maxlength="60"></div>' +
             '<div class="avnav-form-group"><label>🎨 Theme</label><div class="avnav-theme-swatches" id="avnav-theme-swatches">' + swatchesHtml() + '</div></div>' +
             '<button class="avnav-submit-btn" onclick="AVNav.saveSettings()">💾 Save Changes</button>' +
+            '<div id="avnav-delete-account-wrap" style="margin-top:22px;padding-top:14px;border-top:1px solid var(--border)">' +
+              '<label style="display:block;font-size:11px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Delete account</label>' +
+              '<p id="avnav-delete-account-note" style="font-size:12px;color:var(--grey);margin:0 0 10px;line-height:1.45">Permanently removes your account, profile details and photo. Scenarios you made stay in the shared library without your name on them.</p>' +
+              '<button id="avnav-delete-account-btn" onclick="AVNav.deleteMyAccount()" style="padding:8px 14px;border-radius:8px;border:1px solid var(--red);background:transparent;color:var(--red);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit">🗑 Delete my account</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -582,7 +648,7 @@
     var el = document.getElementById(elId);
     if (!el) return;
     if (id.avatarUrl) {
-      el.innerHTML = '<img src="' + id.avatarUrl + '" alt="">';
+      el.innerHTML = avatarImgHtml(id.avatarUrl);
     } else {
       var initials = (id.name || '').split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).slice(0, 2).join('').toUpperCase() || '?';
       el.textContent = initials;
@@ -647,6 +713,19 @@
     document.getElementById('avnav-settings-level').innerHTML = optionsHtml(activeServicePack().levels, rl.level);
     document.getElementById('avnav-settings-branch').value = id.branch;
     renderAvatarInto('avnav-settings-avatar-preview', id);
+    var delBtn = document.getElementById('avnav-delete-account-btn');
+    var delNote = document.getElementById('avnav-delete-account-note');
+    if (delBtn && delNote) {
+      // The delete-account edge function refuses admin accounts (deleting the
+      // only admin would lock everyone out of the admin tools), so say so here
+      // rather than letting the button fail.
+      delBtn.disabled = isAdmin();
+      delBtn.style.opacity = isAdmin() ? '0.5' : '1';
+      delBtn.style.cursor = isAdmin() ? 'not-allowed' : 'pointer';
+      delNote.textContent = isAdmin()
+        ? 'Admin accounts can\'t be deleted from here. Remove the admin role first if you really want to delete this account.'
+        : 'Permanently removes your account, profile details and photo. Scenarios you made stay in the shared library without your name on them.';
+    }
     updateThemeSwatches();
     close();
     document.getElementById('avnav-settings-modal').classList.add('open');
@@ -708,12 +787,8 @@
       renderAvatarInto('avnav-settings-avatar-preview', identity());
       renderAvatarInto('svcnum-avatar-preview', identity());
       if (prevUrl) {
-        var marker = '/object/public/avatars/';
-        var idx = prevUrl.indexOf(marker);
-        if (idx >= 0) {
-          var oldPath = prevUrl.slice(idx + marker.length);
-          _sb.storage.from('avatars').remove([oldPath]).catch(function () {});
-        }
+        var oldPath = avatarStoragePath(prevUrl);
+        if (oldPath) _sb.storage.from('avatars').remove([oldPath]).catch(function () {});
       }
     } catch (e) {
       alert('Avatar upload failed: ' + e.message);
@@ -757,12 +832,8 @@
       document.getElementById('avnav-avatar-picker-modal').classList.remove('open');
       // best-effort cleanup if the previous avatar was an uploaded (not preset) file
       if (prevUrl) {
-        var marker = '/object/public/avatars/';
-        var idx = prevUrl.indexOf(marker);
-        if (idx >= 0) {
-          var oldPath = prevUrl.slice(idx + marker.length);
-          _sb.storage.from('avatars').remove([oldPath]).catch(function () {});
-        }
+        var oldPath = avatarStoragePath(prevUrl);
+        if (oldPath) _sb.storage.from('avatars').remove([oldPath]).catch(function () {});
       }
     } catch (e) {
       alert('Failed to set avatar: ' + e.message);
@@ -888,7 +959,15 @@
       var uuid = _session ? _session.user.id : '';
       var filter = admin ? '' : ('&creator_uuid=eq.' + encodeURIComponent(uuid));
       var rows = await sbFetch('scenarios?is_builtin=eq.false' + filter +
-        '&select=id,title,subtitle,category,creator_name,ai_generated,created_at&order=created_at.desc');
+        '&select=id,title,subtitle,category,creator_uuid,ai_generated,created_at&order=created_at.desc');
+      // Names aren't stored on scenarios any more (they're publicly readable) —
+      // an admin resolves creator_uuid against profiles, which only admins can
+      // read in full.
+      var names = {};
+      if (admin) {
+        var people = await sbFetch('profiles?select=id,display_name');
+        people.forEach(function (p) { names[p.id] = p.display_name; });
+      }
       if (!rows.length) {
         body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--grey)"><div style="font-size:36px;margin-bottom:12px">📋</div><p>No custom scenarios yet.</p></div>';
         return;
@@ -896,7 +975,7 @@
       body.innerHTML = '<p style="font-size:12px;color:var(--grey);margin-bottom:12px">' + rows.length + ' scenario' + (rows.length !== 1 ? 's' : '') + '.</p>' +
         rows.map(function (s) {
           return '<div class="avnav-scenario-item"><div><div class="avnav-scenario-title">' + escapeHtml(s.title) + '</div>' +
-            '<div class="avnav-scenario-sub">' + escapeHtml(s.subtitle || s.category || '') + (admin ? ' · ' + escapeHtml(s.creator_name || 'Unknown') : '') + '</div></div>' +
+            '<div class="avnav-scenario-sub">' + escapeHtml(s.subtitle || s.category || '') + (admin ? ' · ' + escapeHtml(s.creator_uuid === uuid ? 'You' : (names[s.creator_uuid] || 'Deleted or unknown user')) : '') + '</div></div>' +
             '<a class="avnav-scenario-load-btn" href="index.html?id=' + encodeURIComponent(s.id) + '">Load</a>' +
             '<button class="avnav-scenario-delete-btn" onclick="AVNav.deleteScenario(\'' + s.id + '\')">Delete</button></div>';
         }).join('');
@@ -1142,6 +1221,46 @@
     }
   }
 
+  // Delete the signed-in user's own account. Two confirmations (a plain
+  // confirm, then typing DELETE) because nothing about this can be undone.
+  // The work happens server-side in the `delete-account` edge function, which
+  // runs with the service role: removes the user's photos from storage, clears
+  // their personal details out of every table (public.delete_account_data),
+  // then deletes the auth user, which cascades the profile row.
+  async function deleteMyAccount() {
+    if (!_session) { alert('No active session — please reload'); return; }
+    if (isAdmin()) { alert('Admin accounts can\'t be deleted from here.'); return; }
+    var ok = await confirmModal({
+      title: 'Delete your account?',
+      message: 'This permanently deletes your account, your profile details (name, service number, role, branch) and your photo. Scenarios you made stay in the shared library without your name on them. This can\'t be undone.',
+      confirmLabel: 'Continue',
+      cancelLabel: 'Keep my account'
+    });
+    if (!ok) return;
+    var typed = window.prompt('Type DELETE to permanently delete your account.');
+    if ((typed || '').trim().toUpperCase() !== 'DELETE') { if (typed !== null) alert('Not deleted — you need to type DELETE.'); return; }
+    var btn = document.getElementById('avnav-delete-account-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
+    try {
+      var sess = (await _sb.auth.getSession()).data.session || _session;
+      var res = await fetch(SUPABASE_URL + '/functions/v1/delete-account', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + sess.access_token, 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' })
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    } catch (e) {
+      alert('Your account was not deleted: ' + e.message);
+      if (btn) { btn.disabled = false; btn.textContent = '🗑 Delete my account'; }
+      return;
+    }
+    localStorage.removeItem('av_guest_mode');
+    try { await _sb.auth.signOut(); } catch (e) { /* the user no longer exists; a failed sign-out is expected */ }
+    alert('Your account has been deleted.');
+    window.location.href = 'login.html';
+  }
+
   async function signOut() {
     localStorage.removeItem('av_guest_mode');
     await _sb.auth.signOut();
@@ -1233,6 +1352,9 @@
     saveEditUser: saveEditUser,
     deleteScenario: deleteScenario,
     signOut: signOut,
+    deleteMyAccount: deleteMyAccount,
+    avatarSrc: avatarSrc,
+    avatarImgHtml: avatarImgHtml,
     refreshProfile: refreshProfile,
     applyTheme: applyTheme,
     setServicePack: setServicePack,

@@ -754,10 +754,10 @@ function toRow(s){
     treatment_als:s.treatment_als||[],treatment_mica:s.treatment_mica||[],
     life_threats:s.life_threats||[],kq:s.kq||[],
     patient_meta:s.patient_meta||{},
-    creator_uuid:s.creator_uuid||id.uuid,creator_name:s.creator_name||id.name||'Anonymous',
-    creator_avatar_url:s.creator_avatar_url||id.avatarUrl||'',
-    creator_role:s.creator_role||id.avRole||'',
-    creator_level:s.creator_level||id.level||'',
+    // Only the creator's uuid goes on a scenario (they're publicly readable);
+    // name/photo/role/level live in profiles. See personFor() in index.html.
+    creator_uuid:s.creator_uuid||id.uuid,
+    creator_name:null,creator_avatar_url:null,creator_role:null,creator_level:null,
     ai_generated:!!s.ai_generated,is_builtin:false,
     origin_pack:s.origin_pack||'none',pack_overlays:s.pack_overlays||{}};
 }

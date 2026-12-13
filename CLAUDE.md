@@ -1807,6 +1807,32 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Gotchas
 
+- **People's details live ONLY in `profiles` (Dec 2026).** `scenarios`,
+  `mci_scenarios`, `mci_incidents`, `scenario_corrections` and `sim_config`
+  are readable by anyone with the public key, so they carry just the
+  person's uuid (`creator_uuid`, `corrected_by_uuid`, `updated_by` = user
+  id). The old `creator_name/_avatar_url/_role/_level` and
+  `corrected_by_name/_svcnum` columns are kept but blanked, and a trigger
+  (`strip_shared_row_personal_details`) keeps them blank; the old values are
+  in the admin-only `personal_details_archive`. Displays show "you" for your
+  own rows; admins resolve names through `profiles`
+  (`loadPeopleDirectory()` / `personFor()` in index.html); everyone else
+  sees no person. **Never copy a name, photo, role, level, service number or
+  email onto a shared row again.**
+- **The `avatars` bucket is private.** Stored `avatar_url`s keep the old
+  public-URL form purely as a locator; always render through
+  `AVNav.avatarSrc(url)` (signed URL, cached) or `AVNav.avatarImgHtml(url)`,
+  never as a raw `<img src>`. You can sign your own photo, an admin anyone's.
+  Presets (non-bucket URLs) pass through unchanged.
+- **Backfill UPDATEs on `scenarios` bump `updated_at`** (trigger
+  `scenarios_updated_at`), which invalidates every cached sim timeline.
+  Disable that trigger around bulk data fixes.
+- **Delete account:** Settings → Delete my account → edge function
+  `delete-account` (removes `avatars/<uid>/*`, calls service-role-only
+  `delete_account_data(uuid)`, then deletes the auth user). Admins are
+  refused. Scenarios they made stay in the library, unattributed. Add any new
+  table holding a user id to `delete_account_data`.
+
 - **Temporary "in development" notice — `dev_notice.js` (added Dec 2026).**
   Every page except the `scenario.html` redirect stub loads
   `<script src="dev_notice.js"></script>` in its `<head>`. It shows a small

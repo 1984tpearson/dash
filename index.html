@@ -1784,6 +1784,56 @@ function canEdit(scenario) {
   const { uuid } = getIdentity();
   return isAdmin() || scenario.creator_uuid === uuid;
 }
+
+// ── Who made a shared row (Dec 2026) ─────────────────────────────────
+// Scenarios, MCI incidents and corrections are publicly readable, so they no
+// longer carry anyone's name, photo, role/level or service number — only the
+// creator's uuid. The old creator_name/creator_avatar_url/creator_role/
+// creator_level and corrected_by_name/corrected_by_svcnum columns are blanked
+// by a database trigger on every write. Profiles are the one place those
+// details live (RLS: own row or admin). So: your own rows show "you"; an
+// admin resolves anyone through profiles; everyone else sees no person.
+let _peopleById = {};
+async function loadPeopleDirectory() {
+  _peopleById = {};
+  if (!isAdmin()) return;
+  try {
+    const rows = await sbFetch('profiles?select=id,display_name,svc_num,av_role,level,avatar_url');
+    rows.forEach(r => { _peopleById[r.id] = r; });
+  } catch (e) { console.warn('loadPeopleDirectory failed:', e.message); }
+}
+function personFor(uuid) {
+  if (!uuid) return null;
+  const me = getIdentity();
+  if (me.uuid && uuid === me.uuid) {
+    return { me: true, name: me.name, avRole: me.avRole, level: me.level, avatarUrl: me.avatarUrl, svcNum: me.svcNum };
+  }
+  const p = _peopleById[uuid];
+  if (!p) return null;
+  return { me: false, name: p.display_name || 'Unnamed user', avRole: p.av_role || '', level: p.level || '', avatarUrl: p.avatar_url || '', svcNum: p.svc_num || '' };
+}
+function escPerson(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function personBadgeHtml(s) {
+  if (s.is_builtin) return '';
+  const p = personFor(s.creator_uuid);
+  if (!p) return '';
+  return `<span class="si-badge" style="background:#EBF5FB;color:var(--blue);border:1px solid #AED6F1">${p.me ? 'You' : escPerson(p.name)}</span>`;
+}
+// Who made a correction, for display. Names/service numbers are no longer
+// stored on scenario_corrections (anyone can read that table) — only
+// corrected_by_uuid. withSvc adds the service number, which only an admin
+// (or you, for your own) ever has.
+function correctionByText(c, withSvc) {
+  const p = personFor(c && c.corrected_by_uuid);
+  if (!p) return 'another user';
+  if (p.me) return 'you';
+  return p.name + (withSvc ? ` (${p.svcNum || 'no ID'})` : '');
+}
+function avatarImg(url) {
+  if (!url) return '';
+  if (window.AVNav && AVNav.avatarImgHtml) return AVNav.avatarImgHtml(url);
+  return /\/object\/(public|sign|authenticated)\/avatars\//.test(url) ? '' : `<img src="${escPerson(url)}" alt="">`;
+}
 async function saveSvcNum(svcNum) {
   const uuid = _authSession?.user?.id;
   if (!uuid) return;
@@ -1858,10 +1908,12 @@ function toRow(s, overrides = {}) {
     life_threats: s.life_threats || [],
     kq:           s.kq || [],
     creator_uuid: s.creator_uuid || getIdentity().uuid,
-    creator_name: s.creator_name || getIdentity().name || 'Anonymous',
-    creator_avatar_url: s.creator_avatar_url || getIdentity().avatarUrl || '',
-    creator_role: s.creator_role || getIdentity().avRole || '',
-    creator_level: s.creator_level || getIdentity().level || '',
+    // Personal details are never copied onto a (publicly readable) scenario —
+    // see personFor(). Sent as null so saving an old row clears them too.
+    creator_name: null,
+    creator_avatar_url: null,
+    creator_role: null,
+    creator_level: null,
     ai_generated: !!s.ai_generated,
     is_builtin:   !!s.is_builtin,
     ...overrides
@@ -1902,10 +1954,6 @@ function fromRow(r) {
     life_threats: r.life_threats || [],
     kq:           r.kq || [],
     creator_uuid: r.creator_uuid,
-    creator_name: r.creator_name,
-    creator_avatar_url: r.creator_avatar_url || '',
-    creator_role: r.creator_role || '',
-    creator_level: r.creator_level || '',
     ai_generated: r.ai_generated,
     is_builtin:   r.is_builtin,
     custom:       !r.is_builtin,
@@ -1923,7 +1971,7 @@ async function seedBuiltinsIfNeeded() {
     const existingIds = new Set(existing.map(r => String(r.id)));
     const toInsert = SCENARIOS
       .filter(s => !existingIds.has(String(s.id)))
-      .map(s => toRow(s, { is_builtin: true, creator_uuid: ADMIN_UUID, creator_name: 'AV Trainer (Built-in)' }));
+      .map(s => toRow(s, { is_builtin: true, creator_uuid: ADMIN_UUID }));
     if (toInsert.length === 0) return;
     // Insert in batches of 10
     for (let i = 0; i < toInsert.length; i += 10) {
@@ -2109,7 +2157,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const avEl = document.getElementById('svcnum-avatar-preview');
     if (avEl) {
       if (_authProfile?.avatar_url) {
-        avEl.innerHTML = '<img src="' + _authProfile.avatar_url + '" style="width:100%;height:100%;object-fit:cover">';
+        avEl.innerHTML = (window.AVNav && AVNav.avatarImgHtml) ? AVNav.avatarImgHtml(_authProfile.avatar_url, 'style="width:100%;height:100%;object-fit:cover"') : '';
       } else {
         const nm = session.user.user_metadata?.full_name || session.user.email || '';
         avEl.textContent = nm.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
@@ -2131,6 +2179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 async function initApp() {
   showToast('☁️ Loading scenarios…', 3000);
+  await loadPeopleDirectory();
   await seedBuiltinsIfNeeded();
 
   // Single cloud fetch — populates both customScenarios and _cloudScenarios
@@ -3130,7 +3179,7 @@ function openSubcategoryScreen(categoryKey, subcategoryKey) {
   const scenarioItems = sorted.map(s => {
     const aiBadge = s.ai_generated ? '<span class="si-badge ai">AI</span>' : '';
     const customBadge = (!s.is_builtin && !s.ai_generated) ? '<span class="si-badge custom">Custom</span>' : '';
-    const nameBadge = (s.creator_name && !s.is_builtin) ? `<span class="si-badge" style="background:#EBF5FB;color:var(--blue);border:1px solid #AED6F1">${s.creator_name}</span>` : '';
+    const nameBadge = personBadgeHtml(s);
     return `<div class="subcat-scenario-item" onclick="scenarioLinkClick(event,'${s.id}')">
       <div class="ssi-title">${s.title || 'Untitled'}</div>
       <div class="ssi-sub">${s.subtitle || s.cpg || ''}</div>
@@ -3181,7 +3230,7 @@ function openCategoryScreenFiltered(categoryKey, subcategoryKey, scenarioType) {
     ? sorted.map(s => {
         const aiBadge    = s.ai_generated ? '<span class="si-badge ai">AI</span>' : '';
         const customBadge = (!s.is_builtin && !s.ai_generated) ? '<span class="si-badge custom">Custom</span>' : '';
-        const nameBadge  = (s.creator_name && !s.is_builtin) ? `<span class="si-badge" style="background:#EBF5FB;color:var(--blue);border:1px solid #AED6F1">${s.creator_name}</span>` : '';
+        const nameBadge  = personBadgeHtml(s);
         return `<div class="subcat-scenario-item" onclick="scenarioLinkClick(event,'${s.id}')">
           <div class="ssi-title">${s.title || 'Untitled'}</div>
           <div class="ssi-sub">${s.subtitle || s.cpg || ''}</div>
@@ -3655,15 +3704,17 @@ function renderScenario(s) {
       ${s.custom&&!s.ai_generated?'<span class="badge custom-badge">Custom</span>':''}
       ${s._edited?'<span class="badge" style="background:#16A085">✎ Edited</span>':''}
     </div>
-    ${(isCustom && s.creator_uuid) ? (() => {
-      const roleLabel = {CI:'Clinical Instructor',PE:'Paramedic Educator',GAP:'Graduate Ambulance Paramedic',CSO:'Clinical Support Officer',Other:'Other'}[s.creator_role] || s.creator_role || '';
-      const levelLabel = s.creator_level || '';
-      const meta = [roleLabel, levelLabel].filter(Boolean).join(' · ');
-      const initials = (s.creator_name || '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0,2).join('').toUpperCase() || '?';
-      const avatarClickable = s.creator_avatar_url ? ` onclick="openCreatorAvatarLightbox('${s.creator_avatar_url}','${(s.creator_name||'').replace(/'/g,"\\'")}')" style="cursor:zoom-in"` : '';
+    ${(isCustom && personFor(s.creator_uuid)) ? (() => {
+      // Only ever you (your own scenario) or, for an admin, the creator's
+      // profile — see personFor(). Other viewers get no creator line at all.
+      const p = personFor(s.creator_uuid);
+      const roleLabel = {CI:'Clinical Instructor',PE:'Paramedic Educator',GAP:'Graduate Ambulance Paramedic',CSO:'Clinical Support Officer',Other:'Other'}[p.avRole] || p.avRole || '';
+      const meta = p.me ? '' : [roleLabel, p.level].filter(Boolean).join(' · ');
+      const initials = (p.name || '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0,2).join('').toUpperCase() || '?';
+      const avatarClickable = p.avatarUrl ? ` onclick="openCreatorAvatarLightbox('${s.creator_uuid}')" style="cursor:zoom-in"` : '';
       return `<div class="sh-creator">
-        <div class="sh-creator-avatar"${avatarClickable}>${s.creator_avatar_url ? `<img src="${s.creator_avatar_url}" alt="">` : initials}</div>
-        <div class="sh-creator-text">Created by <strong>${s.creator_name || 'Unknown'}</strong>${meta ? ` — ${meta}` : ''}</div>
+        <div class="sh-creator-avatar"${avatarClickable}>${p.avatarUrl ? avatarImg(p.avatarUrl) : escPerson(initials)}</div>
+        <div class="sh-creator-text">Created by <strong>${p.me ? 'you' : escPerson(p.name)}</strong>${meta ? ` — ${escPerson(meta)}` : ''}</div>
       </div>`;
     })() : ''}
     ${isCustom && hasAvLegalPack()?'<div class="ai-disclaimer">⚠️ Custom scenario — verify all clinical content against current AV CPGs before use.</div>':''}
@@ -6297,12 +6348,11 @@ async function saveEditedScenario() {
   };
 
   // Preserve creator info — only update if we own it, or make a clone
-  const { uuid, name } = getIdentity();
+  const { uuid } = getIdentity();
   if (!canEdit(orig)) {
     // Not owner — clone as new scenario instead of overwriting
     edited.id = 'custom_' + Date.now();
     edited.creator_uuid = uuid;
-    edited.creator_name = name || 'Anonymous';
     edited._clonedFrom = orig.id;
     edited.is_builtin = false;
     edited.custom = true;
@@ -6317,7 +6367,6 @@ async function saveEditedScenario() {
   } else {
     // Owner — update in place
     edited.creator_uuid = orig.creator_uuid || uuid;
-    edited.creator_name = orig.creator_name || name;
     try {
       await updateScenarioInCloud(edited);
       const existingIdx = customScenarios.findIndex(s => String(s.id) === String(edited.id));
@@ -6672,13 +6721,16 @@ function openECGLightbox(src, label) {
 function closeECGLightbox() {
   document.getElementById('ecg-lightbox').classList.remove('open');
 }
-function openCreatorAvatarLightbox(src, name) {
+async function openCreatorAvatarLightbox(creatorUuid) {
+  const p = personFor(creatorUuid);
   const lb = document.getElementById('ecg-lightbox');
   const lbImg = document.getElementById('ecg-lightbox-img');
   const lbLabel = document.getElementById('ecg-lightbox-label');
-  if (!lb || !lbImg) return;
+  if (!p || !p.avatarUrl || !lb || !lbImg) return;
+  const src = (window.AVNav && AVNav.avatarSrc) ? await AVNav.avatarSrc(p.avatarUrl) : '';
+  if (!src) return;
   lbImg.src = src;
-  if (lbLabel) lbLabel.textContent = name || '';
+  if (lbLabel) lbLabel.textContent = p.me ? 'You' : (p.name || '');
   lb.classList.add('open');
 }
 
@@ -7004,7 +7056,7 @@ function injectFlagButtons() {
     if (corr) {
       const lbl = document.createElement('span');
       lbl.className = 'correction-edited-label';
-      lbl.title = `Corrected by ${corr.corrected_by_name}${corr.comment ? ': "'+corr.comment+'"' : ''} — click to view`;
+      lbl.title = `Corrected by ${correctionByText(corr)}${corr.comment ? ': "'+corr.comment+'"' : ''} — click to view`;
       lbl.textContent = '(edited)';
       lbl.onclick = (e) => { e.stopPropagation(); openCorrectionPopover(fieldKey, fieldLabel, origValue, el, corr); };
       el.appendChild(lbl);
@@ -7273,7 +7325,9 @@ function openCorrectionPopover(fieldKey, fieldLabel, originalValue, anchorEl, ex
 
   document.getElementById('cp-field-label').textContent = fieldLabel;
   document.getElementById('cp-orig-val').textContent = originalValue || '(empty)';
-  document.getElementById('cp-by-label').textContent = `Submitting as: ${id.name || 'Unknown'} (${id.svcNum || 'no ID'})`;
+  document.getElementById('cp-by-label').textContent = id.uuid
+    ? 'Your name and service number are not shown to other users.'
+    : 'Sign in to flag an error.';
 
   const editSec = document.getElementById('cp-edit-section');
   const viewSec = document.getElementById('cp-view-section');
@@ -7337,7 +7391,7 @@ function openCorrectionPopover(fieldKey, fieldLabel, originalValue, anchorEl, ex
     document.getElementById('cp-title').textContent = '✏️ Edit Correction';
     textEl.value = existingCorr.corrected_value;
     document.getElementById('cp-comment').value = existingCorr.comment || '';
-    document.getElementById('cp-view-by').textContent = `${existingCorr.corrected_by_name} (${existingCorr.corrected_by_svcnum})`;
+    document.getElementById('cp-view-by').textContent = correctionByText(existingCorr, true);
     editSec.style.display = 'block';
     viewSec.style.display = 'block';
     saveBtn.textContent = '💾 Update Correction';
@@ -7412,8 +7466,6 @@ async function saveCorrection() {
       original_value: originalValue,
       corrected_value: newVal,
       comment: comment || null,
-      corrected_by_name: id.name || 'Unknown',
-      corrected_by_svcnum: id.svcNum || '',
       corrected_by_uuid: id.uuid,
       status: 'active'
     };
@@ -7423,7 +7475,7 @@ async function saveCorrection() {
       await sbFetch(`scenario_corrections?id=eq.${correctionId}`, {
         method: 'PATCH',
         prefer: 'return=representation',
-        body: JSON.stringify({ corrected_value: newVal, comment: comment || null, corrected_by_name: id.name||'Unknown', corrected_by_svcnum: id.svcNum||'', timestamp: new Date().toISOString() })
+        body: JSON.stringify({ corrected_value: newVal, comment: comment || null, corrected_by_uuid: id.uuid, timestamp: new Date().toISOString() })
       });
     } else {
       await sbFetch('scenario_corrections', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(payload) });
@@ -7561,7 +7613,7 @@ function renderCorrectionsList() {
         <span class="corr-new-val">${formatCorrectionValue(c.field_key, c.corrected_value)}</span>
       </div>
       ${c.comment ? `<div class="corr-comment">"${c.comment}"</div>` : ''}
-      <div class="corr-meta">By ${c.corrected_by_name} (${c.corrected_by_svcnum||'no ID'}) · ${dt}</div>
+      <div class="corr-meta">By ${escPerson(correctionByText(c, true))} · ${dt}</div>
     </div>`;
   }).join('');
 }

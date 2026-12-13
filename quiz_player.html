@@ -363,7 +363,9 @@ async function joinRoom() {
     _room = rooms[0];
     applyQuizTheme(_room.theme_primary, _room.theme_secondary, _room.theme_tertiary, _room.theme_quaternary);
     const name = isGuestSession ? guestName : ((_profile && _profile.display_name) || _session.user.email);
-    const avatarUrl = (_profile && _profile.avatar_url) || null;
+    // Profile photos are private: share a 24h signed link with the room
+    // (only room members can read quiz_players), never the stored locator.
+    const avatarUrl = (_profile && _profile.avatar_url && window.AVNav && AVNav.avatarSrc) ? ((await AVNav.avatarSrc(_profile.avatar_url, 86400)) || null) : null;
     const rows = await sbFetch(`quiz_players?on_conflict=room_id,user_id`, { method:'POST',
       headers:{ 'Prefer':'resolution=merge-duplicates,return=representation' },
       body: JSON.stringify({ room_id:_room.id, user_id:_session.user.id, name, avatar_url:avatarUrl }) });

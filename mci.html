@@ -420,7 +420,14 @@ async function showHome() {
     <div class="section-label">Incidents</div>
     <div class="card" id="inc-list"><span class="muted">Loading…</span></div>`;
   try {
-    const rows = await sbFetch('mci_incidents?select=id,title,roster,created_at,creator_name&order=created_at.desc&limit=50');
+    const rows = await sbFetch('mci_incidents?select=id,title,roster,created_at,creator_uuid&order=created_at.desc&limit=50');
+    // Names aren't stored on incidents (the table is publicly readable); this
+    // page is admin-only, and admins can read profiles, so resolve them here.
+    const names = {};
+    try {
+      (await sbFetch('profiles?select=id,display_name')).forEach(p => { names[p.id] = p.display_name; });
+    } catch (e) { /* names are a nicety; the list still works without them */ }
+    const who = uuid => !uuid ? '' : (uuid === _authSession?.user?.id ? 'you' : (names[uuid] || ''));
     const el = document.getElementById('inc-list');
     if (!rows.length) { el.innerHTML = '<span class="muted">No incidents yet.</span>'; return; }
     el.innerHTML = rows.map(r => {
@@ -428,7 +435,7 @@ async function showHome() {
       const dev = roster.filter(p => p.kind === 'device').length;
       return `<div class="inc-item" onclick="showIncident('${esc(r.id)}')">
         <div><div class="t">${esc(r.title || 'Untitled incident')}</div>
-        <div class="s">${roster.length} patients · ${dev} on devices · ${new Date(r.created_at).toLocaleDateString()}${r.creator_name ? ' · ' + esc(r.creator_name) : ''}</div></div>
+        <div class="s">${roster.length} patients · ${dev} on devices · ${new Date(r.created_at).toLocaleDateString()}${who(r.creator_uuid) ? ' · ' + esc(who(r.creator_uuid)) : ''}</div></div>
         <span class="go">Open →</span></div>`;
     }).join('');
   } catch (e) {
@@ -722,7 +729,7 @@ async function generatePatients() {
         title: d.title.trim() || 'Untitled incident', scene: d.scene, triage_system: d.triage_system,
         roster: d.roster.map(stripRosterForSave),
         creator_uuid: _authSession?.user?.id || null,
-        creator_name: (_authProfile && _authProfile.display_name) || _authSession?.user?.email || null
+        creator_name: null
       })
     });
     draft = null;
@@ -868,7 +875,7 @@ function mciScenarioRow(s, id, incidentId, slot, isAv) {
     rsa: s.rsa || {}, ra: s.ra || {}, ps_exposure: s.ps_exposure || '', social: s.social || '',
     secondary_survey: s.secondary_survey || {}, flags: s.flags || [], ddx: s.ddx || [], provisional: s.provisional || '',
     life_threats: s.life_threats || [], kq: s.kq || [], patient_meta: s.patient_meta || {},
-    creator_uuid: _authSession?.user?.id || '', creator_name: (_authProfile && _authProfile.display_name) || _authSession?.user?.email || 'Anonymous',
+    creator_uuid: _authSession?.user?.id || '', creator_name: null, creator_avatar_url: null, creator_role: null, creator_level: null,
     ai_generated: true, is_builtin: false, origin_pack: isAv ? 'av' : 'none', pack_overlays: {}
   };
 }

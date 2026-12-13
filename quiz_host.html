@@ -731,7 +731,9 @@ function resetGenProgress() {
 
 async function joinHostAsPlayer() {
   const hName = (_profile && _profile.display_name) || _session.user.email;
-  const hAvatar = (_profile && _profile.avatar_url) || null;
+  // Profile photos are private: share a 24h signed link with the room
+  // (only room members can read quiz_players), never the stored locator.
+  const hAvatar = (_profile && _profile.avatar_url && window.AVNav && AVNav.avatarSrc) ? ((await AVNav.avatarSrc(_profile.avatar_url, 86400)) || null) : null;
   const hprows = await sbFetch(`quiz_players?on_conflict=room_id,user_id`, { method:'POST',
     headers:{ 'Prefer':'resolution=merge-duplicates,return=representation' },
     body: JSON.stringify({ room_id:_room.id, user_id:_session.user.id, name:hName, avatar_url:hAvatar }) });
