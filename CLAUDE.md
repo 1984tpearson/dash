@@ -1796,6 +1796,20 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Gotchas
 
+- **Temporary "in development" notice — `dev_notice.js` (added Dec 2026).**
+  Every page except the `scenario.html` redirect stub loads
+  `<script src="dev_notice.js"></script>` in its `<head>`. It shows a small
+  fixed badge (bottom-left, `pointer-events:none` so it never blocks taps)
+  and a first-load notice that must be acknowledged once per browser
+  (`localStorage.dash_dev_notice_ack`; bump `NOTICE_VERSION` to re-show it
+  everywhere). Printed output gets the same notice as a line at the top via
+  CSS `::before` on `#summary-inner` / `#debrief-inner` / `body`, so it
+  survives those sheets being rebuilt with `innerHTML`. It skips itself inside
+  a same-origin iframe (`sim_combo.html`). All wording lives at the top of
+  that file. **Any new page must include it too** until Tim says dash is
+  ready. To remove: set `ENABLED = false`, or delete the file and grep out the
+  `dev_notice.js` script lines.
+
 - **Existing scenarios are NOT precious — never bend code to fit them.**
   Per Tim: the scenario library is disposable and cheaply regenerated. Do
   not add backfills, migrations, compatibility shims, or defensive
