@@ -1622,8 +1622,11 @@ function setRhythm(key, _bpmOverride, _bbbOverride){
     stripState.deg1PR = state.deg1PR;
   }
   _nY=0; _nV=0;
-  LEAD_LAYOUT.forEach(n=>{spikeData[n].fill(0);});
-  spikeData['strip'].fill(0);
+  // Don't clear spikeData here: like traceData, it belongs to the columns it
+  // was drawn with. Clearing it wiped pacer ticks (and shock artifacts) off
+  // the whole strip on a rhythm change; they now scroll off as the sweep
+  // overwrites them. Pending spikeA/spikeV flags are already dropped above by
+  // makeState(), so no stray tick lands after the switch.
 
   const r=RHYTHMS[key];
   clearInterval(afHRInterval);
