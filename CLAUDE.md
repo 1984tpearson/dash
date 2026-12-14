@@ -1745,6 +1745,11 @@ so their docs can't be fetched from there. Paste the model's
     of AV verbal scenario assessment processes", unconditionally, whatever
     service pack is active.
   Ask Tim how he wants each handled before changing either.
+- **Drop AV guideline matching (Tim, Dec 2026). Not started.** In AV mode
+  the AI links each scenario to a primary AV CPG and several secondary ones.
+  That is too hard to keep current as AV updates its guidelines, and Tim
+  wants to step away from it. Replace the matching with one plain line:
+  "Refer to AV CPGs for current recommended management."
 - **Delete the orphaned `hume_evi_config_id` row from `app_config`.** Left
   behind when EVI was removed (see "EVI — evaluated and rejected"); nothing
   reads it any more. Harmless, flagged Nov 2026, deliberately parked by Tim —
