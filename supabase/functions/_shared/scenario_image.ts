@@ -50,7 +50,10 @@ export type Scenario = {
 };
 
 export async function getAnthropicKey(supabase: SupabaseClient) {
-  // Same source the client uses (getAnthropicKeyForKQ in index.html).
+  // The ANTHROPIC_API_KEY Edge Function secret. The app_config read below is
+  // a temporary fallback until that secret is set; it goes at cleanup.
+  const fromEnv = Deno.env.get("ANTHROPIC_API_KEY");
+  if (fromEnv) return fromEnv;
   const { data: cfg, error: cfgErr } = await supabase
     .from("app_config")
     .select("value")

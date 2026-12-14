@@ -5,8 +5,9 @@
 // once), so there is one copy of the timeline prompt's user message, the
 // offsets-to-overrides conversion and the session row shape.
 //
+// Claude calls go through DashAI.messages() (dash_ai.js, loaded by the host
+// page), so no key is involved here.
 // Everything page-specific arrives in `env`:
-//   getAnthropicKey()            -> key string
 //   sbFetch(path, opts)          -> PostgREST helper ({method, body, prefer})
 //   tables                       -> { sessions, timelines } (SIM_TABLES)
 //   models                       -> { sonnet, haiku }
@@ -117,7 +118,6 @@ var ORIENTATION_PROFILE_PROMPT = "You are setting up a paramedic training patien
 async function generateSimTimeline(scenario, guidance, env) {
   const startingVitals = parseScenarioVitals(scenario);
   const startingRhythm = parseScenarioStartingRhythm(scenario);
-  const apiKey = await env.getAnthropicKey();
   const aiModel = env.models.sonnet;
 
   const systemPrompt = env.prompts.untreated;
@@ -147,9 +147,8 @@ Assessor guidance for this projection: ${guidance}
 This comes from the instructor, who reviewed an earlier projection of this scenario and judged it clinically wrong. Follow it — it overrides your own judgement about the pace, severity and endpoint of the course — while still obeying every output-format and arrest-cascade rule above. It does not change the diagnosis or the starting vitals.`
     : userPrompt;
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await DashAI.messages({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify({ model: aiModel, ...env.thinkingFor(aiModel), max_tokens: 4096, system: systemPrompt, messages: [{ role: 'user', content: userPromptFinal }] })
   });
   if (!response.ok) { const e = await response.json().catch(() => ({})); throw new Error(e.error?.message || `Anthropic API error ${response.status}`); }
@@ -210,7 +209,6 @@ This comes from the instructor, who reviewed an earlier projection of this scena
 // Failure returns {} and V4 then simply runs unscripted.
 async function buildOrientationProfile(scenario, env) {
   try {
-    const apiKey = await env.getAnthropicKey();
     const userPrompt = `Patient: ${(scenario.patient_meta && scenario.patient_meta.name) || 'unnamed'}, age ${(scenario.patient_meta && scenario.patient_meta.age) != null ? scenario.patient_meta.age : 'unknown'}, ${(scenario.patient_meta && scenario.patient_meta.gender) || 'unspecified'}
 Scenario: ${scenario.title || ''}
 Provisional diagnosis: ${scenario.provisional || 'unspecified'}
@@ -220,9 +218,8 @@ Where they were found / what they told the crew: ${scenario.arrival_hx || scenar
 Actual time of day in the scenario: ${(scenario.vitals && scenario.vitals.TimeOfDay) || 'unspecified'}
 
 Decide this patient's fixed disorientation picture.`;
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await DashAI.messages({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify({ model: env.models.haiku, ...env.thinkingFor(env.models.haiku), max_tokens: 400, system: env.prompts.orientation, messages: [{ role: 'user', content: userPrompt }] })
     });
     if (!res.ok) return {};

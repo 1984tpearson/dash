@@ -238,6 +238,7 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
 <script src="dev_notice.js"></script>
+<script src="dash_ai.js"></script>
 </head>
 <body>
 
@@ -330,23 +331,12 @@ async function sbFetch(path, opts = {}) {
 }
 function isAdmin() { return (_authProfile && _authProfile.role === 'admin') || (_authSession && _authSession.user.id === ADMIN_UUID); }
 function isAvPack() { const p = (window.AVNav && AVNav.getServicePack) ? AVNav.getServicePack() : null; return !!(p && p.legal); }
-let _cachedAnthropicKey = null;
-async function getAnthropicKey() {
-  if (_cachedAnthropicKey) return _cachedAnthropicKey;
-  // app_config is readable by the anon role ONLY (its RLS policy names anon,
-  // not authenticated), so this must go with the anon key like generator.html
-  // does. Sent with the signed-in token it returns no rows, not an error.
-  const rows = await sbFetch('app_config?key=eq.anthropic_api_key&select=value', { anon: true }).catch(() => []);
-  if (rows[0] && rows[0].value) return (_cachedAnthropicKey = rows[0].value);
-  throw new Error('AI generation is temporarily unavailable. Please contact the administrator.');
-}
 // One non-streamed Messages call returning parsed JSON. Thinking off via the
 // shared table (see CLAUDE.md on thinking eating max_tokens); refusals named.
 async function callClaudeJSON({ system, user, maxTokens, label }) {
   const model = AVNav.MODEL_SONNET;
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await DashAI.messages({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': await getAnthropicKey(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify({ model, max_tokens: maxTokens, ...AVNav.thinkingFor(model), system, messages: [{ role: 'user', content: user }] })
   });
   const data = await res.json().catch(() => ({}));
@@ -1653,7 +1643,7 @@ async function simPrompts() {
 }
 async function prepEnv() {
   return {
-    getAnthropicKey, sbFetch, tables: MCI_TABLES,
+    sbFetch, tables: MCI_TABLES,
     models: { sonnet: AVNav.MODEL_SONNET, haiku: AVNav.MODEL_HAIKU },
     thinkingFor: AVNav.thinkingFor, declineReason: AVNav.declineReason,
     onUsage: (model, usage, label) => {

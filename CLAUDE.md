@@ -25,7 +25,9 @@ is not dead code; don't remove it in a cleanup sweep.
 
 Backend is Supabase (`sim_sessions`, `scenarios`, `scenario_sim_timelines`
 tables; anon key is hardcoded client-side, this is a training tool not a
-security boundary). Three edge functions exist (`generate-avatar`,
+security boundary). The anon key being public is fine; **the AI and voice
+keys are not** — see the Gotchas entry "AI and voice keys never reach a
+browser". Three edge functions exist (`generate-avatar`,
 `generate-featured-blurb`, `generate-popular-blurb`) — all unrelated to the
 sim engine below; the latter two are covered in their own section further
 down.
@@ -594,7 +596,7 @@ Where Aura-2 reads text flatly, Octave is an LLM-based TTS that interprets the
 text semantically and *acts* it, and takes a plain-English acting instruction
 per utterance on top. It streams MP3 at comparable latency, so it reuses
 `playStreamedMp3` unchanged, and costs roughly a quarter of Aura-2 per
-character. Selected purely by whether `app_config` has a `hume_api_key` row —
+character. Selected purely by whether the `HUME_API_KEY` Edge Function secret is set (the `hume` function's `op=status`) —
 absent it, nothing in this path runs and Realtime Voice behaves exactly as
 before, which is what makes it safe to A/B on one scenario.
 - `fetchHumeSpeech()` posts to `/v0/tts/stream/file` with **`instant_mode`**,
@@ -1807,6 +1809,34 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Gotchas
 
+- **AI and voice keys never reach a browser (Dec 2026).** The Anthropic,
+  Deepgram and Hume keys live ONLY as Edge Function secrets
+  (`ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `HUME_API_KEY`). Pages call them
+  through `dash_ai.js` (`window.DashAI`), which every AI page loads right
+  after `dev_notice.js`:
+  - `DashAI.messages(init, { purpose })` replaces
+    `fetch('https://api.anthropic.com/v1/messages', init)` and returns the
+    same Response (streaming included). It sends the body to the `ai`
+    function; any headers in `init` are ignored. `purpose: 'generate'` marks
+    the generator's main call, which the function limits to 5 a day for
+    non-admins by counting `ai_usage_log`.
+  - `DashAI.deepgramToken()` gets a 30-second Deepgram token from
+    `deepgram-token`; the socket opens with `['bearer', token]`.
+  - `DashAI.humeConfigured()`, `humeVoices(query)`, `humeTts(body)` go
+    through `hume`.
+  - The functions (gate in `supabase/functions/_shared/dash_gate.ts`) let in
+    a signed-in user, or a guest patient device that has called
+    `DashAI.setSessionCode(code)` for a live, unended session under 12 h
+    old. Session callers get small `max_tokens` and no tools.
+  - **Never add a key to `app_config` or any page again.** A new AI page
+    loads `dash_ai.js` and uses `DashAI.messages`.
+  - Transition (remove once done): `dash_gate.ts`'s `secret()` and
+    `scenario_image.ts`'s `getAnthropicKey()` still fall back to the old
+    `app_config` rows when a secret is missing. Cleanup after go-live:
+    delete the three key rows and `hume_evi_config_id` from `app_config`,
+    drop its anon read policy, remove both fallbacks, redeploy
+    `generate-featured-blurb` / `generate-popular-blurb`, and revoke the
+    old keys.
 - **People's details live ONLY in `profiles` (Dec 2026).** `scenarios`,
   `mci_scenarios`, `mci_incidents`, `scenario_corrections` and `sim_config`
   are readable by anyone with the public key, so they carry just the

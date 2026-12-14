@@ -36,25 +36,12 @@
  *   cpg/additional_cpgs fields use, so index.html renders it as a small
  *   AI-suggested extra rather than an equally-weighted second primary.
  *
- * Both read the Anthropic key from Supabase app_config directly (same
- * query every AI call site in this codebase uses) rather than depending
- * on either host page's own cached-key variable.
+ * Both call Claude through DashAI.messages() (dash_ai.js, which the host
+ * page loads), so no key is involved here.
  */
 (function () {
   'use strict';
 
-  var _cachedKey = null;
-  async function _getAnthropicKey() {
-    if (_cachedKey) return _cachedKey;
-    var res = await fetch(SUPABASE_URL + '/rest/v1/app_config?key=eq.anthropic_api_key&select=value', {
-      headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
-    });
-    if (res.ok) {
-      var data = await res.json();
-      if (data && data[0] && data[0].value) { _cachedKey = data[0].value; return _cachedKey; }
-    }
-    throw new Error('AI is temporarily unavailable — contact the administrator.');
-  }
 
   // Same two-pass approach as generator.html's parseFirstJSON — first
   // matching {...} block, JSON.parse as-is, then a JS-comment-stripped
@@ -100,10 +87,8 @@
   }
 
   async function _callClaude(model, maxTokens, systemPrompt, userPrompt, label) {
-    var apiKey = await _getAnthropicKey();
-    var response = await fetch('https://api.anthropic.com/v1/messages', {
+    var response = await DashAI.messages({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify(Object.assign({ model: model, max_tokens: maxTokens },
         _thinkingFor(model),
         { system: systemPrompt, messages: [{ role: 'user', content: userPrompt }] }))
