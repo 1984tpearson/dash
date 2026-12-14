@@ -1804,6 +1804,11 @@ so their docs can't be fetched from there. Paste the model's
   view of what's currently been altered. Largely covered in practice by the
   Claude-scanning path above, and low risk while accounts are limited to
   trusted users — worth revisiting if a wider cohort ever gets logins.
+- **Broaden beyond paramedics (Tim, Dec 2026, not started).** Let scenarios
+  suit other emergency clinicians, such as ED doctors and nurses. The likely
+  change is the opening presentation, e.g. "you are presented with a patient
+  complaining of..." instead of "you arrive at a house...". Tim wants to
+  solidify the current version first, so don't start on this until he says.
 
 ## Gotchas
 
