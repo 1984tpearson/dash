@@ -23,6 +23,13 @@ deliberate redirect stub** — it forwards to `index.html` preserving the query
 string, so previously shared `scenario.html?id=<uuid>` links keep working. It
 is not dead code; don't remove it in a cleanup sweep.
 
+**User-facing format names (Tim's choice, Dec 2026):** **Verbal Scenario**
+(`index.html`'s fixed one-pass assessment view), **Live Simulation** (the
+real-time sim, `sim_control.html` + `sim_patient.html`; formerly shown as
+"Live Scenario") and **Mass Casualty Simulation** (`mci.html`). Use these in
+any visible text. Internal names (`mode === 'live'`, `omm-live`, `sim_*`
+files, `mci_*` tables, URL params) were deliberately left as they are.
+
 Backend is Supabase (`sim_sessions`, `scenarios`, `scenario_sim_timelines`
 tables; anon key is hardcoded client-side, this is a training tool not a
 security boundary). Three edge functions exist (`generate-avatar`,
@@ -30,7 +37,7 @@ security boundary). Three edge functions exist (`generate-avatar`,
 sim engine below; the latter two are covered in their own section further
 down.
 
-## The real-time scenario simulator (most active area)
+## The real-time scenario simulator — "Live Simulation" in the UI (most active area)
 
 Three files work together:
 
@@ -1350,7 +1357,7 @@ re-sorting on every single sample — it was re-sorting the same small
 array dozens of times per render, across both pages, not just while
 editing.
 
-## Mass casualty incidents (MCI) — in progress (Dec 2026)
+## Mass casualty incidents (MCI) — "Mass Casualty Simulation" in the UI, in progress (Dec 2026)
 
 Multi-patient incidents (a two-car head-on, a gas leak, a fire) run live: one
 overview controller showing every patient, each patient on its own iPad running
