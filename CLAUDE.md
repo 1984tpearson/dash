@@ -23,6 +23,13 @@ deliberate redirect stub** — it forwards to `index.html` preserving the query
 string, so previously shared `scenario.html?id=<uuid>` links keep working. It
 is not dead code; don't remove it in a cleanup sweep.
 
+**`about.html` is the public About page** (Dec 2026): a plain pitch of what
+DASH does, per part (case generation, Verbal Scenario, Live Simulation, Mass
+Casualty Simulation, ECG generator). Screenshots live in `about/`. Linked from
+the nav.js sidebar, the index.html footer and the tools.html footer. Keep it
+to the pitch: no legal, pricing, competitor or AV content, and never claim
+automatic grading (scoring is the assessor's own marks).
+
 **User-facing format names (Tim's choice, Dec 2026):** **Verbal Scenario**
 (`index.html`'s fixed one-pass assessment view), **Live Simulation** (the
 real-time sim, `sim_control.html` + `sim_patient.html`; formerly shown as

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>About DASH | Dynamic Assessment &amp; Simulation Hub</title>
+<meta name="description" content="DASH is a browser-based scenario generator for emergency and prehospital clinicians, running both static and real-time scenarios, up to full mass casualty incidents.">
+<script>
+// Apply saved theme immediately to prevent flash (same pattern as tools.html)
+(function(){const t=localStorage.getItem('av_theme');if(t&&t!=='default')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2L4 9V16C4 22.6 9.4 28.7 16 30C22.6 28.7 28 22.6 28 16V9L16 2Z' fill='%231C3A6E'/%3E%3Cpath d='M15 15H12V17H15V20H17V17H20V15H17V12H15V15Z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --navy: #2C4F7C;
+    --navy-dark: #1E3555;
+    --navy-light: #4E7FAE;
+    --red: #C0392B;
+    --amber: #E8921A;
+    --amber-light: #FEF5E7;
+    --green: #27833A;
+    --green-light: #EAFAF1;
+    --blue: #2E86C1;
+    --blue-light: #EBF5FB;
+    --purple: #7D3C98;
+    --purple-light: #F5EEF8;
+    --grey: #6C7A89;
+    --light: #F4F6F9;
+    --white: #FFFFFF;
+    --text: #1A1A2E;
+    --border: #D5D8DC;
+    --shadow: 0 2px 12px rgba(0,0,0,0.09);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--light);
+    color: var(--text);
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+
+  /* ── TOPBAR (matches tools.html) ── */
+  #topbar {
+    background: var(--navy);
+    color: white;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  }
+  #topbar a.logo { display: flex; align-items: center; }
+  #topbar .logo img { height: 34px; width: auto; max-width: 200px; display: block; }
+  #topbar .tb-open {
+    margin-left: auto;
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: white;
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  #main {
+    padding: 72px 16px 32px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(135deg, var(--navy-dark), var(--navy) 55%, var(--navy-light));
+    border-radius: 16px;
+    padding: 30px 24px 26px;
+    color: white;
+    margin-bottom: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: -40px; right: -40px;
+    width: 180px; height: 180px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.05);
+    pointer-events: none;
+  }
+  .hero-logo { height: 64px; width: auto; max-width: 100%; display: block; margin-bottom: 6px; }
+  .hero-name {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    opacity: 0.75;
+    margin-bottom: 14px;
+  }
+  .hero h1 {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.35;
+    max-width: 640px;
+    margin-bottom: 18px;
+  }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; position: relative; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    min-height: 44px;
+  }
+  .btn-light { background: white; color: var(--navy-dark); }
+  .btn-ghost { background: rgba(255,255,255,0.12); color: white; border: 1px solid rgba(255,255,255,0.3); }
+
+  /* ── SECTIONS ── */
+  .section-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--grey);
+    margin: 0 0 12px 2px;
+  }
+  h2 { font-size: 19px; font-weight: 700; color: var(--navy-dark); margin-bottom: 8px; line-height: 1.3; }
+  h3 { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  p { margin-bottom: 10px; }
+  .lead { font-size: 15px; color: #2B3340; }
+
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 20px;
+    margin-bottom: 18px;
+  }
+
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  @media (max-width: 720px) { .grid3 { grid-template-columns: 1fr; } }
+  .mini {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--navy);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .mini p { font-size: 13.5px; color: #3A4452; margin: 0; }
+
+  .feature { border-top: 5px solid var(--navy); }
+  .feature.green { border-top-color: var(--green); }
+  .feature.amber { border-top-color: var(--amber); }
+  .feature.purple { border-top-color: var(--purple); }
+  .feature.red { border-top-color: var(--red); }
+  .tag {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    padding: 3px 9px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    background: #EBF0F8;
+    color: var(--navy);
+  }
+  .feature.green .tag { background: var(--green-light); color: var(--green); }
+  .feature.amber .tag { background: var(--amber-light); color: #A55F00; }
+  .feature.purple .tag { background: var(--purple-light); color: var(--purple); }
+  .feature.red .tag { background: #FDEDEC; color: var(--red); }
+
+  ul.points { list-style: none; margin: 6px 0 4px; }
+  ul.points li {
+    position: relative;
+    padding-left: 20px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+  ul.points li::before {
+    content: '';
+    position: absolute;
+    left: 4px; top: 8px;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--navy-light);
+  }
+  ul.points b { color: var(--navy-dark); }
+
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 10px 0 12px;
+  }
+  @media (max-width: 620px) { .modes { grid-template-columns: 1fr; } }
+  .mode { background: var(--light); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .mode b { display: block; color: var(--navy-dark); font-size: 13.5px; margin-bottom: 2px; }
+  .mode span { font-size: 12.5px; color: #4A5363; }
+
+  figure { margin: 14px 0 4px; }
+  figure a { display: block; }
+  figure img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #fff;
+  }
+  figcaption { font-size: 12px; color: var(--grey); margin-top: 6px; }
+  .shots2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 620px) { .shots2 { grid-template-columns: 1fr; } }
+
+  .star-note {
+    background: #EBF0F8;
+    border-left: 4px solid var(--navy);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    margin: 8px 0 12px;
+  }
+
+  .also { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  @media (max-width: 620px) { .also { grid-template-columns: 1fr; } }
+
+  .status {
+    text-align: center;
+    background: var(--white);
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    font-size: 13.5px;
+    color: #3A4452;
+    margin: 6px 0 24px;
+  }
+
+  /* ── FOOTER (matches tools.html) ── */
+  .footer {
+    text-align: center;
+    padding: 16px 0 env(safe-area-inset-bottom, 0);
+    font-size: 11px;
+    color: var(--grey);
+    border-top: 1px solid var(--border);
+    line-height: 1.7;
+  }
+  .footer a { color: var(--navy); text-decoration: none; font-weight: 600; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="dev_notice.js"></script>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="avnav-slot"></div>
+  <a class="logo" href="index.html" title="Go to DASH">
+    <img src="logo.png" alt="DASH: Dynamic Assessment &amp; Simulation Hub">
+  </a>
+  <a class="tb-open" href="index.html">Open DASH</a>
+</div>
+
+<div id="main">
+
+  <!-- HERO -->
+  <div class="hero">
+    <img class="hero-logo" src="logo.png" alt="DASH">
+    <div class="hero-name">Dynamic Assessment &amp; Simulation Hub</div>
+    <h1>A browser-based scenario generator for emergency and prehospital clinicians, running both static and real-time scenarios, up to full mass casualty incidents.</h1>
+    <div class="hero-actions">
+      <a class="btn btn-light" href="index.html">Open DASH →</a>
+      <a class="btn btn-ghost" href="#live">See Live Simulation</a>
+    </div>
+  </div>
+
+  <!-- WHY -->
+  <div class="section-label">Why DASH</div>
+  <div class="card">
+    <h2>Less work for the educator. More practice for the student.</h2>
+    <p class="lead">Scenario training is one of the best ways to build clinical judgement, but running a good scenario asks a lot of one person. DASH takes on the repetitive work, so the educator can watch, guide and assess.</p>
+  </div>
+  <div class="grid3">
+    <div class="mini">
+      <h3>Consistent findings</h3>
+      <p>Every case comes with its findings written out, so each student gets the same answers, the same way, every time.</p>
+    </div>
+    <div class="mini">
+      <h3>A patient that reacts</h3>
+      <p>Observations change with what the crew actually does, instead of numbers someone has to change by hand.</p>
+    </div>
+    <div class="mini">
+      <h3>Mass casualty, without the production</h3>
+      <p>Run a multi-patient incident from a handful of tablets, with no actor needed for every patient.</p>
+    </div>
+  </div>
+
+  <div class="section-label">How it works</div>
+  <div class="card">
+    <p class="lead" style="margin-bottom:0">Everything runs in a web browser on tablets, laptops or phones, with nothing to install. One scenario library feeds every part of DASH, so a case written once can be run verbally, live, or as part of a larger incident.</p>
+  </div>
+
+  <!-- 1. CASE GENERATION -->
+  <div class="card feature">
+    <span class="tag">Start here</span>
+    <h2>Case generation</h2>
+    <p>Build a full case in a minute: history, examination findings, observations, a starting ECG rhythm and the time of day. Three ways to make one:</p>
+    <div class="modes">
+      <div class="mode"><b>Quick Build</b><span>Pick a condition and AI writes the whole case.</span></div>
+      <div class="mode"><b>Custom Build</b><span>Set the details you care about and AI fills in the rest.</span></div>
+      <div class="mode"><b>Manual</b><span>Write the case yourself, no AI involved.</span></div>
+    </div>
+    <p style="margin-bottom:0">Cases keep getting better with use. Any assessor can flag a wrong detail, the fix applies straight away, and every change is logged.</p>
+  </div>
+
+  <!-- 2. VERBAL SCENARIO -->
+  <div class="card feature green">
+    <span class="tag">Format</span>
+    <h2>Verbal Scenario</h2>
+    <p>For face-to-face scenarios, where the assessor gives findings as the student works through the case.</p>
+    <ul class="points">
+      <li><b>Fixed findings</b> the assessor reads out as the student asks, laid out in assessment order.</li>
+      <li><b>A student monitor</b> on a second screen that mirrors the observations, like a real monitor in the room.</li>
+      <li><b>A structured score sheet</b> covering assessment, diagnosis and treatment, plus knowledge-check questions. The assessor marks it, DASH adds it up, and a summary prints at the end.</li>
+    </ul>
+  </div>
+
+  <!-- 3. LIVE SIMULATION -->
+  <div class="card feature purple" id="live">
+    <span class="tag">The headline feature</span>
+    <h2>Live Simulation</h2>
+    <p>A live patient whose observations change with the crew’s treatment, run across two devices: the assessor’s control panel and the student’s patient screen, paired with a code or QR.</p>
+    <div class="star-note">The projection graph shows where the untreated patient is heading. Give a treatment and DASH works out its real effect, then redraws the path. If a treatment has no real mechanism, nothing changes.</div>
+    <figure>
+      <a href="about/live-graph.png" target="_blank" rel="noopener"><img src="about/live-graph.png" alt="Projected trajectory graph with heart rate, blood pressure, SpO2, respiratory rate, EtCO2 and GCS lines over 30 minutes" loading="lazy"></a>
+      <figcaption>The projected trajectory: every vital sign on one timeline, redrawn as the crew treats.</figcaption>
+    </figure>
+    <ul class="points">
+      <li><b>Script an event.</b> Type “cardiac arrest in five minutes” and every vital sign and the ECG rhythm follow.</li>
+      <li><b>A live monitor</b> with an ECG drawn from more than 40 named rhythms.</li>
+      <li><b>A patient who talks back.</b> An animated face shows distress and conscious state, and students can speak to the patient, who answers by voice to match (in beta).</li>
+      <li><b>A debrief at the end</b> with everything assessed and given, monitor alarms and the full vitals trajectory, ready to print.</li>
+    </ul>
+    <div class="shots2">
+      <figure>
+        <a href="about/live-patient.png" target="_blank" rel="noopener"><img src="about/live-patient.png" alt="Student patient screen with monitor and an animated patient face showing distress" loading="lazy"></a>
+        <figcaption>The student’s patient screen.</figcaption>
+      </figure>
+      <figure>
+        <a href="about/live-debrief.png" target="_blank" rel="noopener"><img src="about/live-debrief.png" alt="End-of-scenario debrief showing management given and a vitals trajectory chart" loading="lazy"></a>
+        <figcaption>The end-of-scenario debrief.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <!-- 4. MASS CASUALTY -->
+  <div class="card feature red">
+    <span class="tag">Format</span>
+    <h2>Mass Casualty Simulation</h2>
+    <p>One incident, several patients, each running live on its own device, with one overview for the controller.</p>
+    <ul class="points">
+      <li><b>Generated from a short brief,</b> such as a two-car head-on, a gas leak or a house fire.</li>
+      <li><b>Up to 10 assessable patients</b>, each a full Live Simulation, plus walking wounded and deceased on the overview.</li>
+      <li><b>SMART triage built in.</b> Students tag patients, and the controller sees the correct category for each one.</li>
+      <li><b>Under-triage traps.</b> Now and then a walking patient has a serious problem triage misses, and the controller can turn any walking wounded into a full patient mid-incident.</li>
+    </ul>
+    <figure>
+      <a href="about/mass-casualty.png" target="_blank" rel="noopener"><img src="about/mass-casualty.png" alt="Mass casualty incident overview listing six patients with triage categories, conditions and live observations" loading="lazy"></a>
+      <figcaption>The controller’s overview of a generated incident.</figcaption>
+    </figure>
+  </div>
+
+  <!-- 5. ECG -->
+  <div class="card feature amber">
+    <span class="tag">Tool</span>
+    <h2>ECG generator</h2>
+    <p>Live, animated rhythms for teaching, in strip and 12-lead modes, with several display themes. The same ECG engine drives the monitors in every other part of DASH.</p>
+    <figure>
+      <a href="about/ecg.png" target="_blank" rel="noopener"><img src="about/ecg.png" alt="12-lead ECG showing an inferior STEMI at 72 beats per minute" loading="lazy"></a>
+      <figcaption>A 12-lead inferior STEMI.</figcaption>
+    </figure>
+    <div class="also">
+      <div class="mode"><b>Patient monitor</b><span>A second screen that mirrors a scenario’s observations.</span></div>
+      <div class="mode"><b>Quiz games</b><span>Host on one screen while everyone plays from their own device.</span></div>
+    </div>
+  </div>
+
+  <!-- WHO -->
+  <div class="section-label">Who it’s for</div>
+  <div class="grid3">
+    <div class="mini"><h3>Students</h3><p>Paramedic and emergency care students practising cases between classes or before exams.</p></div>
+    <div class="mini"><h3>Educators</h3><p>Clinical educators running scenarios and practical assessments for a group.</p></div>
+    <div class="mini"><h3>Organisations</h3><p>Colleges and services that run in-house clinical training and drills.</p></div>
+  </div>
+
+  <div class="status">DASH is still in development and testing, and isn’t released yet.</div>
+
+  <div class="footer">
+    <div>DASH: Dynamic Assessment &amp; Simulation Hub &nbsp;·&nbsp; &copy; 2026 Tim Pearson</div>
+    <div><a href="index.html">Open DASH</a> &nbsp;·&nbsp; <a href="tools.html">More Tools</a></div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// Shared Supabase client for nav.js (same pattern as tools.html). This page
+// is public and reads nothing; the client only lets the sidebar show the
+// right links for a signed-in user.
+const _sb = supabase.createClient(
+  'https://befsjenbaruxqrntuhpn.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlZnNqZW5iYXJ1eHFybnR1aHBuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MjA5MjAsImV4cCI6MjA4ODE5NjkyMH0.hOFFbIvd1wAgu-QyghupQ-7ttSpg7sxz_UsJbXyXztA'
+);
+window.__avSupabaseClient = _sb;
+</script>
+<script src="nav.js"></script>
+</body>
+</html>

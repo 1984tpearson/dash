@@ -558,6 +558,7 @@
         '</div>' +
         '<div class="avnav-links">' +
           '<a class="avnav-link" href="index.html">Home</a>' +
+          '<a class="avnav-link" href="about.html">About DASH</a>' +
         '</div>' +
         '<div class="avnav-links" id="avnav-guest-notice" style="display:none">' +
           '<div style="padding:12px 16px;font-size:12px;color:var(--grey);line-height:1.5">Browsing as a guest — view only. Sign in with Google to save, rate, or generate content.</div>' +
