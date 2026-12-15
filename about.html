@@ -295,6 +295,8 @@
   .tx .chip.reset { color: var(--a-soft); }
   .sim-toast { min-height: 20px; margin-top: 10px; font-size: 13.5px; color: var(--a-amber); }
   .demo-note { font-size: 11px; color: var(--a-soft); opacity: 0.7; margin-top: 4px; }
+  .demo-note.sep { margin-top: 12px; }
+  .demo-note.mid { text-align: center; }
   .steps { display: flex; flex-direction: column; gap: 46vh; padding: 10vh 0 30vh; }
   .step { padding: 22px; opacity: 0.35; transition: opacity 0.4s, border-color 0.4s; }
   .step.on { opacity: 1; border-color: rgba(255,79,216,0.5); }
@@ -352,7 +354,7 @@
     .vitals { gap: 6px; margin-top: 8px; }
     .vital { padding: 5px 4px; } .vital .v { font-size: 17px; }
     .tx { gap: 6px; margin-top: 8px; } .tx .chip { font-size: 11.5px; padding: 6px 9px; min-height: 32px; }
-    .demo-note { display: none; }
+    .demo-note { font-size: 10px; margin-top: 2px; } .demo-note .more { display: none; }
     .steps { gap: 30vh; padding: 4vh 0 20vh; position: relative; z-index: 1; }
     .board { grid-template-columns: repeat(2, 1fr); }
     .who { grid-template-columns: 1fr; }
@@ -452,6 +454,7 @@
       </div>
       <h4 id="case-title"></h4>
       <div id="case-body"></div>
+      <div class="demo-note sep">Simplified version for demonstration purposes only.</div>
     </div>
   </div>
 </section>
@@ -517,6 +520,7 @@
           <div class="score-cap">Ticked by the assessor, added up by DASH.</div>
         </div>
       </div>
+      <div class="demo-note sep">Simplified version for demonstration purposes only.</div>
     </div>
   </div>
 </section>
@@ -571,7 +575,7 @@
           <button class="chip reset" data-tx="reset">↺ Reset</button>
         </div>
         <div class="sim-toast" id="sim-toast" aria-live="polite"></div>
-        <div class="demo-note">Simplified version for demonstration purposes only. In DASH, each treatment’s effect is worked out for the case in front of you.</div>
+        <div class="demo-note">Simplified version for demonstration purposes only.<span class="more"> In DASH, each treatment’s effect is worked out for the case in front of you.</span></div>
       </div>
 
       <div class="steps" id="steps">
@@ -621,6 +625,7 @@
     <div class="toy-btns" id="toy-rhythms"></div>
     <div class="toy-shockrow"><button class="shockbtn" id="toy-shock" hidden>⚡ Shock</button></div>
     <div class="toast" id="toy-toast" aria-live="polite"></div>
+    <div class="demo-note mid">Simplified version for demonstration purposes only.</div>
   </div>
 </section>
 
@@ -639,6 +644,7 @@
       <span><b>Promote</b> any walking wounded to a full patient mid-incident</span>
     </div>
     <div style="margin-top:18px"><button class="chip" id="mci-replay">↺ Run it again</button></div>
+    <div class="demo-note sep">Simplified version for demonstration purposes only.</div>
   </div>
 </section>
 
