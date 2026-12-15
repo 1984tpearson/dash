@@ -233,7 +233,7 @@
   .mode b { display: block; font-family: var(--head); font-size: 17px; }
   .mode span { font-size: 14px; color: var(--a-soft); }
   .mode.on { border-color: var(--a-violet); background: rgba(185,140,255,0.12); }
-  .case { padding: 22px; font-size: 14px; min-height: 380px; }
+  .case { padding: 22px; font-size: 14px; min-height: 500px; }
   .case-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
   .dot3 { display: flex; gap: 6px; } .dot3 i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.2); }
   .case-badge { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: rgba(185,140,255,0.2); color: var(--a-violet); }
@@ -245,6 +245,17 @@
   .obs b { display: block; font-size: 18px; color: var(--a-green); font-family: var(--head); }
   .caret { display: inline-block; width: 8px; height: 1.1em; background: var(--a-violet); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
+  .req { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--a-line); }
+  .req[hidden] { display: none; }
+  .req-row { display: flex; gap: 8px; margin-top: 6px; }
+  .req-in { flex: 1; min-height: 42px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(185,140,255,0.4); font-size: 15px; color: var(--a-ink); }
+  .req-go { display: grid; place-items: center; padding: 0 16px; border-radius: 10px; background: var(--a-violet); color: #0B1324; font-weight: 700; font-family: var(--head); white-space: nowrap; transition: transform 0.15s, box-shadow 0.25s; }
+  .req-go.press { transform: scale(0.9); box-shadow: 0 0 0 7px rgba(185,140,255,0.28), 0 0 24px rgba(185,140,255,0.6); }
+  .req-status { margin-top: 8px; min-height: 18px; font-size: 13px; color: var(--a-violet); }
+  .req-status i { display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: currentColor; animation: rdots 1s infinite; }
+  .req-status i:nth-child(2) { animation-delay: 0.15s; } .req-status i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes rdots { 0%, 80%, 100% { opacity: 0.2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  #case-title { transition: opacity 0.4s; }
   .flagline { margin-top: 18px; color: var(--a-soft); font-size: 14.5px; }
 
   /* ── 5. VERBAL SCENARIO ── */
@@ -421,7 +432,7 @@
       <h2 class="rv">A full case in about a minute.</h2>
       <p class="lede rv d1">History, findings, observations and a starting rhythm. Every format runs from the same case library, so pick how much you want to drive.</p>
       <div class="modes rv d2" id="modes">
-        <button class="mode on" data-mode="0"><b>⚡ Quick Build</b><span>Pick a condition and AI writes the whole case.</span></button>
+        <button class="mode on" data-mode="0"><b>⚡ Quick Build</b><span>Pick a condition or write a brief description, and AI writes the whole case.</span></button>
         <button class="mode" data-mode="1"><b>🎭 Custom Build</b><span>Set the details you care about and AI fills in the rest.</span></button>
         <button class="mode" data-mode="2"><b>✏️ Manual</b><span>Write the case yourself, no AI involved.</span></button>
       </div>
@@ -429,6 +440,11 @@
     </div>
     <div class="glass case rv d1" id="case-card">
       <div class="case-top"><div class="dot3"><i></i><i></i><i></i></div><span class="case-badge" id="case-badge">Quick Build</span></div>
+      <div class="req" id="case-req">
+        <div class="k">Your request</div>
+        <div class="req-row"><div class="req-in" id="req-in"></div><span class="req-go" id="req-go">⚡ Build</span></div>
+        <div class="req-status" id="req-status"></div>
+      </div>
       <h4 id="case-title"></h4>
       <div id="case-body"></div>
     </div>
@@ -865,12 +881,12 @@
   // ── 4. Case generation: a canned case typed out ─────────────────────
   (function cases() {
     var MODES = [
-      { badge: 'Quick Build', title: 'Difficulty breathing after a bee sting' },
+      { badge: 'Quick Build', title: 'Anaphylaxis after a bee sting', req: '24yo male, anaphylaxis' },
       { badge: 'Custom Build', title: 'Chest pain at the footy, 58-year-old man' },
       { badge: 'Manual', title: 'Your case, your words' }
     ];
     var CASES = [
-      [['Dispatch', 'Priority 1, 35-year-old man, difficulty breathing'],
+      [['Dispatch', 'Priority 1, 24-year-old man, difficulty breathing'],
        ['History', 'Stung on the forearm while mowing 15 minutes ago. Lips swelling, throat tight, wheezing.'],
        ['On arrival', 'Sitting on the back step, leaning forward, anxious, audible wheeze, hoarse voice.']],
       [['Dispatch', 'Priority 1, 58-year-old man, chest pain'],
@@ -886,10 +902,35 @@
       [['HR', '—'], ['BP', '—'], ['SpO₂', '—'], ['RR', '—']]
     ];
     var body = $('case-body'), title = $('case-title'), badge = $('case-badge'), timer = null;
+    var req = $('case-req'), reqIn = $('req-in'), reqGo = $('req-go'), reqStatus = $('req-status');
     function render(m, instant) {
       clearTimeout(timer);
       badge.textContent = MODES[m].badge;
       document.querySelectorAll('#modes .mode').forEach(function (b) { b.classList.toggle('on', +b.dataset.mode === m); });
+      req.hidden = !MODES[m].req;
+      reqGo.classList.remove('press');
+      if (MODES[m].req && !instant && !REDUCED) {
+        // Quick Build: type the request, press Build, then the case builds.
+        title.textContent = ''; body.innerHTML = ''; reqIn.textContent = ''; reqStatus.textContent = '';
+        var text = MODES[m].req, ti = 0, caret0 = document.createElement('span'); caret0.className = 'caret';
+        (function typeReq() {
+          ti++; reqIn.textContent = text.slice(0, ti); reqIn.appendChild(caret0);
+          if (ti < text.length) { timer = setTimeout(typeReq, 70); return; }
+          timer = setTimeout(function () {
+            caret0.remove(); reqGo.classList.add('press');
+            timer = setTimeout(function () {
+              reqGo.classList.remove('press');
+              reqStatus.innerHTML = 'Building your case<i></i><i></i><i></i>';
+              timer = setTimeout(function () { reqStatus.textContent = '✓ Case ready'; build(m, false); }, 1400);
+            }, 260);
+          }, 450);
+        })();
+        return;
+      }
+      if (MODES[m].req) { reqIn.textContent = MODES[m].req; reqStatus.textContent = '✓ Case ready'; }
+      build(m, instant);
+    }
+    function build(m, instant) {
       title.textContent = MODES[m].title;
       body.innerHTML = '';
       var rows = CASES[m].map(function (r) {
