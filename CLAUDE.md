@@ -33,8 +33,12 @@ built in (including SMART), not SMART alone. Tim wants the three formats kept cl
 apart on this page. Screenshots live in `about/`. Linked from the nav.js
 sidebar, the index.html footer and the tools.html footer. Keep it to the
 pitch: no legal, pricing, competitor or AV content, never claim automatic
-grading (scoring is the assessor's own marks), and never call the ECG an
-accurate or "real" ECG engine (see the ECG accuracy TODO).
+grading (scoring is the assessor's own marks), and describe the ECG the
+way Tim put it: a dynamic, realistic ECG built into the whole system and
+used in several places. Don't explain how it's made, and don't call it an
+accurate or "real" ECG engine (see the ECG accuracy TODO). The ECG toy is
+full width with no box, five rhythms (sinus, AF, VT, VF, inferior STEMI),
+no Surprise me.
 
 **User-facing format names (Tim's choice, Dec 2026):** **Verbal Scenario**
 (`index.html`'s fixed one-pass assessment view), **Live Simulation** (the

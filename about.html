@@ -15,7 +15,7 @@
   colour drifts like the hero's, a typed-out case, an overview that keeps the three formats apart, then
   one section per format: a verbal Q&A, a pretend Live Simulation graph that
   reacts to fake treatments, and an animated mass casualty board. The page
-  must not call the ECG an accurate or "real" engine (Tim, Dec 2026). Everything on this
+  describes the ECG as dynamic and realistic, built into the whole system; it doesn't explain how it's made or call it an accurate or "real" engine (Tim, Dec 2026). Everything on this
   page is local and canned: no AI calls, no reads from Supabase (the client
   below exists only so nav.js can show the sidebar). Content limits are in
   CLAUDE.md: pitch only, no legal/pricing/competitor/AV, no auto-grading claim.
@@ -190,26 +190,41 @@
   #fmt-bar a.on b { background: rgba(8,17,31,0.25); color: #08111F; }
 
   /* ── 7. ECG TOY (sits after Live, before Mass Casualty) ── */
-  .toy { padding: 18px; margin-top: 34px; }
-  .toy-screen { position: relative; border-radius: 14px; overflow: hidden; background: #040a0a; border: 1px solid rgba(255,255,255,0.08); cursor: pointer; }
-  .toy-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 12px 14px 4px; font-family: 'Courier New', monospace; position: relative; z-index: 4; pointer-events: none; }
+  .toy-head { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px; font-family: 'Courier New', monospace; }
   .toy-label { font-size: 12px; letter-spacing: 0.14em; color: var(--toy, var(--a-green)); text-transform: uppercase; }
   .toy-hr { font-family: var(--head); font-size: 44px; font-weight: 700; line-height: 1; color: var(--toy, var(--a-green)); text-shadow: 0 0 18px var(--toy, var(--a-green)); }
   .toy-hr small { font-size: 13px; opacity: 0.7; margin-left: 4px; font-family: 'Courier New', monospace; }
-  /* The engine sizes its box for a 12-lead layout even in strip mode; the
-     strip is the top STRIP_H px (600 total -> 180), so clip to that. */
-  #toy-ecg { width: 100%; height: 180px !important; overflow: hidden; }
-  #toy-ecg .ecg-strip-label { display: none !important; }
-  .toy-hint { position: absolute; right: 12px; bottom: 8px; font-size: 11px; color: rgba(255,255,255,0.45); z-index: 4; pointer-events: none; }
+  /* Edge to edge across the page, no screen or grid behind it. The engine
+     sizes its box for a 12-lead layout even in strip mode; the strip is the
+     top STRIP_H px (600 total -> 180), so clip to that. */
+  .toy-strip { position: relative; margin: 6px -20px 0; width: calc(100% + 40px); }
+  #toy-ecg { width: 100%; height: 180px !important; overflow: hidden; background: transparent !important; }
+  #toy-ecg .ecg-bg-canvas, #toy-ecg .ecg-strip-label { display: none !important; }
+  #toy-ecg * { background: transparent !important; }
   .toy-flash { position: absolute; inset: 0; background: white; opacity: 0; pointer-events: none; z-index: 5; transition: opacity 0.25s; }
-  .toy-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
-  .toy-row .lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--a-soft); margin-right: 4px; min-width: 62px; }
-  #toy-rhythms .chip.on { background: linear-gradient(90deg, var(--a-cyan), var(--a-pink), var(--a-amber)); border-color: transparent; color: #08111F; }
+  /* Rhythm buttons: each its own colour with a little trace that draws
+     itself when picked. Not rainbow. */
+  .toy-btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; justify-content: center; }
+  .rbtn { --c: var(--a-green); display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px 12px 14px; border-radius: 16px;
+    border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent);
+    color: var(--a-ink); font: 700 15px/1 var(--head); cursor: pointer;
+    transition: transform 0.18s cubic-bezier(.3,1.6,.5,1), box-shadow 0.2s, background 0.2s, color 0.2s; }
+  .rbtn svg { width: 44px; height: 18px; flex: none; overflow: visible; }
+  .rbtn path { fill: none; stroke: var(--c); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .rbtn:hover { transform: translateY(-3px) rotate(-1.5deg); box-shadow: 0 8px 22px color-mix(in srgb, var(--c) 35%, transparent); }
+  .rbtn:active { transform: scale(0.92); }
+  .rbtn.on { background: var(--c); color: #08111F; border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 25%, transparent), 0 10px 30px color-mix(in srgb, var(--c) 45%, transparent); animation: rpop 0.35s cubic-bezier(.3,1.6,.5,1); }
+  .rbtn.on path { stroke: #08111F; stroke-dasharray: 80; animation: rdraw 1.4s linear infinite; }
+  @keyframes rpop { 0% { transform: scale(0.85); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes rdraw { from { stroke-dashoffset: 80; } to { stroke-dashoffset: -80; } }
+  .toy-shockrow { display: flex; justify-content: center; min-height: 0; }
   /* Shock only shows up on a shockable rhythm (VF or VT) */
-  .shock { border-color: var(--a-red); color: #fff; background: var(--a-red); animation: shockpulse 1s ease-in-out infinite; }
-  .shock[hidden] { display: none; }
-  @keyframes shockpulse { 50% { box-shadow: 0 0 0 6px rgba(255,90,95,0.25), 0 0 24px rgba(255,90,95,0.6); } }
-  .toast { margin-top: 12px; min-height: 22px; font-size: 14px; color: var(--a-amber); }
+  .shockbtn { margin-top: 16px; padding: 14px 26px; border-radius: 999px; border: 0; background: var(--a-red); color: #fff; font: 800 17px/1 var(--head); letter-spacing: 0.02em; cursor: pointer; animation: shockpulse 1s ease-in-out infinite; }
+  .shockbtn:active { transform: scale(0.94); }
+  .shockbtn[hidden] { display: none; }
+  @keyframes shockpulse { 50% { box-shadow: 0 0 0 8px rgba(255,90,95,0.25), 0 0 28px rgba(255,90,95,0.6); } }
+  @media (prefers-reduced-motion: reduce) { .rbtn.on, .rbtn.on path, .shockbtn { animation: none; } }
+  .toast { margin-top: 12px; min-height: 22px; font-size: 14px; color: var(--a-amber); text-align: center; }
 
   /* ── 3. CASE GENERATION ── */
   .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 44px; align-items: center; }
@@ -569,26 +584,22 @@
   <div class="wrap">
     <div class="kicker" style="--k: var(--a-green)">ECG display</div>
     <h2 class="rv">Go on, break its heart.</h2>
-    <p class="lede rv d1">This is the ECG display behind the monitors in DASH. It’s drawn to look right for teaching, rather than worked out from a model of the heart. Pick a rhythm, or tap the screen for a surprise.</p>
+    <p class="lede rv d1">A dynamic, realistic ECG built into the whole system. The same display runs on the observations screen in Verbal Scenarios, the Live Simulation monitor and the 12-lead view. Pick a rhythm and watch it change.</p>
 
-    <div class="glass toy rv d2">
-      <div class="toy-screen" id="toy-screen" title="Tap for a random rhythm">
-        <div class="toy-head">
-          <div><div class="toy-label">Lead II</div><div class="toy-label" id="toy-name" style="opacity:.8">Sinus rhythm</div></div>
-          <div class="toy-hr"><span id="toy-hr">72</span><small>bpm</small></div>
-        </div>
-        <div id="toy-ecg"></div>
-        <div class="toy-hint">tap for a surprise</div>
-        <div class="toy-flash" id="toy-flash"></div>
-      </div>
-      <div class="toy-row" id="toy-rhythms"><span class="lbl">Rhythm</span></div>
-      <div class="toy-row">
-        <span class="lbl">Action</span>
-        <button class="chip" id="toy-random">🎲 Surprise me</button>
-        <button class="chip shock" id="toy-shock" hidden>⚡ Shock</button>
-      </div>
-      <div class="toast" id="toy-toast" aria-live="polite"></div>
+    <div class="toy-head rv d2" id="toy-screen">
+      <div><div class="toy-label">Lead II</div><div class="toy-label" id="toy-name" style="opacity:.8">Sinus rhythm</div></div>
+      <div class="toy-hr"><span id="toy-hr">72</span><small>bpm</small></div>
     </div>
+  </div>
+  <!-- Full width, no box: the strip runs edge to edge like the hero heartbeat -->
+  <div class="toy-strip">
+    <div id="toy-ecg"></div>
+    <div class="toy-flash" id="toy-flash"></div>
+  </div>
+  <div class="wrap">
+    <div class="toy-btns" id="toy-rhythms"></div>
+    <div class="toy-shockrow"><button class="shockbtn" id="toy-shock" hidden>⚡ Shock</button></div>
+    <div class="toast" id="toy-toast" aria-live="polite"></div>
   </div>
 </section>
 
@@ -755,16 +766,17 @@
   //    only shows on VF or VT and returns the rhythm to sinus.
   (function ecgToy() {
     var mount = $('toy-ecg'); if (!mount || typeof ECGEngine === 'undefined') return;
+    // Tim's five (Dec 2026): key, bpm, label, button colour, mini trace
     var RHYTHMS = [
-      ['nsr', 72, 'Sinus'], ['stach', 135, 'Sinus tachy'], ['sbrad', 45, 'Sinus brady'],
-      ['af', 118, 'AF'], ['aflut', 0, 'Flutter'], ['svt', 190, 'SVT'], ['vt', 175, 'VT'],
-      ['vf', 0, 'VF'], ['asys', 0, 'Asystole'], ['chb', 36, 'Complete block'],
-      ['stemi-inf', 76, 'Inferior STEMI'], ['vvipace', 70, 'Paced']
+      ['nsr', 72, 'Sinus', 'var(--a-green)', 'M0 10 H8 L10 8 L12 10 H15 L17 1 L19 15 L21 10 H26 Q29 6 32 10 H44'],
+      ['af', 118, 'AF', 'var(--a-amber)', 'M0 10 q1.5 -1.5 3 0 t3 0 L7 2 L9 13 L10 10 q1.5 1.5 3 0 t3 0 t3 0 L20 2 L22 13 L23 10 q1.5 -1.5 3 0 L27 2 L29 13 L30 10 q1.5 1.5 3 0 t3 0 t3 0 t3 0 H44'],
+      ['vt', 175, 'VT', 'var(--a-pink)', 'M0 10 L4 2 L9 16 L13 10 L17 2 L22 16 L26 10 L30 2 L35 16 L39 10 L44 4'],
+      ['vf', 0, 'VF', 'var(--a-red)', 'M0 9 Q3 3 5 10 T10 8 Q12 15 15 7 T20 11 Q22 4 25 12 T30 8 Q33 15 35 9 T40 10 Q42 7 44 9'],
+      ['stemi-inf', 76, 'Inferior STEMI', 'var(--a-cyan)', 'M0 11 H8 L10 9 L12 11 H14 L16 1 L18 9 Q22 3 27 8 Q29 11 31 11 H44']
     ];
-    var EXTRA = [['mob1', 0], ['mob2', 0], ['junct', 55], ['wpw', 72], ['pvc', 70], ['hyperK', 65], ['longQT', 65], ['peri', 90], ['brugada', 72], ['aivr', 55], ['deg1', 70], ['pe', 110]];
     var SHOCKABLE = { vf: 1, vt: 1 };
     var engine = null, cur = { key: 'nsr', bpm: 72 }, builtW = 0, toastT;
-    var screen = $('toy-screen'), shockBtn = $('toy-shock');
+    var screen = $('ecg-toy'), shockBtn = $('toy-shock');
 
     // Trace colour drifts slowly through the hues, exactly like the hero
     // heartbeat at the top (same colour formula, same pace, same clock), so
@@ -791,7 +803,7 @@
       if (!shown && r && r.sliderNote) { var m = r.sliderNote.match(/(\d+) VPM/); if (m) shown = m[1]; }
       $('toy-hr').textContent = (key === 'vf' || key === 'asys') ? '---' : (shown || '~');
       $('toy-name').textContent = r ? nice(r.label) : key;
-      document.querySelectorAll('#toy-rhythms .chip').forEach(function (b) { b.classList.toggle('on', b.dataset.k === key); });
+      document.querySelectorAll('#toy-rhythms .rbtn').forEach(function (b) { b.classList.toggle('on', b.dataset.k === key); });
       shockBtn.hidden = !SHOCKABLE[key];
     }
     function build() {
@@ -802,20 +814,15 @@
       startRainbow();
     }
     function toast(msg) { var t = $('toy-toast'); t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(function () { t.textContent = ''; }, 3500); }
-    function surprise() {
-      var all = RHYTHMS.concat(EXTRA), p;
-      do { p = all[Math.floor(Math.random() * all.length)]; } while (p[0] === cur.key);
-      setRhythm(p[0], p[1]);
-    }
 
     var rowR = $('toy-rhythms');
     RHYTHMS.forEach(function (r) {
-      var b = document.createElement('button'); b.className = 'chip'; b.dataset.k = r[0]; b.textContent = r[2];
+      var b = document.createElement('button'); b.className = 'rbtn'; b.dataset.k = r[0];
+      b.style.setProperty('--c', r[3]);
+      b.innerHTML = '<svg viewBox="0 0 44 18" aria-hidden="true"><path d="' + r[4] + '"/></svg>' + r[2];
       b.onclick = function () { setRhythm(r[0], r[1]); };
       rowR.appendChild(b);
     });
-    screen.onclick = surprise;
-    $('toy-random').onclick = surprise;
     shockBtn.onclick = function () {
       if (!SHOCKABLE[cur.key]) return;
       var f = $('toy-flash'); f.style.opacity = '0.5'; setTimeout(function () { f.style.opacity = '0'; }, 160);
