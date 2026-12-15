@@ -568,7 +568,7 @@
         </div>
         <div class="glass step" data-step="arrest">
           <h3>Script the curveball</h3>
-          <p>The assessor can type an event like “cardiac arrest in three minutes”, and every vital sign and the ECG rhythm follow.</p>
+          <p>The assessor types in an event, such as “cardiac arrest in three minutes”. The vital signs and the ECG then change to match.</p>
         </div>
         <div class="glass step" data-step="talk">
           <h3>A face, a voice, a debrief</h3>
@@ -1076,7 +1076,7 @@
         if (arrestAt !== null) { toast('Already scripted. Brace yourself.'); return; }
         arrestAt = Math.min(now + 3, T - 0.5);
         if (REDUCED) now = Math.min(arrestAt + 1, T);
-        toast('Event scripted: cardiac arrest in 3 minutes. Every vital and the rhythm follow.'); kick(); return;
+        toast('Cardiac arrest scripted for 3 minutes. The vital signs and ECG will change to match.'); kick(); return;
       }
       if (arrestAt !== null && now > arrestAt) { toast('They’re in arrest now. Reset and try again.'); return; }
       var g = { tx: tx, at: now, mix: REDUCED ? 1 : 0 };
