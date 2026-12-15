@@ -185,7 +185,7 @@
   #fmt-bar a.on { background: var(--f); color: #08111F; }
   #fmt-bar a.on b { background: rgba(8,17,31,0.25); color: #08111F; }
 
-  /* ── 3. ECG TOY ── */
+  /* ── 7. ECG TOY (sits after Live, before Mass Casualty) ── */
   .toy { padding: 18px; margin-top: 34px; }
   .toy-screen { position: relative; border-radius: 14px; overflow: hidden; background: #040a0a; border: 1px solid rgba(255,255,255,0.08); cursor: pointer; }
   .toy-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 12px 14px 4px; font-family: 'Courier New', monospace; position: relative; z-index: 4; pointer-events: none; }
@@ -207,7 +207,7 @@
   @keyframes shockpulse { 50% { box-shadow: 0 0 0 6px rgba(255,90,95,0.25), 0 0 24px rgba(255,90,95,0.6); } }
   .toast { margin-top: 12px; min-height: 22px; font-size: 14px; color: var(--a-amber); }
 
-  /* ── 4. CASE GENERATION ── */
+  /* ── 3. CASE GENERATION ── */
   .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 44px; align-items: center; }
   .modes { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
   .mode { text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--a-line); background: rgba(255,255,255,0.03); color: var(--a-ink); cursor: pointer; font: inherit; transition: border-color 0.2s, background 0.2s; }
@@ -271,7 +271,7 @@
   .step h3 { font-size: 21px; margin-bottom: 6px; }
   .step p { color: var(--a-soft); font-size: 15px; }
 
-  /* ── 7. MASS CASUALTY ── */
+  /* ── 8. MASS CASUALTY ── */
   .brief { font-family: 'Courier New', monospace; font-size: 15px; padding: 14px 16px; margin: 26px 0 18px; display: flex; gap: 10px; align-items: center; }
   .brief .k { color: var(--a-red); font-weight: 700; letter-spacing: 0.1em; font-size: 11px; }
   .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
@@ -285,7 +285,7 @@
   @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
   .mci-meta { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 22px; color: var(--a-soft); font-size: 14.5px; }
   .mci-meta b { color: var(--a-ink); }
-  .mci-trap { margin-top: 14px; min-height: 24px; color: var(--a-red); font-weight: 600; }
+  .mci-note { margin-top: 14px; min-height: 24px; color: var(--a-red); font-weight: 600; }
 
   /* ── 8. GALLERY ── */
   .gallery { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 4px 20px; margin-top: 28px; scrollbar-width: thin; }
@@ -294,7 +294,7 @@
   .shot img { width: 100%; height: 300px; object-fit: cover; object-position: top left; display: block; }
   .shot p { font-size: 13.5px; color: var(--a-soft); margin-top: 8px; }
 
-  /* ── 9. WHO + END ── */
+  /* ── 10. WHO + END ── */
   .who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px; }
   .who .glass { padding: 22px; }
   .who h3 { font-size: 20px; margin-bottom: 6px; }
@@ -366,30 +366,30 @@
   <div class="scroll-cue">Scroll</div>
 </section>
 
-<!-- ═══════════ 3. ECG TOY ═══════════ -->
-<section id="ecg-toy" data-glow="#39FF88">
-  <div class="wrap">
-    <div class="kicker" style="--k: var(--a-green)">ECG display</div>
-    <h2 class="rv">Go on, break its heart.</h2>
-    <p class="lede rv d1">This is the ECG display behind the monitors in DASH. It’s drawn to look right for teaching, rather than worked out from a model of the heart. Pick a rhythm, or tap the screen for a surprise.</p>
-
-    <div class="glass toy rv d2">
-      <div class="toy-screen" id="toy-screen" title="Tap for a random rhythm">
-        <div class="toy-head">
-          <div><div class="toy-label">Lead II</div><div class="toy-label" id="toy-name" style="opacity:.8">Sinus rhythm</div></div>
-          <div class="toy-hr"><span id="toy-hr">72</span><small>bpm</small></div>
-        </div>
-        <div id="toy-ecg"></div>
-        <div class="toy-hint">tap for a surprise</div>
-        <div class="toy-flash" id="toy-flash"></div>
+<!-- ═══════════ 2. WHY DASH ═══════════ -->
+<section id="why" data-glow="#B98CFF">
+  <div class="wrap why-grid">
+    <div class="why-pin">
+      <div class="kicker" style="--k: var(--a-violet)">Why DASH</div>
+      <h2 class="rv">Less work for the educator.<br>More practice for the student.</h2>
+      <p class="lede rv d1">Running a good scenario asks a lot of one person. DASH takes on the repetitive work, so the educator can watch, guide and assess.</p>
+    </div>
+    <div class="why-cards">
+      <div class="glass why-card rv" style="--k: var(--a-cyan)">
+        <div class="n">01</div>
+        <h3>Consistent findings</h3>
+        <p>Every case comes with its findings written out, so each student gets the same answers, the same way, every time.</p>
       </div>
-      <div class="toy-row" id="toy-rhythms"><span class="lbl">Rhythm</span></div>
-      <div class="toy-row">
-        <span class="lbl">Action</span>
-        <button class="chip" id="toy-random">🎲 Surprise me</button>
-        <button class="chip shock" id="toy-shock" hidden>⚡ Shock</button>
+      <div class="glass why-card rv" style="--k: var(--a-pink)">
+        <div class="n">02</div>
+        <h3>A patient that reacts</h3>
+        <p>Observations change with what the crew actually does, not with someone dragging numbers by hand.</p>
       </div>
-      <div class="toast" id="toy-toast" aria-live="polite"></div>
+      <div class="glass why-card rv" style="--k: var(--a-amber)">
+        <div class="n">03</div>
+        <h3>Mass casualty, minus the production</h3>
+        <p>Run a multi-patient incident from a handful of tablets, with no actor needed for every patient.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -416,13 +416,13 @@
   </div>
 </section>
 
-<!-- ═══════════ FORMATS OVERVIEW: three separate ways to run a case ═══════════ -->
+<!-- ═══════════ 4. FORMATS OVERVIEW: three separate ways to run a case ═══════════ -->
 <section id="formats" data-glow="#B98CFF">
   <div class="wrap why-grid">
     <div class="why-pin">
       <div class="kicker" style="--k: var(--a-violet)">Three formats</div>
       <h2 class="rv">One case library.<br>Three ways to run it.</h2>
-      <p class="lede rv d1">Each format is its own tool, built for a different kind of session. All three take on the repetitive work, so the educator can watch, guide and assess.</p>
+      <p class="lede rv d1">Each format is its own tool, built for a different kind of session.</p>
     </div>
     <div class="why-cards">
       <a class="glass fmt-card rv" href="#verbal" style="--f: var(--a-cyan)">
@@ -560,15 +560,43 @@
   </div>
 </section>
 
+<!-- ═══════════ 3. ECG TOY ═══════════ -->
+<section id="ecg-toy" data-glow="#39FF88">
+  <div class="wrap">
+    <div class="kicker" style="--k: var(--a-green)">ECG display</div>
+    <h2 class="rv">Go on, break its heart.</h2>
+    <p class="lede rv d1">This is the ECG display behind the monitors in DASH. It’s drawn to look right for teaching, rather than worked out from a model of the heart. Pick a rhythm, or tap the screen for a surprise.</p>
+
+    <div class="glass toy rv d2">
+      <div class="toy-screen" id="toy-screen" title="Tap for a random rhythm">
+        <div class="toy-head">
+          <div><div class="toy-label">Lead II</div><div class="toy-label" id="toy-name" style="opacity:.8">Sinus rhythm</div></div>
+          <div class="toy-hr"><span id="toy-hr">72</span><small>bpm</small></div>
+        </div>
+        <div id="toy-ecg"></div>
+        <div class="toy-hint">tap for a surprise</div>
+        <div class="toy-flash" id="toy-flash"></div>
+      </div>
+      <div class="toy-row" id="toy-rhythms"><span class="lbl">Rhythm</span></div>
+      <div class="toy-row">
+        <span class="lbl">Action</span>
+        <button class="chip" id="toy-random">🎲 Surprise me</button>
+        <button class="chip shock" id="toy-shock" hidden>⚡ Shock</button>
+      </div>
+      <div class="toast" id="toy-toast" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
 <!-- ═══════════ 7. MASS CASUALTY ═══════════ -->
 <section id="mci" class="fmt" data-n="3" data-glow="#FF5A5F" style="--f: var(--a-red)">
   <div class="wrap">
     <div class="fmt-head rv"><span class="fmt-num">3</span><div><div class="fmt-of">Format 3 of 3</div><div class="fmt-name">Mass Casualty Simulation</div></div></div>
     <h2 class="rv">One brief in. A whole incident out.</h2>
-    <p class="lede rv d1">Each assessable patient runs live on its own device, with one overview for the controller. SMART triage is built in: students tag patients, and the controller sees the correct category for each one.</p>
+    <p class="lede rv d1">Each assessable patient runs live on its own device, with one overview for the controller. Several triage systems are built in, including SMART: students tag patients, and the controller sees the correct category for each one.</p>
     <div class="glass brief rv d2"><span class="k">BRIEF</span><span id="mci-brief"></span><span class="caret"></span></div>
     <div class="board" id="board"></div>
-    <div class="mci-trap" id="mci-trap" aria-live="polite"></div>
+    <div class="mci-note" id="mci-note" aria-live="polite"></div>
     <div class="mci-meta rv">
       <span><b>Up to 10</b> assessable patients, each a full Live Simulation</span>
       <span><b>Walking wounded and deceased</b> on the overview</span>
@@ -578,7 +606,7 @@
   </div>
 </section>
 
-<!-- ═══════════ 8. THE REAL THING ═══════════ -->
+<!-- ═══════════ 9. THE REAL THING ═══════════ -->
 <section id="shots" data-glow="#FFC23D">
   <div class="wrap">
     <div class="kicker" style="--k: var(--a-amber)">The real thing</div>
@@ -1092,7 +1120,7 @@
     var TRAP = 7, board = $('board'), timers = [];
     function build() {
       timers.forEach(clearTimeout); timers = [];
-      board.innerHTML = ''; $('mci-trap').textContent = '';
+      board.innerHTML = ''; $('mci-note').textContent = '';
       PTS.forEach(function (p, i) {
         var d = document.createElement('div'); d.className = 'pt'; d.style.setProperty('--tc', COLS[p[0]]);
         d.innerHTML = '<span class="tag">' + p[0] + '</span><span class="dev">' + p[2] + '</span><div class="nm">Patient ' + (i + 1) + '</div><div class="cd">' + p[1] + '</div>';
@@ -1112,9 +1140,9 @@
         timers.push(setTimeout(function () {
           var t = tiles[TRAP];
           t.style.setProperty('--tc', COLS.P1); t.querySelector('.tag').textContent = 'P1';
-          t.querySelector('.cd').textContent = 'Was walking. Now pale and faint: a hidden bleed';
+          t.querySelector('.cd').textContent = 'Adjusted mid-incident: now pale and faint';
           t.classList.add('flip');
-          $('mci-trap').textContent = 'Under-triage trap: now and then a walking patient has a serious problem that’s easy to miss.';
+          $('mci-note').textContent = 'Each patient can be adjusted on the fly. Here the controller has made Patient 8 worse.';
         }, REDUCED ? 0 : 150 * tiles.length + 2200));
       });
     }

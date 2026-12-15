@@ -25,10 +25,11 @@ is not dead code; don't remove it in a cleanup sweep.
 
 **`about.html` is the public About page** (Dec 2026): a scroll-driven pitch
 with toys (an ECG toy whose colour slowly drifts, a pretend reacting patient, an animated mass
-casualty board). Order: hero, ECG toy, case library, a "three formats"
-overview, then one numbered section per format (1 Verbal Scenario, 2 Live
-Simulation, 3 Mass Casualty Simulation), each in its own colour, with a
-floating switcher between them. Tim wants the three formats kept clearly
+casualty board). Order (Tim's choice): hero, Why DASH, case library, a "three formats"
+overview, 1 Verbal Scenario, 2 Live Simulation, the ECG toy, then 3 Mass
+Casualty Simulation. Each format has its own colour, with a floating
+switcher between them. Mass casualty copy says several triage systems are
+built in (including SMART), not SMART alone. Tim wants the three formats kept clearly
 apart on this page. Screenshots live in `about/`. Linked from the nav.js
 sidebar, the index.html footer and the tools.html footer. Keep it to the
 pitch: no legal, pricing, competitor or AV content, never claim automatic
