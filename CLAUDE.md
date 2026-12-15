@@ -23,6 +23,30 @@ deliberate redirect stub** — it forwards to `index.html` preserving the query
 string, so previously shared `scenario.html?id=<uuid>` links keep working. It
 is not dead code; don't remove it in a cleanup sweep.
 
+**`about.html` is the public About page** (Dec 2026): a scroll-driven pitch
+with toys (an ECG toy whose colour slowly drifts, a pretend reacting patient, an animated mass
+casualty board). Order (Tim's choice): hero, Why DASH, case library, a "three formats"
+overview, 1 Verbal Scenario, 2 Live Simulation, the ECG toy, then 3 Mass
+Casualty Simulation. Each format has its own colour, with a floating
+switcher between them. Mass casualty copy says several triage systems are
+built in (including SMART), not SMART alone. Tim wants the three formats kept clearly
+apart on this page. Screenshots live in `about/`. Linked from the nav.js
+sidebar, the index.html footer and the tools.html footer. Keep it to the
+pitch: no legal, pricing, competitor or AV content, never claim automatic
+grading (scoring is the assessor's own marks), and describe the ECG the
+way Tim put it: a dynamic, realistic ECG built into the whole system and
+used in several places. Don't explain how it's made, and don't call it an
+accurate or "real" ECG engine (see the ECG accuracy TODO). The ECG toy is
+full width with no box, five rhythms (sinus, AF, VT, VF, inferior STEMI),
+no Surprise me.
+
+**User-facing format names (Tim's choice, Dec 2026):** **Verbal Scenario**
+(`index.html`'s fixed one-pass assessment view), **Live Simulation** (the
+real-time sim, `sim_control.html` + `sim_patient.html`; formerly shown as
+"Live Scenario") and **Mass Casualty Simulation** (`mci.html`). Use these in
+any visible text. Internal names (`mode === 'live'`, `omm-live`, `sim_*`
+files, `mci_*` tables, URL params) were deliberately left as they are.
+
 Backend is Supabase (`sim_sessions`, `scenarios`, `scenario_sim_timelines`
 tables; anon key is hardcoded client-side, this is a training tool not a
 security boundary). The anon key being public is fine; **the AI and voice
@@ -32,7 +56,7 @@ browser". Three edge functions exist (`generate-avatar`,
 sim engine below; the latter two are covered in their own section further
 down.
 
-## The real-time scenario simulator (most active area)
+## The real-time scenario simulator — "Live Simulation" in the UI (most active area)
 
 Three files work together:
 
@@ -1352,7 +1376,7 @@ re-sorting on every single sample — it was re-sorting the same small
 array dozens of times per render, across both pages, not just while
 editing.
 
-## Mass casualty incidents (MCI) — in progress (Dec 2026)
+## Mass casualty incidents (MCI) — "Mass Casualty Simulation" in the UI, in progress (Dec 2026)
 
 Multi-patient incidents (a two-car head-on, a gas leak, a fire) run live: one
 overview controller showing every patient, each patient on its own iPad running
@@ -1718,6 +1742,16 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **Get better screenshots (Tim, Dec 2026).** The app screenshots used on the
+  About page (`about/*.png`), the printed A4 summary and the pitch deck need
+  replacing with better ones.
+- **See whether the ECG engine can be made more accurate (Tim, Dec 2026).**
+  `ecg_engine.js` draws each rhythm from shapes Tim described by hand, back and
+  forth, rather than from a model of cardiac electrophysiology, so in his
+  words it's "a clever trick", not a true ECG engine. Worth exploring whether
+  it can produce more faithful waveforms (lead-by-lead morphology, rate-related
+  changes, how rhythms change into one another). Until then, nothing
+  user-facing should call it an accurate or real ECG engine.
 - **MCI follow-ups parked with Tim (Dec 2026)**, not forgotten:
   - an **incident debrief**: one view across every patient in a run, with
     the order patients were reached and how long each waited, what was done
@@ -1747,6 +1781,11 @@ so their docs can't be fetched from there. Paste the model's
     of AV verbal scenario assessment processes", unconditionally, whatever
     service pack is active.
   Ask Tim how he wants each handled before changing either.
+- **Drop AV guideline matching (Tim, Dec 2026). Not started.** In AV mode
+  the AI links each scenario to a primary AV CPG and several secondary ones.
+  That is too hard to keep current as AV updates its guidelines, and Tim
+  wants to step away from it. Replace the matching with one plain line:
+  "Refer to AV CPGs for current recommended management."
 - **Delete the orphaned `hume_evi_config_id` row from `app_config`.** Left
   behind when EVI was removed (see "EVI — evaluated and rejected"); nothing
   reads it any more. Harmless, flagged Nov 2026, deliberately parked by Tim —
@@ -1806,6 +1845,11 @@ so their docs can't be fetched from there. Paste the model's
   view of what's currently been altered. Largely covered in practice by the
   Claude-scanning path above, and low risk while accounts are limited to
   trusted users — worth revisiting if a wider cohort ever gets logins.
+- **Broaden beyond paramedics (Tim, Dec 2026, not started).** Let scenarios
+  suit other emergency clinicians, such as ED doctors and nurses. The likely
+  change is the opening presentation, e.g. "you are presented with a patient
+  complaining of..." instead of "you arrive at a house...". Tim wants to
+  solidify the current version first, so don't start on this until he says.
 
 ## Gotchas
 

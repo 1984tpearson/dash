@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>About DASH | Dynamic Assessment &amp; Simulation Hub</title>
+<meta name="description" content="DASH is a browser-based scenario generator for emergency and prehospital clinicians, running both static and real-time scenarios, up to full mass casualty incidents.">
+<meta name="theme-color" content="#08111F">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2L4 9V16C4 22.6 9.4 28.7 16 30C22.6 28.7 28 22.6 28 16V9L16 2Z' fill='%231C3A6E'/%3E%3Cpath d='M15 15H12V17H15V20H17V17H20V15H17V12H15V15Z' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<!--
+  about.html: the public About page. A scroll-driven pitch with live toys:
+  a hero heartbeat (own canvas), dash's ECG display as a clickable toy whose
+  colour drifts like the hero's, a typed-out case, an overview that keeps the three formats apart, then
+  one section per format: a verbal Q&A, a pretend Live Simulation graph that
+  reacts to fake treatments, and an animated mass casualty board. The page
+  describes the ECG as dynamic and realistic, built into the whole system; it doesn't explain how it's made or call it an accurate or "real" engine (Tim, Dec 2026). Everything on this
+  page is local and canned: no AI calls, no reads from Supabase (the client
+  below exists only so nav.js can show the sidebar). Content limits are in
+  CLAUDE.md: pitch only, no legal/pricing/competitor/AV, no auto-grading claim.
+-->
+<style>
+  /* Light tokens kept for nav.js's sidebar, which reads these names. The page
+     itself uses the --a-* tokens below. Avoid ecg_engine.js's root variables
+     (--grid-*, --text-bright/mid/dim/dimmer, --btn-*, --monitor-border,
+     --separator): the engine writes those on <html>. */
+  :root {
+    --navy: #2C4F7C; --navy-dark: #1E3555; --navy-light: #4E7FAE;
+    --grey: #6C7A89; --light: #F4F6F9; --white: #FFFFFF; --text: #1A1A2E; --border: #D5D8DC;
+    --a-bg: #08111F;
+    --a-ink: #EAF1FA;
+    --a-soft: #A9BBD3;
+    --a-faint: rgba(234,241,250,0.06);
+    --a-line: rgba(234,241,250,0.14);
+    --a-card: rgba(16,29,50,0.72);
+    --a-green: #39FF88;
+    --a-pink: #FF4FD8;
+    --a-cyan: #38E8FF;
+    --a-amber: #FFC23D;
+    --a-violet: #B98CFF;
+    --a-red: #FF5A5F;
+    --a-glow: #38E8FF;
+    --head: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--a-bg);
+    color: var(--a-ink);
+    line-height: 1.55;
+    overflow-x: hidden;
+  }
+  h1, h2, h3 { font-family: var(--head); letter-spacing: -0.01em; }
+  a { color: inherit; }
+
+  /* ── Sticky background: fixed ECG-paper grid + two glows that change
+        colour as each section scrolls in (JS sets --a-glow) ── */
+  #bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--a-bg); overflow: hidden; }
+  #bg .blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.32; background: var(--a-glow); transition: background 1s ease; }
+  #bg .b1 { width: 60vmax; height: 60vmax; top: -20vmax; right: -20vmax; animation: drift1 22s ease-in-out infinite; }
+  #bg .b2 { width: 45vmax; height: 45vmax; bottom: -20vmax; left: -15vmax; opacity: 0.18; animation: drift2 28s ease-in-out infinite; }
+  @keyframes drift1 { 50% { transform: translate(-8vmax, 10vmax); } }
+  @keyframes drift2 { 50% { transform: translate(10vmax, -6vmax); } }
+  #bg .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(var(--a-faint) 1px, transparent 1px),
+      linear-gradient(90deg, var(--a-faint) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(circle at 50% 40%, black, transparent 85%);
+    -webkit-mask-image: radial-gradient(circle at 50% 40%, black, transparent 85%);
+  }
+
+  /* ── Scroll progress line ── */
+  #progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 120; pointer-events: none; }
+  #progress div { height: 100%; width: 0; background: linear-gradient(90deg, var(--a-cyan), var(--a-pink), var(--a-amber)); box-shadow: 0 0 10px var(--a-pink); }
+
+  /* ── Topbar ── */
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100; height: 56px;
+    display: flex; align-items: center; gap: 12px; padding: 0 16px;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  #topbar.solid { background: rgba(8,17,31,0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 1px 0 var(--a-line); }
+  #topbar .logo img { height: 30px; width: auto; display: block; }
+  #topbar .tb-open {
+    margin-left: auto; color: var(--a-bg); background: var(--a-ink);
+    padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap;
+  }
+
+  /* ── Layout helpers ── */
+  section { position: relative; padding: 96px 20px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--k, var(--a-cyan)); margin-bottom: 14px;
+  }
+  .kicker::before { content: ''; width: 18px; height: 2px; background: currentColor; border-radius: 2px; }
+  h2 { font-size: clamp(28px, 5vw, 46px); line-height: 1.08; margin-bottom: 16px; }
+  .lede { font-size: clamp(16px, 2.1vw, 19px); color: var(--a-soft); max-width: 640px; }
+  .grad { background: linear-gradient(90deg, var(--a-cyan), var(--a-pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  .rv { opacity: 0; transform: translateY(28px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(.2,.7,.2,1); }
+  .rv.in { opacity: 1; transform: none; }
+  .rv.d1 { transition-delay: 0.1s; } .rv.d2 { transition-delay: 0.2s; } .rv.d3 { transition-delay: 0.3s; }
+
+  .glass {
+    background: var(--a-card); border: 1px solid var(--a-line); border-radius: 20px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+  }
+  .chip {
+    border: 1px solid var(--a-line); background: rgba(255,255,255,0.04); color: var(--a-ink);
+    padding: 8px 13px; border-radius: 999px; font: 600 13px/1 'Segoe UI', system-ui, sans-serif;
+    cursor: pointer; min-height: 38px; transition: transform 0.15s, background 0.2s, border-color 0.2s, color 0.2s;
+  }
+  .chip:hover { border-color: rgba(255,255,255,0.35); }
+  .chip:active { transform: scale(0.95); }
+  .chip.on { background: var(--c, var(--a-cyan)); border-color: var(--c, var(--a-cyan)); color: #08111F; }
+
+  /* ── 1. HERO ── */
+  #hero { min-height: 100svh; display: flex; align-items: center; padding-top: 80px; overflow: hidden; }
+  #hero-beat { position: absolute; left: 0; right: 0; bottom: 8%; height: 200px; width: 100%; opacity: 0.85; }
+  #hero .wrap { position: relative; z-index: 2; width: 100%; }
+  .hero-logo { height: clamp(48px, 9vw, 84px); width: auto; display: block; margin-bottom: 22px; filter: drop-shadow(0 6px 24px rgba(56,232,255,0.25)); }
+  #hero h1 { font-size: clamp(32px, 6vw, 64px); line-height: 1.04; max-width: 880px; margin-bottom: 22px; }
+  #hero .lede { margin-bottom: 30px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none; cursor: pointer;
+    padding: 13px 20px; border-radius: 999px; font-weight: 700; font-size: 15px; min-height: 48px; border: 0;
+  }
+  .btn-main { background: linear-gradient(90deg, var(--a-cyan), var(--a-pink)); color: #08111F; box-shadow: 0 10px 30px rgba(255,79,216,0.3); }
+  .btn-ghost { background: rgba(255,255,255,0.06); color: var(--a-ink); border: 1px solid var(--a-line); }
+  .scroll-cue { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--a-soft); letter-spacing: 0.12em; text-transform: uppercase; z-index: 2; animation: bob 2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translate(-50%, 6px); } }
+
+  /* ── Formats overview: headline stays put, one card per format scrolls past ── */
+  .why-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .why-pin { position: sticky; top: 110px; }
+  .why-cards { display: flex; flex-direction: column; gap: 16vh; padding: 6vh 0 10vh; }
+  .why-card { padding: 26px; }
+  .why-card .n { font-family: var(--head); font-size: 44px; font-weight: 700; color: var(--k); line-height: 1; margin-bottom: 10px; }
+  .why-card h3 { font-size: 22px; margin-bottom: 8px; }
+  .why-card p { color: var(--a-soft); }
+  .fmt-card { display: block; padding: 24px; text-decoration: none; border-top: 4px solid var(--f); transition: transform 0.2s, box-shadow 0.2s; }
+  .fmt-card:hover { transform: translateY(-3px); box-shadow: 0 20px 60px rgba(0,0,0,0.35), 0 0 40px color-mix(in srgb, var(--f) 30%, transparent); }
+  .fmt-card-top { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  .fmt-card h3 { font-size: 23px; line-height: 1.1; }
+  .fmt-tag { font-size: 17px; color: var(--f); font-weight: 600; margin-bottom: 14px; }
+  .fmt-spec { display: grid; gap: 8px; }
+  .fmt-spec div { display: grid; grid-template-columns: 104px 1fr; gap: 10px; font-size: 14.5px; padding-top: 8px; border-top: 1px solid var(--a-line); }
+  .fmt-spec dt { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--a-soft); padding-top: 3px; }
+  .fmt-spec dd { color: var(--a-ink); }
+  .fmt-go { display: inline-block; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--f); }
+
+  /* Shared format badge: big number + "Format n of 3" + name, in the format's colour */
+  .fmt-num {
+    flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+    font-family: var(--head); font-size: 28px; font-weight: 700; color: #08111F; background: var(--f);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--f) 55%, transparent);
+  }
+  .fmt-of { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--f); }
+  .fmt-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .fmt-name { font-family: var(--head); font-size: 20px; font-weight: 700; }
+  /* Each format section gets its own coloured edge and a huge faint numeral */
+  section.fmt { border-top: 1px solid color-mix(in srgb, var(--f) 40%, transparent); overflow-x: clip; }
+  section.fmt::before {
+    content: attr(data-n); position: absolute; top: 30px; right: 3vw; z-index: 0; pointer-events: none;
+    font-family: var(--head); font-weight: 700; font-size: clamp(160px, 28vw, 340px); line-height: 1;
+    color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--f) 22%, transparent);
+  }
+  section.fmt > .wrap { position: relative; z-index: 1; }
+
+  /* Floating format switcher, shown while you're in the three format sections */
+  #fmt-bar {
+    position: fixed; left: 50%; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); z-index: 110;
+    display: flex; gap: 4px; padding: 5px; border-radius: 999px;
+    background: rgba(8,17,31,0.88); border: 1px solid var(--a-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+    transform: translate(-50%, 140%); opacity: 0; transition: transform 0.35s cubic-bezier(.2,.8,.2,1), opacity 0.3s;
+  }
+  #fmt-bar.show { transform: translate(-50%, 0); opacity: 1; }
+  #fmt-bar a { display: flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; color: var(--a-soft); white-space: nowrap; transition: background 0.25s, color 0.25s; }
+  #fmt-bar a b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: color-mix(in srgb, var(--f) 25%, transparent); color: var(--f); }
+  #fmt-bar a.on { background: var(--f); color: #08111F; }
+  #fmt-bar a.on b { background: rgba(8,17,31,0.25); color: #08111F; }
+
+  /* ── 7. ECG TOY (sits after Live, before Mass Casualty) ── */
+  .toy-head { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px; font-family: 'Courier New', monospace; }
+  .toy-label { font-size: 12px; letter-spacing: 0.14em; color: var(--toy, var(--a-green)); text-transform: uppercase; }
+  .toy-hr { font-family: var(--head); font-size: 44px; font-weight: 700; line-height: 1; color: var(--toy, var(--a-green)); text-shadow: 0 0 18px var(--toy, var(--a-green)); }
+  .toy-hr small { font-size: 13px; opacity: 0.7; margin-left: 4px; font-family: 'Courier New', monospace; }
+  /* Edge to edge across the page, no screen or grid behind it. The engine
+     sizes its box for a 12-lead layout even in strip mode; the strip is the
+     top STRIP_H px (600 total -> 180), so clip to that. */
+  .toy-strip { position: relative; margin: 6px -20px 0; width: calc(100% + 40px); }
+  #toy-ecg { width: 100%; height: 180px !important; overflow: hidden; background: transparent !important; }
+  #toy-ecg .ecg-bg-canvas, #toy-ecg .ecg-strip-label { display: none !important; }
+  #toy-ecg * { background: transparent !important; }
+  .toy-flash { position: absolute; inset: 0; background: white; opacity: 0; pointer-events: none; z-index: 5; transition: opacity 0.25s; }
+  /* Rhythm buttons: each its own colour with a little trace that draws
+     itself when picked. Not rainbow. */
+  .toy-btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; justify-content: center; }
+  .rbtn { --c: var(--a-green); display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px 12px 14px; border-radius: 16px;
+    border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent);
+    color: var(--a-ink); font: 700 15px/1 var(--head); cursor: pointer;
+    transition: transform 0.18s cubic-bezier(.3,1.6,.5,1), box-shadow 0.2s, background 0.2s, color 0.2s; }
+  .rbtn svg { width: 44px; height: 18px; flex: none; overflow: visible; }
+  .rbtn path { fill: none; stroke: var(--c); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .rbtn:hover { transform: translateY(-3px) rotate(-1.5deg); box-shadow: 0 8px 22px color-mix(in srgb, var(--c) 35%, transparent); }
+  .rbtn:active { transform: scale(0.92); }
+  .rbtn.on { background: var(--c); color: #08111F; border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 25%, transparent), 0 10px 30px color-mix(in srgb, var(--c) 45%, transparent); animation: rpop 0.35s cubic-bezier(.3,1.6,.5,1); }
+  .rbtn.on path { stroke: #08111F; stroke-dasharray: 80; animation: rdraw 1.4s linear infinite; }
+  @keyframes rpop { 0% { transform: scale(0.85); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes rdraw { from { stroke-dashoffset: 80; } to { stroke-dashoffset: -80; } }
+  .toy-shockrow { display: flex; justify-content: center; min-height: 0; }
+  /* Shock only shows up on a shockable rhythm (VF or VT) */
+  .shockbtn { margin-top: 16px; padding: 14px 26px; border-radius: 999px; border: 0; background: var(--a-red); color: #fff; font: 800 17px/1 var(--head); letter-spacing: 0.02em; cursor: pointer; animation: shockpulse 1s ease-in-out infinite; }
+  .shockbtn:active { transform: scale(0.94); }
+  .shockbtn[hidden] { display: none; }
+  @keyframes shockpulse { 50% { box-shadow: 0 0 0 8px rgba(255,90,95,0.25), 0 0 28px rgba(255,90,95,0.6); } }
+  @media (prefers-reduced-motion: reduce) { .rbtn.on, .rbtn.on path, .shockbtn { animation: none; } }
+  .toast { margin-top: 12px; min-height: 22px; font-size: 14px; color: var(--a-amber); text-align: center; }
+
+  /* ── 3. CASE GENERATION ── */
+  .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 44px; align-items: center; }
+  .modes { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+  .mode { text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--a-line); background: rgba(255,255,255,0.03); color: var(--a-ink); cursor: pointer; font: inherit; transition: border-color 0.2s, background 0.2s; }
+  .mode b { display: block; font-family: var(--head); font-size: 17px; }
+  .mode span { font-size: 14px; color: var(--a-soft); }
+  .mode.on { border-color: var(--a-violet); background: rgba(185,140,255,0.12); }
+  .case { padding: 22px; font-size: 14px; min-height: 500px; }
+  .case-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .dot3 { display: flex; gap: 6px; } .dot3 i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.2); }
+  .case-badge { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: rgba(185,140,255,0.2); color: var(--a-violet); }
+  .case h4 { font-family: var(--head); font-size: 20px; margin-bottom: 12px; }
+  .case .row { margin-bottom: 10px; }
+  .case .k { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--a-soft); }
+  .obs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
+  .obs div { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px; text-align: center; font-family: 'Courier New', monospace; }
+  .obs b { display: block; font-size: 18px; color: var(--a-green); font-family: var(--head); }
+  .caret { display: inline-block; width: 8px; height: 1.1em; background: var(--a-violet); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .req { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--a-line); }
+  .req[hidden] { display: none; }
+  .req-row { display: flex; gap: 8px; margin-top: 6px; }
+  .req-in { flex: 1; min-height: 42px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(185,140,255,0.4); font-size: 15px; color: var(--a-ink); }
+  .req-go { display: grid; place-items: center; padding: 0 16px; border-radius: 10px; background: var(--a-violet); color: #0B1324; font-weight: 700; font-family: var(--head); white-space: nowrap; transition: transform 0.15s, box-shadow 0.25s; }
+  .req-go.press { transform: scale(0.9); box-shadow: 0 0 0 7px rgba(185,140,255,0.28), 0 0 24px rgba(185,140,255,0.6); }
+  .req-status { margin-top: 8px; min-height: 18px; font-size: 13px; color: var(--a-violet); }
+  .req-status i { display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: currentColor; animation: rdots 1s infinite; }
+  .req-status i:nth-child(2) { animation-delay: 0.15s; } .req-status i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes rdots { 0%, 80%, 100% { opacity: 0.2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  #case-title { transition: opacity 0.4s; }
+  .flagline { margin-top: 18px; color: var(--a-soft); font-size: 14.5px; }
+
+  /* ── 5. VERBAL SCENARIO ── */
+  .chat { padding: 20px; display: flex; flex-direction: column; gap: 10px; min-height: 340px; }
+  .bub { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 14.5px; opacity: 0; transform: translateY(10px) scale(0.98); transition: opacity 0.4s, transform 0.4s; }
+  .bub.in { opacity: 1; transform: none; }
+  .bub.s { align-self: flex-end; background: rgba(56,232,255,0.16); border-bottom-right-radius: 4px; }
+  .bub.a { align-self: flex-start; background: rgba(57,255,136,0.12); border-bottom-left-radius: 4px; font-family: 'Courier New', monospace; }
+  .bub .who { display: block; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--a-soft); font-family: 'Segoe UI', system-ui, sans-serif; margin-bottom: 2px; }
+  .score { margin-top: 16px; padding: 16px 18px; display: flex; align-items: center; gap: 16px; }
+  .score-ring { --p: 0; width: 64px; height: 64px; border-radius: 50%; background: conic-gradient(var(--a-green) calc(var(--p) * 1%), rgba(255,255,255,0.08) 0); display: grid; place-items: center; flex-shrink: 0; }
+  .score-ring span { width: 50px; height: 50px; border-radius: 50%; background: #0D1A2D; display: grid; place-items: center; font-family: var(--head); font-weight: 700; }
+  .ticks { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13.5px; color: var(--a-soft); }
+  .ticks span { opacity: 0.35; transition: opacity 0.3s, color 0.3s; }
+  .ticks span.on { opacity: 1; color: var(--a-ink); }
+  .ticks span.on::before { content: '✓ '; color: var(--a-green); }
+  .score-cap { font-size: 12px; color: var(--a-soft); margin-top: 8px; }
+
+  /* ── 6. LIVE SIMULATION: sticky stage, story steps scroll past ── */
+  #live { padding-bottom: 40px; }
+  .live-grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 36px; align-items: start; margin-top: 30px; }
+  .stage { position: sticky; top: 76px; padding: 16px; }
+  .stage-top { display: grid; grid-template-columns: 1fr 120px; gap: 14px; align-items: stretch; }
+  .graph-box { position: relative; border-radius: 12px; background: rgba(0,0,0,0.25); border: 1px solid var(--a-line); }
+  #sim-graph { width: 100%; height: 250px; display: block; }
+  .rhythm-tag { position: absolute; top: 8px; right: 10px; font: 700 10.5px/1 'Courier New', monospace; letter-spacing: 0.08em; padding: 4px 7px; border-radius: 4px; background: rgba(0,0,0,0.55); color: var(--a-green); }
+  .face-box { border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid var(--a-line); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 6px; }
+  #face { width: 100%; max-width: 110px; height: auto; }
+  .speech { font-size: 11.5px; line-height: 1.3; text-align: center; color: var(--a-ink); min-height: 30px; margin-top: 4px; font-style: italic; }
+  .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .vital { border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--a-line); padding: 7px 8px; text-align: center; }
+  .vital .k { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--a-soft); }
+  .vital .v { font-family: var(--head); font-size: 22px; font-weight: 700; color: var(--vc); }
+  .tx { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tx .chip { font-size: 12.5px; padding: 8px 11px; }
+  .tx .chip.event { border-color: var(--a-red); color: var(--a-red); }
+  .tx .chip.reset { color: var(--a-soft); }
+  .sim-toast { min-height: 20px; margin-top: 10px; font-size: 13.5px; color: var(--a-amber); }
+  .demo-note { font-size: 11px; color: var(--a-soft); opacity: 0.7; margin-top: 4px; }
+  .demo-note.sep { margin-top: 12px; }
+  .demo-note.mid { text-align: center; }
+  .steps { display: flex; flex-direction: column; gap: 46vh; padding: 10vh 0 30vh; }
+  .step { padding: 22px; opacity: 0.35; transition: opacity 0.4s, border-color 0.4s; }
+  .step.on { opacity: 1; border-color: rgba(255,79,216,0.5); }
+  .step h3 { font-size: 21px; margin-bottom: 6px; }
+  .step p { color: var(--a-soft); font-size: 15px; }
+
+  /* ── 8. MASS CASUALTY ── */
+  .brief { font-family: 'Courier New', monospace; font-size: 15px; padding: 14px 16px; margin: 26px 0 18px; display: flex; gap: 10px; align-items: center; }
+  .brief .k { color: var(--a-red); font-weight: 700; letter-spacing: 0.1em; font-size: 11px; }
+  .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .pt { position: relative; border-radius: 14px; padding: 14px 12px; min-height: 112px; background: rgba(255,255,255,0.04); border: 1px solid var(--a-line); opacity: 0; transform: translateY(-30px) rotate(-3deg); transition: opacity 0.5s, transform 0.6s cubic-bezier(.2,1.4,.4,1), border-color 0.4s, box-shadow 0.4s; }
+  .pt.in { opacity: 1; transform: none; }
+  .pt .tag { display: inline-block; font: 700 11px/1 'Segoe UI', system-ui, sans-serif; padding: 4px 8px; border-radius: 6px; color: #08111F; background: var(--tc); margin-bottom: 8px; transition: background 0.4s; }
+  .pt .nm { font-family: var(--head); font-size: 15px; }
+  .pt .cd { font-size: 12px; color: var(--a-soft); line-height: 1.35; }
+  .pt .dev { position: absolute; top: 12px; right: 12px; font-size: 14px; opacity: 0.7; }
+  .pt.flip { border-color: var(--a-red); box-shadow: 0 0 0 2px rgba(255,90,95,0.4), 0 0 30px rgba(255,90,95,0.35); animation: shake 0.5s 2; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .mci-meta { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 22px; color: var(--a-soft); font-size: 14.5px; }
+  .mci-meta b { color: var(--a-ink); }
+  .mci-note { margin-top: 14px; min-height: 24px; color: var(--a-red); font-weight: 600; }
+
+  /* ── 8. GALLERY ── */
+  .gallery { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 4px 20px; margin-top: 28px; scrollbar-width: thin; }
+  .shot { flex: 0 0 min(78vw, 560px); scroll-snap-align: start; }
+  .shot a { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--a-line); background: #fff; }
+  .shot img { width: 100%; height: 300px; object-fit: cover; object-position: top left; display: block; }
+  .shot p { font-size: 13.5px; color: var(--a-soft); margin-top: 8px; }
+
+  /* ── 10. WHO + END ── */
+  .who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px; }
+  .who .glass { padding: 22px; }
+  .who h3 { font-size: 20px; margin-bottom: 6px; }
+  .who p { color: var(--a-soft); font-size: 14.5px; }
+  .end { text-align: center; }
+  .end h2 { margin: 0 auto 18px; max-width: 760px; }
+  .end .cta { justify-content: center; }
+  .status { margin-top: 26px; color: var(--a-soft); font-size: 14px; }
+  footer { text-align: center; padding: 28px 20px calc(36px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: var(--a-soft); border-top: 1px solid var(--a-line); }
+  footer a { color: var(--a-ink); text-decoration: none; font-weight: 600; }
+
+  /* ── Mobile ── */
+  @media (max-width: 860px) {
+    section { padding: 72px 16px; }
+    .why-grid, .split, .live-grid { grid-template-columns: 1fr; gap: 24px; }
+    .why-pin { position: static; }
+    .why-cards { gap: 18px; padding: 0; }
+    .fmt-spec div { grid-template-columns: 92px 1fr; }
+    #fmt-bar a { padding: 7px 10px; font-size: 12px; }
+    section.fmt::before { top: 50px; right: 2vw; }
+    .stage { top: 58px; z-index: 5; padding: 10px; border-radius: 16px; }
+    .stage-top { grid-template-columns: 1fr 84px; gap: 8px; }
+    #sim-graph { height: 160px; }
+    .speech { font-size: 10px; }
+    .vitals { gap: 6px; margin-top: 8px; }
+    .vital { padding: 5px 4px; } .vital .v { font-size: 17px; }
+    .tx { gap: 6px; margin-top: 8px; } .tx .chip { font-size: 11.5px; padding: 6px 9px; min-height: 32px; }
+    .demo-note { font-size: 10px; margin-top: 2px; } .demo-note .more { display: none; }
+    .steps { gap: 30vh; padding: 4vh 0 20vh; position: relative; z-index: 1; }
+    .board { grid-template-columns: repeat(2, 1fr); }
+    .who { grid-template-columns: 1fr; }
+    .obs { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .rv, .bub, .pt { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .scroll-cue, .caret, #bg .blob, .shock { animation: none; }
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="dev_notice.js"></script>
+<script src="ecg_engine.js"></script>
+</head>
+<body>
+
+<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="grid"></div></div>
+<div id="progress"><div></div></div>
+<nav id="fmt-bar" aria-label="Jump between formats"><a href="#verbal" data-s="verbal" style="--f: var(--a-cyan)"><b>1</b> Verbal</a><a href="#live" data-s="live" style="--f: var(--a-pink)"><b>2</b> Live</a><a href="#mci" data-s="mci" style="--f: var(--a-red)"><b>3</b> Mass Casualty</a></nav>
+
+<div id="topbar">
+  <div id="avnav-slot"></div>
+  <a class="logo" href="index.html" title="Go to DASH"><img src="logo.png" alt="DASH: Dynamic Assessment &amp; Simulation Hub"></a>
+  <a class="tb-open" href="index.html">Open DASH</a>
+</div>
+
+<!-- ═══════════ 1. HERO ═══════════ -->
+<section id="hero" data-glow="#38E8FF">
+  <canvas id="hero-beat" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <img class="hero-logo rv" src="logo.png" alt="DASH: Dynamic Assessment &amp; Simulation Hub">
+    <h1 class="rv d1">Patients that <span class="grad">breathe, talk and deteriorate.</span></h1>
+    <p class="lede rv d2">A browser-based scenario generator for emergency and prehospital clinicians, running both static and real-time scenarios, up to full mass casualty incidents.</p>
+    <div class="cta rv d3">
+      <a class="btn btn-main" href="#ecg-toy">Play with the ECG ↓</a>
+      <a class="btn btn-ghost" href="#formats">The three formats</a>
+    </div>
+  </div>
+  <div class="scroll-cue">Scroll</div>
+</section>
+
+<!-- ═══════════ 2. WHY DASH ═══════════ -->
+<section id="why" data-glow="#B98CFF">
+  <div class="wrap why-grid">
+    <div class="why-pin">
+      <div class="kicker" style="--k: var(--a-violet)">Why DASH</div>
+      <h2 class="rv">Less work for the educator.<br>More practice for the student.</h2>
+      <p class="lede rv d1">Running a good scenario asks a lot of one person. DASH takes on the repetitive work, so the educator can watch, guide and assess.</p>
+    </div>
+    <div class="why-cards">
+      <div class="glass why-card rv" style="--k: var(--a-green)">
+        <div class="n">01</div>
+        <h3>A case in about a minute</h3>
+        <p>Describe the patient in a few words and DASH writes the whole case: history, findings, observations and a starting rhythm. No more writing scenarios from scratch.</p>
+      </div>
+      <div class="glass why-card rv" style="--k: var(--a-cyan)">
+        <div class="n">02</div>
+        <h3>Consistent findings</h3>
+        <p>Every case comes with its findings written out, so each student gets the same answers, the same way, every time.</p>
+      </div>
+      <div class="glass why-card rv" style="--k: var(--a-pink)">
+        <div class="n">03</div>
+        <h3>A patient that reacts</h3>
+        <p>Observations change with what the crew actually does, not with someone dragging numbers by hand.</p>
+      </div>
+      <div class="glass why-card rv" style="--k: var(--a-amber)">
+        <div class="n">04</div>
+        <h3>Mass casualty, minus the production</h3>
+        <p>Run a whole multi-patient incident from a few tablets. No complex props, special equipment or actors for every patient.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 4. CASE GENERATION ═══════════ -->
+<section id="cases" data-glow="#B98CFF">
+  <div class="wrap split">
+    <div>
+      <div class="kicker" style="--k: var(--a-violet)">It starts with a case</div>
+      <h2 class="rv">A full case in about a minute.</h2>
+      <p class="lede rv d1">History, findings, observations and a starting rhythm. Every format runs from the same case library, so pick how much you want to drive.</p>
+      <div class="modes rv d2" id="modes">
+        <button class="mode on" data-mode="0"><b>⚡ Quick Build</b><span>Pick a condition or write a brief description, and AI writes the whole case.</span></button>
+        <button class="mode" data-mode="1"><b>🎭 Custom Build</b><span>Set the details you care about and AI fills in the rest.</span></button>
+        <button class="mode" data-mode="2"><b>✏️ Manual</b><span>Write the case yourself, no AI involved.</span></button>
+      </div>
+      <p class="flagline rv d3">Spot a wrong detail? Any assessor can flag it, the fix applies straight away, and every change is logged.</p>
+    </div>
+    <div class="glass case rv d1" id="case-card">
+      <div class="case-top"><div class="dot3"><i></i><i></i><i></i></div><span class="case-badge" id="case-badge">Quick Build</span></div>
+      <div class="req" id="case-req">
+        <div class="k">Your request</div>
+        <div class="req-row"><div class="req-in" id="req-in"></div><span class="req-go" id="req-go">⚡ Build</span></div>
+        <div class="req-status" id="req-status"></div>
+      </div>
+      <h4 id="case-title"></h4>
+      <div id="case-body"></div>
+      <div class="demo-note sep">Simplified version for demonstration purposes only.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 4. FORMATS OVERVIEW: three separate ways to run a case ═══════════ -->
+<section id="formats" data-glow="#B98CFF">
+  <div class="wrap why-grid">
+    <div class="why-pin">
+      <div class="kicker" style="--k: var(--a-violet)">Three formats</div>
+      <h2 class="rv">One case library.<br>Three ways to run it.</h2>
+      <p class="lede rv d1">Each format is its own tool, built for a different kind of session.</p>
+    </div>
+    <div class="why-cards">
+      <a class="glass fmt-card rv" href="#verbal" style="--f: var(--a-cyan)">
+        <div class="fmt-card-top"><span class="fmt-num">1</span><div><div class="fmt-of">Format 1 of 3</div><h3>Verbal Scenario</h3></div></div>
+        <p class="fmt-tag">Fixed findings, face to face.</p>
+        <dl class="fmt-spec">
+          <div><dt>Devices</dt><dd>One, plus an optional observations screen</dd></div>
+          <div><dt>Observations</dt><dd>Set by the case. They stay put.</dd></div>
+          <div><dt>Best for</dt><dd>Practical assessments and exam practice</dd></div>
+        </dl>
+        <span class="fmt-go">See it ↓</span>
+      </a>
+      <a class="glass fmt-card rv" href="#live" style="--f: var(--a-pink)">
+        <div class="fmt-card-top"><span class="fmt-num">2</span><div><div class="fmt-of">Format 2 of 3</div><h3>Live Simulation</h3></div></div>
+        <p class="fmt-tag">A patient who reacts to what you do.</p>
+        <dl class="fmt-spec">
+          <div><dt>Devices</dt><dd>Two: the assessor’s controls and the patient screen</dd></div>
+          <div><dt>Observations</dt><dd>Change in real time with treatment</dd></div>
+          <div><dt>Best for</dt><dd>Realistic practice from first look to handover</dd></div>
+        </dl>
+        <span class="fmt-go">See it ↓</span>
+      </a>
+      <a class="glass fmt-card rv" href="#mci" style="--f: var(--a-red)">
+        <div class="fmt-card-top"><span class="fmt-num">3</span><div><div class="fmt-of">Format 3 of 3</div><h3>Mass Casualty Simulation</h3></div></div>
+        <p class="fmt-tag">One brief, a whole incident.</p>
+        <dl class="fmt-spec">
+          <div><dt>Devices</dt><dd>One per patient, plus a controller overview</dd></div>
+          <div><dt>Observations</dt><dd>Each patient runs as its own Live Simulation</dd></div>
+          <div><dt>Best for</dt><dd>Triage and multi-patient drills</dd></div>
+        </dl>
+        <span class="fmt-go">See it ↓</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 5. VERBAL SCENARIO ═══════════ -->
+<section id="verbal" class="fmt" data-n="1" data-glow="#38E8FF" style="--f: var(--a-cyan)">
+  <div class="wrap split">
+    <div>
+      <div class="fmt-head rv"><span class="fmt-num">1</span><div><div class="fmt-of">Format 1 of 3</div><div class="fmt-name">Verbal Scenario</div></div></div>
+      <h2 class="rv">Same question. Same answer. Every student.</h2>
+      <p class="lede rv d1">For face-to-face scenarios. The student asks, the assessor reads the finding straight off the case, and a second screen can show the observations like a real monitor in the room.</p>
+      <p class="lede rv d2" style="margin-top:12px">At the end the assessor marks a structured score sheet. DASH adds up the marks and prints a summary.</p>
+    </div>
+    <div>
+      <div class="glass chat" id="chat"></div>
+      <div class="glass score">
+        <div class="score-ring" id="score-ring"><span id="score-num">0</span></div>
+        <div>
+          <div class="ticks" id="ticks"><span>Scene safety</span><span>Airway</span><span>Breathing</span><span>Circulation</span><span>Diagnosis</span><span>Treatment</span><span>Knowledge Qs</span></div>
+          <div class="score-cap">Ticked by the assessor, added up by DASH.</div>
+        </div>
+      </div>
+      <div class="demo-note sep">Simplified version for demonstration purposes only.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 6. LIVE SIMULATION ═══════════ -->
+<section id="live" class="fmt" data-n="2" data-glow="#FF4FD8" style="--f: var(--a-pink)">
+  <div class="wrap">
+    <div class="fmt-head rv"><span class="fmt-num">2</span><div><div class="fmt-of">Format 2 of 3</div><div class="fmt-name">Live Simulation</div></div></div>
+    <h2 class="rv">A patient who <span class="grad">reacts to what you do.</span></h2>
+    <p class="lede rv d1">Two devices: the assessor’s control panel and the student’s patient screen, paired with a code or QR. Have a go with the demo patient below, or just keep scrolling.</p>
+
+    <div class="live-grid">
+      <div class="glass stage" id="stage">
+        <div class="stage-top">
+          <div class="graph-box">
+            <canvas id="sim-graph"></canvas>
+            <div class="rhythm-tag" id="sim-rhythm">♥ SINUS TACHYCARDIA</div>
+          </div>
+          <div class="face-box">
+            <svg id="face" viewBox="0 0 120 130" aria-label="Animated patient face">
+              <path d="M24 130 C24 100 96 100 96 130 Z" fill="#2E5D8A"/>
+              <rect x="52" y="84" width="16" height="18" fill="#C98B62"/>
+              <!-- Hair, back layer: sits behind the head so only a rim shows round the top and sides -->
+              <path d="M25 60 C20 30 36 10 60 10 C84 10 100 30 95 60 C93 50 91 44 88 40 L32 40 C29 44 27 50 25 60 Z" fill="#3B2A20"/>
+              <ellipse class="skin" cx="26" cy="62" rx="5" ry="8" fill="#E0A77E"/>
+              <ellipse class="skin" cx="94" cy="62" rx="5" ry="8" fill="#E0A77E"/>
+              <ellipse class="skin" cx="60" cy="58" rx="34" ry="38" id="f-skin" fill="#E0A77E"/>
+              <!-- Hair, front: covers the crown and falls as a short side-swept fringe -->
+              <path d="M27 50 C28 26 44 15 61 15 C79 15 93 26 93 48 C90 41 85 36 79 34 C70 36 58 33 50 30 C45 36 38 40 33 42 C30 44 28 47 27 50 Z" fill="#3B2A20"/>
+              <path id="f-browL" d="M38 46 L52 46" stroke="#3B2A20" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+              <path id="f-browR" d="M68 46 L82 46" stroke="#3B2A20" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+              <ellipse id="f-eyeL" cx="45" cy="56" rx="4" ry="4.5" fill="#1A1A2E"/>
+              <ellipse id="f-eyeR" cx="75" cy="56" rx="4" ry="4.5" fill="#1A1A2E"/>
+              <path id="f-mouth" d="M48 78 Q60 84 72 78" stroke="#7A3A2A" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+              <g id="f-sweat" opacity="0"><path d="M90 40 q4 8 0 10 q-4 -2 0 -10 Z" fill="#8FD3FF"/><path d="M28 60 q4 8 0 10 q-4 -2 0 -10 Z" fill="#8FD3FF"/></g>
+            </svg>
+            <div class="speech" id="speech">“My throat feels tight…”</div>
+          </div>
+        </div>
+        <div class="vitals">
+          <div class="vital" style="--vc: var(--a-red)"><div class="k">HR</div><div class="v" id="v-hr">--</div></div>
+          <div class="vital" style="--vc: var(--a-green)"><div class="k">BP sys</div><div class="v" id="v-bp">--</div></div>
+          <div class="vital" style="--vc: var(--a-cyan)"><div class="k">SpO₂</div><div class="v" id="v-sp">--</div></div>
+          <div class="vital" style="--vc: var(--a-amber)"><div class="k">Resp</div><div class="v" id="v-rr">--</div></div>
+        </div>
+        <div class="tx">
+          <button class="chip" data-tx="adren">💉 Adrenaline IM</button>
+          <button class="chip" data-tx="o2">🫁 Oxygen</button>
+          <button class="chip" data-tx="fluids">💧 IV fluids</button>
+          <button class="chip" data-tx="vibes">🫶 Hold their hand</button>
+          <button class="chip event" data-tx="arrest">⚠ Script: arrest in 3 min</button>
+          <button class="chip reset" data-tx="reset">↺ Reset</button>
+        </div>
+        <div class="sim-toast" id="sim-toast" aria-live="polite"></div>
+        <div class="demo-note">Simplified version for demonstration purposes only.<span class="more"> In DASH, each treatment’s effect is worked out for the case in front of you.</span></div>
+      </div>
+
+      <div class="steps" id="steps">
+        <div class="glass step" data-step="start">
+          <h3>See where they’re heading</h3>
+          <p>DASH projects how the untreated patient would progress, minute by minute. The faint lines are that untreated path, and the white line is now.</p>
+        </div>
+        <div class="glass step" data-step="adren">
+          <h3>Treat, and the path bends</h3>
+          <p>Give a treatment and DASH works out its effect, then redraws everything from that moment on. Here, adrenaline lifts the blood pressure and oxygen levels.</p>
+        </div>
+        <div class="glass step" data-step="vibes">
+          <h3>No mechanism, no miracle</h3>
+          <p>If a treatment has no real way of working, nothing changes. Kindness counts for a lot, but it won’t fix a blood pressure.</p>
+        </div>
+        <div class="glass step" data-step="arrest">
+          <h3>Script the curveball</h3>
+          <p>The assessor types in an event, such as “cardiac arrest in three minutes”. The vital signs and the ECG then change to match.</p>
+        </div>
+        <div class="glass step" data-step="talk">
+          <h3>A face, a voice, a debrief</h3>
+          <p>The patient’s face shows distress and conscious state, students can talk to them and hear an answer (in beta), and a printable debrief wraps it all up at the end.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 3. ECG TOY ═══════════ -->
+<section id="ecg-toy" data-glow="#39FF88">
+  <div class="wrap">
+    <div class="kicker" style="--k: var(--a-green)">ECG display</div>
+    <h2 class="rv">Go on, break its heart.</h2>
+    <p class="lede rv d1">A dynamic, realistic ECG built into the whole system. The same display runs on the observations screen in Verbal Scenarios, the Live Simulation monitor and the 12-lead view. Pick a rhythm and watch it change.</p>
+
+    <div class="toy-head rv d2" id="toy-screen">
+      <div><div class="toy-label">Lead II</div><div class="toy-label" id="toy-name" style="opacity:.8">Sinus rhythm</div></div>
+      <div class="toy-hr"><span id="toy-hr">72</span><small>bpm</small></div>
+    </div>
+  </div>
+  <!-- Full width, no box: the strip runs edge to edge like the hero heartbeat -->
+  <div class="toy-strip">
+    <div id="toy-ecg"></div>
+    <div class="toy-flash" id="toy-flash"></div>
+  </div>
+  <div class="wrap">
+    <div class="toy-btns" id="toy-rhythms"></div>
+    <div class="toy-shockrow"><button class="shockbtn" id="toy-shock" hidden>⚡ Shock</button></div>
+    <div class="toast" id="toy-toast" aria-live="polite"></div>
+    <div class="demo-note mid">Simplified version for demonstration purposes only.</div>
+  </div>
+</section>
+
+<!-- ═══════════ 7. MASS CASUALTY ═══════════ -->
+<section id="mci" class="fmt" data-n="3" data-glow="#FF5A5F" style="--f: var(--a-red)">
+  <div class="wrap">
+    <div class="fmt-head rv"><span class="fmt-num">3</span><div><div class="fmt-of">Format 3 of 3</div><div class="fmt-name">Mass Casualty Simulation</div></div></div>
+    <h2 class="rv">One brief in. A whole incident out.</h2>
+    <p class="lede rv d1">Each assessable patient runs live on its own device, with one overview for the controller. Several triage systems are built in, including SMART: students tag patients, and the controller sees the correct category for each one.</p>
+    <div class="glass brief rv d2"><span class="k">BRIEF</span><span id="mci-brief"></span><span class="caret"></span></div>
+    <div class="board" id="board"></div>
+    <div class="mci-note" id="mci-note" aria-live="polite"></div>
+    <div class="mci-meta rv">
+      <span><b>Up to 10</b> assessable patients, each a full Live Simulation</span>
+      <span><b>Walking wounded and deceased</b> on the overview</span>
+      <span><b>Promote</b> any walking wounded to a full patient mid-incident</span>
+    </div>
+    <div style="margin-top:18px"><button class="chip" id="mci-replay">↺ Run it again</button></div>
+    <div class="demo-note sep">Simplified version for demonstration purposes only.</div>
+  </div>
+</section>
+
+<!-- ═══════════ 9. THE REAL THING ═══════════ -->
+<section id="shots" data-glow="#FFC23D">
+  <div class="wrap">
+    <div class="kicker" style="--k: var(--a-amber)">The real thing</div>
+    <h2 class="rv">Straight from the app.</h2>
+    <p class="lede rv d1">Swipe through. Tap any screen to see it full size.</p>
+    <div class="gallery">
+      <figure class="shot"><a href="about/live-graph.png" target="_blank" rel="noopener"><img src="about/live-graph.png" alt="Projected trajectory graph from a Live Simulation" loading="lazy"></a><p>Live Simulation: the projected trajectory</p></figure>
+      <figure class="shot"><a href="about/live-patient.png" target="_blank" rel="noopener"><img src="about/live-patient.png" alt="Student patient screen with monitor and animated face" loading="lazy"></a><p>The student’s patient screen</p></figure>
+      <figure class="shot"><a href="about/mass-casualty.png" target="_blank" rel="noopener"><img src="about/mass-casualty.png" alt="Mass casualty incident overview" loading="lazy"></a><p>A generated mass casualty incident</p></figure>
+      <figure class="shot"><a href="about/ecg.png" target="_blank" rel="noopener"><img src="about/ecg.png" alt="12-lead ECG showing an inferior STEMI" loading="lazy"></a><p>A 12-lead inferior STEMI</p></figure>
+      <figure class="shot"><a href="about/live-debrief.png" target="_blank" rel="noopener"><img src="about/live-debrief.png" alt="End-of-scenario debrief" loading="lazy"></a><p>The end-of-scenario debrief</p></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 9. WHO + END ═══════════ -->
+<section id="who" data-glow="#38E8FF">
+  <div class="wrap">
+    <div class="kicker">Who it’s for</div>
+    <h2 class="rv">For the people in the back of the truck, and the people teaching them.</h2>
+    <div class="who">
+      <div class="glass rv"><h3>Students</h3><p>Paramedic and emergency care students practising cases between classes or before exams.</p></div>
+      <div class="glass rv d1"><h3>Educators</h3><p>Clinical educators running scenarios and practical assessments for a group.</p></div>
+      <div class="glass rv d2"><h3>Organisations</h3><p>Colleges and services that run in-house clinical training and drills.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="end" data-glow="#FF4FD8" style="padding-top:40px">
+  <div class="wrap">
+    <h2 class="rv">Nothing to install. <span class="grad">Just open a browser.</span></h2>
+    <p class="lede rv d1" style="margin:0 auto 26px">Tablets, laptops or phones. One scenario library feeds every part, so a case written once can run verbally, live, or as part of a larger incident.</p>
+    <div class="cta rv d2"><a class="btn btn-main" href="index.html">Open DASH →</a><a class="btn btn-ghost" href="tools.html">More tools</a></div>
+    <p class="status">DASH is still in development and testing, and isn’t released yet.</p>
+  </div>
+</section>
+
+<footer>
+  DASH: Dynamic Assessment &amp; Simulation Hub &nbsp;·&nbsp; &copy; 2026 Tim Pearson<br>
+  <a href="index.html">Open DASH</a> &nbsp;·&nbsp; <a href="tools.html">More Tools</a>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function sizeCanvas(c) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var r = c.getBoundingClientRect();
+    c.width = Math.max(1, Math.round(r.width * dpr));
+    c.height = Math.max(1, Math.round(r.height * dpr));
+    var ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: r.width, h: r.height };
+  }
+  function onceInView(el, fn, threshold) {
+    if (!('IntersectionObserver' in window)) { fn(); return; }
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { io.disconnect(); fn(); } });
+    }, { threshold: threshold || 0.35 });
+    io.observe(el);
+  }
+
+  // ── Topbar, progress line, section glow, reveals ──────────────────
+  var topbar = $('topbar'), prog = document.querySelector('#progress div');
+  function onScroll() {
+    var y = window.scrollY, max = document.documentElement.scrollHeight - innerHeight;
+    topbar.classList.toggle('solid', y > 40);
+    prog.style.width = (max > 0 ? (y / max) * 100 : 0) + '%';
+  }
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  if ('IntersectionObserver' in window) {
+    var glowIO = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) document.documentElement.style.setProperty('--a-glow', e.target.dataset.glow);
+      });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    document.querySelectorAll('section[data-glow]').forEach(function (s) { glowIO.observe(s); });
+
+    var revIO = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); revIO.unobserve(e.target); } });
+    }, { threshold: 0.15 });
+    document.querySelectorAll('.rv').forEach(function (el) { revIO.observe(el); });
+  } else {
+    document.querySelectorAll('.rv').forEach(function (el) { el.classList.add('in'); });
+  }
+
+  // ── 1. Hero heartbeat: a sweeping trace that drifts through colours ──
+  (function heroBeat() {
+    var c = $('hero-beat'); if (!c) return;
+    var s = sizeCanvas(c), x = 0, last = 0, clock = 0, pts = [];
+    // Phones fire 'resize' whenever the address bar slides in or out while you
+    // scroll. Only start the trace again when the width really changes.
+    var heroW = s.w;
+    addEventListener('resize', function () {
+      var w = c.getBoundingClientRect().width;
+      if (Math.abs(w - heroW) < 2) return;
+      s = sizeCanvas(c); heroW = s.w; pts = []; x = 0;
+    });
+    function beatY(t) { // one PQRST complex over t in [0,1)
+      var g = function (m, w, a) { return a * Math.exp(-Math.pow((t - m) / w, 2)); };
+      return g(0.18, 0.03, 0.12) - g(0.30, 0.008, 0.12) + g(0.32, 0.01, 1) - g(0.345, 0.01, 0.28) + g(0.55, 0.05, 0.25);
+    }
+    function step(dt) {
+      var speed = Math.max(s.w, 400) / 4200;       // px per ms
+      var n = Math.max(1, Math.round(dt * speed));
+      for (var i = 0; i < n; i++) {
+        clock += 1 / speed;
+        x += 1; if (x >= s.w) x = 0;
+        pts[Math.floor(x)] = s.h * 0.62 - beatY((clock % 900) / 900) * s.h * 0.52;
+      }
+    }
+    function draw(hue) {
+      var ctx = s.ctx; ctx.clearRect(0, 0, s.w, s.h);
+      ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.shadowBlur = 16;
+      ctx.strokeStyle = 'hsl(' + hue + ',100%,65%)'; ctx.shadowColor = ctx.strokeStyle;
+      ctx.beginPath();
+      var on = false;
+      for (var px = 0; px < s.w; px++) {
+        var y = pts[px];
+        if (y === undefined || (px > x && px < x + 40)) { on = false; continue; }
+        if (!on) { ctx.moveTo(px, y); on = true; } else ctx.lineTo(px, y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0; ctx.fillStyle = 'white';
+      ctx.beginPath(); ctx.arc(x, pts[Math.floor(x)] || s.h * 0.62, 3.5, 0, 7); ctx.fill();
+    }
+    if (REDUCED) { step(4200); draw(190); return; }
+    (function frame(ts) {
+      var dt = last ? Math.min(ts - last, 50) : 16; last = ts;
+      step(dt); draw((ts / 40) % 360);
+      requestAnimationFrame(frame);
+    })(0);
+  })();
+
+  // ── 3. ECG toy (dash's ECG display, ecg_engine.js) ────────────────
+  //    The trace colour drifts slowly through the hues like the hero
+  //    heartbeat (the engine reads window._traceColour on each draw). Shock
+  //    only shows on VF or VT and returns the rhythm to sinus.
+  (function ecgToy() {
+    var mount = $('toy-ecg'); if (!mount || typeof ECGEngine === 'undefined') return;
+    // Tim's five (Dec 2026): key, bpm, label, button colour, mini trace
+    var RHYTHMS = [
+      ['nsr', 72, 'Sinus', 'var(--a-green)', 'M0 10 H8 L10 8 L12 10 H15 L17 1 L19 15 L21 10 H26 Q29 6 32 10 H44'],
+      ['af', 118, 'AF', 'var(--a-amber)', 'M0 10 q1.5 -1.5 3 0 t3 0 L7 2 L9 13 L10 10 q1.5 1.5 3 0 t3 0 t3 0 L20 2 L22 13 L23 10 q1.5 -1.5 3 0 L27 2 L29 13 L30 10 q1.5 1.5 3 0 t3 0 t3 0 t3 0 H44'],
+      ['vt', 175, 'VT', 'var(--a-pink)', 'M0 10 L4 2 L9 16 L13 10 L17 2 L22 16 L26 10 L30 2 L35 16 L39 10 L44 4'],
+      ['vf', 0, 'VF', 'var(--a-red)', 'M0 9 Q3 3 5 10 T10 8 Q12 15 15 7 T20 11 Q22 4 25 12 T30 8 Q33 15 35 9 T40 10 Q42 7 44 9'],
+      ['stemi-inf', 76, 'Inferior STEMI', 'var(--a-cyan)', 'M0 11 H8 L10 9 L12 11 H14 L16 1 L18 9 Q22 3 27 8 Q29 11 31 11 H44']
+    ];
+    var SHOCKABLE = { vf: 1, vt: 1 };
+    var engine = null, cur = { key: 'nsr', bpm: 72 }, builtW = 0, toastT;
+    var screen = $('ecg-toy'), shockBtn = $('toy-shock');
+
+    // Trace colour drifts slowly through the hues, exactly like the hero
+    // heartbeat at the top (same colour formula, same pace, same clock), so
+    // the two stay in step. One colour at a time, not a multicoloured trace.
+    var rainbowOn = false, frameN = 0;
+    function rainbow(ts) {
+      var hue = REDUCED ? 150 : (ts / 40) % 360;
+      var col = 'hsl(' + hue + ',100%,65%)';
+      window._traceColour = col;
+      window._traceGlow = 'hsla(' + hue + ',100%,65%,0.25)';
+      window._traceWidth = 2.4;
+      if (frameN++ % 2 === 0) screen.style.setProperty('--toy', col);
+      if (rainbowOn && !REDUCED) requestAnimationFrame(rainbow);
+    }
+    function startRainbow() { if (rainbowOn) return; rainbowOn = true; requestAnimationFrame(rainbow); }
+
+    function info(key) { return (engine && engine._pub.rhythms && engine._pub.rhythms[key]) || null; }
+    function nice(label) { return label.toLowerCase().replace(/(^|[\s(—-])\S/g, function (m) { return m.toUpperCase(); }); }
+    var shockT = null;   // pending return to sinus after a shock
+    function setRhythm(key, bpm) {
+      clearTimeout(shockT); shockT = null;
+      cur = { key: key, bpm: bpm };
+      engine.setRhythm(key, bpm || undefined);
+      rainbow(performance.now());   // the engine resets the colour on a rhythm change
+      var r = info(key), shown = bpm || (r && r.defaultBpm);
+      if (!shown && r && r.sliderNote) { var m = r.sliderNote.match(/(\d+) VPM/); if (m) shown = m[1]; }
+      $('toy-hr').textContent = (key === 'vf' || key === 'asys') ? '---' : (shown || '~');
+      $('toy-name').textContent = r ? nice(r.label) : key;
+      document.querySelectorAll('#toy-rhythms .rbtn').forEach(function (b) { b.classList.toggle('on', b.dataset.k === key); });
+      shockBtn.hidden = !SHOCKABLE[key];
+    }
+    function build() {
+      if (engine) engine.destroy();
+      builtW = mount.clientWidth;
+      engine = new ECGEngine(mount, { mode: 'strip', theme: 'monitor', height: 600 });
+      setRhythm(cur.key, cur.bpm);
+      startRainbow();
+    }
+    function toast(msg) { var t = $('toy-toast'); t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(function () { t.textContent = ''; }, 3500); }
+
+    var rowR = $('toy-rhythms');
+    RHYTHMS.forEach(function (r) {
+      var b = document.createElement('button'); b.className = 'rbtn'; b.dataset.k = r[0];
+      b.style.setProperty('--c', r[3]);
+      b.innerHTML = '<svg viewBox="0 0 44 18" aria-hidden="true"><path d="' + r[4] + '"/></svg>' + r[2];
+      b.onclick = function () { setRhythm(r[0], r[1]); };
+      rowR.appendChild(b);
+    });
+    shockBtn.onclick = function () {
+      if (!SHOCKABLE[cur.key]) return;
+      var f = $('toy-flash'); f.style.opacity = '0.5'; setTimeout(function () { f.style.opacity = '0'; }, 160);
+      // VF or VT stops dead at the shock mark, the trace stays flat for a
+      // moment, then sinus starts cleanly (no carry-over or blending).
+      engine.triggerShockArtifact();
+      engine.setRhythm('asys', 0);
+      rainbow(performance.now());
+      cur = { key: 'asys', bpm: 0 };
+      $('toy-hr').textContent = '---';
+      shockBtn.hidden = true;
+      toast('Shock delivered.');
+      shockT = setTimeout(function () {
+        setRhythm('nsr', 72);
+        toast('Back to sinus rhythm.');
+      }, 1600);
+    };
+
+    onceInView($('ecg-toy'), build, 0.05);
+    // Keep the rainbow running only while the toy is near the screen (the
+    // engine pauses itself off-screen too, and carries on where it left off).
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) {
+        var vis = es[es.length - 1].isIntersecting;
+        if (!vis) rainbowOn = false; else if (engine) startRainbow();
+      }, { rootMargin: '150px' }).observe(screen);
+    }
+    var rt;
+    addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () { if (engine && Math.abs(mount.clientWidth - builtW) > 40) build(); }, 250);
+    });
+  })();
+
+  // ── Format switcher: shows while you're in the three format sections ──
+  (function fmtBar() {
+    var bar = $('fmt-bar'); if (!bar || !('IntersectionObserver' in window)) return;
+    var secs = ['verbal', 'live', 'mci'].map($), inView = {};
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { inView[e.target.id] = e.isIntersecting; });
+      var active = null;
+      secs.forEach(function (sec) { if (inView[sec.id]) active = active || sec.id; });
+      bar.classList.toggle('show', !!active);
+      bar.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.dataset.s === active); });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    secs.forEach(function (sec) { io.observe(sec); });
+  })();
+
+  // ── 4. Case generation: a canned case typed out ─────────────────────
+  (function cases() {
+    var MODES = [
+      { badge: 'Quick Build', title: 'Anaphylaxis after a bee sting', req: '24yo male, anaphylaxis' },
+      { badge: 'Custom Build', title: 'Chest pain at the footy, 58-year-old man' },
+      { badge: 'Manual', title: 'Your case, your words' }
+    ];
+    var CASES = [
+      [['Dispatch', 'Priority 1, 24-year-old man, difficulty breathing'],
+       ['History', 'Stung on the forearm while mowing 15 minutes ago. Lips swelling, throat tight, wheezing.'],
+       ['On arrival', 'Sitting on the back step, leaning forward, anxious, audible wheeze, hoarse voice.']],
+      [['Dispatch', 'Priority 1, 58-year-old man, chest pain'],
+       ['History', 'Central crushing pain during the second quarter, sweaty, pain into the left arm.'],
+       ['On arrival', 'Pale and clammy in the members’ stand, clutching his chest, friends crowding around.']],
+      [['Dispatch', 'Write it yourself…'],
+       ['History', 'Fill in only what you want, field by field.'],
+       ['On arrival', 'No AI involved. Save it to the shared library when you’re done.']]
+    ];
+    var OBS = [
+      [['HR', '124'], ['BP', '88/56'], ['SpO₂', '93%'], ['RR', '28']],
+      [['HR', '102'], ['BP', '146/92'], ['SpO₂', '95%'], ['RR', '22']],
+      [['HR', '—'], ['BP', '—'], ['SpO₂', '—'], ['RR', '—']]
+    ];
+    var body = $('case-body'), title = $('case-title'), badge = $('case-badge'), timer = null;
+    var req = $('case-req'), reqIn = $('req-in'), reqGo = $('req-go'), reqStatus = $('req-status');
+    function render(m, instant) {
+      clearTimeout(timer);
+      badge.textContent = MODES[m].badge;
+      document.querySelectorAll('#modes .mode').forEach(function (b) { b.classList.toggle('on', +b.dataset.mode === m); });
+      req.hidden = !MODES[m].req;
+      reqGo.classList.remove('press');
+      if (MODES[m].req && !instant && !REDUCED) {
+        // Quick Build: type the request, press Build, then the case builds.
+        title.textContent = ''; body.innerHTML = ''; reqIn.textContent = ''; reqStatus.textContent = '';
+        var text = MODES[m].req, ti = 0, caret0 = document.createElement('span'); caret0.className = 'caret';
+        (function typeReq() {
+          ti++; reqIn.textContent = text.slice(0, ti); reqIn.appendChild(caret0);
+          if (ti < text.length) { timer = setTimeout(typeReq, 70); return; }
+          timer = setTimeout(function () {
+            caret0.remove(); reqGo.classList.add('press');
+            timer = setTimeout(function () {
+              reqGo.classList.remove('press');
+              reqStatus.innerHTML = 'Building your case<i></i><i></i><i></i>';
+              timer = setTimeout(function () { reqStatus.textContent = '✓ Case ready'; build(m, false); }, 1400);
+            }, 260);
+          }, 450);
+        })();
+        return;
+      }
+      if (MODES[m].req) { reqIn.textContent = MODES[m].req; reqStatus.textContent = '✓ Case ready'; }
+      build(m, instant);
+    }
+    function build(m, instant) {
+      title.textContent = MODES[m].title;
+      body.innerHTML = '';
+      var rows = CASES[m].map(function (r) {
+        var d = document.createElement('div'); d.className = 'row';
+        d.innerHTML = '<div class="k">' + r[0] + '</div><div class="v"></div>';
+        body.appendChild(d); return { el: d.querySelector('.v'), text: r[1] };
+      });
+      var obs = document.createElement('div'); obs.className = 'row';
+      obs.innerHTML = '<div class="k">Observations</div><div class="obs">' + OBS[m].map(function (o) { return '<div>' + o[0] + '<b>' + o[1] + '</b></div>'; }).join('') + '</div>';
+      obs.style.opacity = 0; obs.style.transition = 'opacity .5s';
+      body.appendChild(obs);
+      if (instant || REDUCED) { rows.forEach(function (r) { r.el.textContent = r.text; }); obs.style.opacity = 1; return; }
+      var ri = 0, ci = 0, caret = document.createElement('span'); caret.className = 'caret';
+      (function tick() {
+        if (ri >= rows.length) { caret.remove(); obs.style.opacity = 1; return; }
+        var r = rows[ri]; ci++;
+        r.el.textContent = r.text.slice(0, ci); r.el.appendChild(caret);
+        if (ci >= r.text.length) { ri++; ci = 0; timer = setTimeout(tick, 260); } else timer = setTimeout(tick, 14);
+      })();
+    }
+    document.querySelectorAll('#modes .mode').forEach(function (b) { b.onclick = function () { render(+b.dataset.mode); }; });
+    render(0, true);
+    onceInView($('case-card'), function () { render(0); }, 0.4);
+  })();
+
+  // ── 5. Verbal Scenario: Q&A plays in, score ring fills ──────────────
+  (function verbal() {
+    var LINES = [
+      ['s', 'Student', 'Is the scene safe? Any bees still around?'],
+      ['a', 'Assessor', 'Scene is safe. No bees visible.'],
+      ['s', 'Student', 'I’m listening to his chest.'],
+      ['a', 'Assessor', 'Widespread wheeze, both sides. Air entry reduced at the bases.'],
+      ['s', 'Student', 'What’s his blood pressure?'],
+      ['a', 'Assessor', 'BP 88/56.']
+    ];
+    var chat = $('chat');
+    LINES.forEach(function (l) {
+      var b = document.createElement('div'); b.className = 'bub ' + l[0];
+      b.innerHTML = '<span class="who">' + l[1] + '</span>' + l[2]; chat.appendChild(b);
+    });
+    var bubs = chat.querySelectorAll('.bub'), ticks = document.querySelectorAll('#ticks span');
+    function play() {
+      bubs.forEach(function (b, i) { setTimeout(function () { b.classList.add('in'); }, REDUCED ? 0 : i * 650); });
+      var start = REDUCED ? 0 : bubs.length * 650 + 200, pct = 0, target = 86;
+      ticks.forEach(function (t, i) { setTimeout(function () { t.classList.add('on'); }, start + i * 220); });
+      setTimeout(function () {
+        (function up() {
+          pct = Math.min(target, pct + (REDUCED ? target : 2));
+          $('score-ring').style.setProperty('--p', pct); $('score-num').textContent = pct;
+          if (pct < target) requestAnimationFrame(up);
+        })();
+      }, start);
+    }
+    onceInView(chat, play, 0.4);
+  })();
+
+  // ── 6. Live Simulation: a pretend anaphylaxis patient ───────────────
+  //    Illustrative only. Numbers are made up to show the idea; the real
+  //    Live Simulation works out each effect for the case at hand.
+  (function live() {
+    var c = $('sim-graph'); if (!c) return;
+    var s = sizeCanvas(c);
+    var T = 30;              // minutes shown
+    var SPEED = 0.55;        // sim minutes per real second
+    var KEYS = ['hr', 'bp', 'sp', 'rr'];
+    var COL = { hr: '#FF5A5F', bp: '#39FF88', sp: '#38E8FF', rr: '#FFC23D' };
+    var RANGE = { hr: [0, 180], bp: [0, 140], sp: [0, 100], rr: [0, 45] };
+    function base(k, t) { // untreated course: slow slide into shock
+      var u = clamp(t / T, 0, 1), e = u * u * (3 - 2 * u);
+      if (k === 'hr') return 118 + 38 * e;
+      if (k === 'bp') return 92 - 34 * e;
+      if (k === 'sp') return 94 - 15 * e;
+      return 26 + 10 * e;
+    }
+    var TX = {
+      adren:  { d: { hr: -18, bp: 34, sp: 11, rr: -9 }, on: 3, hold: 9, fade: 0.35, msg: 'Adrenaline given. Watch the path bend from here on.' },
+      o2:     { d: { sp: 5 }, on: 1.5, hold: 99, fade: 1, msg: 'Oxygen on. SpO₂ lifts, but it doesn’t touch the cause.' },
+      fluids: { d: { bp: 12, hr: -6 }, on: 5, hold: 99, fade: 1, msg: 'Fluids running. A modest lift in pressure.' },
+      vibes:  { d: {}, on: 1, hold: 0, fade: 1, msg: 'No real mechanism, so nothing changes. Lovely bedside manner though.' }
+    };
+    var ICON = { adren: '💉', o2: '🫁', fluids: '💧', vibes: '🫶' };
+    var given = [], arrestAt = null, now = 0, lastTs = 0, running = false, visible = false, toastT;
+
+    function effect(g, k, t) {
+      var tx = TX[g.tx], dv = tx.d[k] || 0; if (!dv || t <= g.at) return 0;
+      var dt = t - g.at, m;
+      if (dt < tx.on) m = dt / tx.on;
+      else if (dt < tx.on + tx.hold) m = 1;
+      else m = Math.max(tx.fade, 1 - (dt - tx.on - tx.hold) / 6 * (1 - tx.fade));
+      return dv * m * g.mix;
+    }
+    function value(k, t, untreated) {
+      var v = base(k, t);
+      if (!untreated) given.forEach(function (g) { v += effect(g, k, t); });
+      if (arrestAt !== null && !untreated && t > arrestAt) v *= 1 - clamp(t - arrestAt, 0, 1);
+      return clamp(v, 0, k === 'sp' ? 100 : 999);
+    }
+
+    function X(t) { return 8 + (s.w - 16) * (t / T); }
+    function Y(k, v) { var r = RANGE[k]; return s.h - 22 - (s.h - 34) * (v - r[0]) / (r[1] - r[0]); }
+    function path(ctx, k, from, to, untreated) {
+      ctx.beginPath();
+      for (var t = from, first = true; t <= to + 0.001; t += 0.25) {
+        var y = Y(k, value(k, Math.min(t, to), untreated));
+        if (first) { ctx.moveTo(X(t), y); first = false; } else ctx.lineTo(X(Math.min(t, to)), y);
+      }
+      ctx.stroke();
+    }
+    function draw() {
+      var ctx = s.ctx; ctx.clearRect(0, 0, s.w, s.h);
+      ctx.strokeStyle = 'rgba(234,241,250,0.07)'; ctx.lineWidth = 1;
+      for (var m = 0; m <= T; m += 5) { ctx.beginPath(); ctx.moveTo(X(m), 10); ctx.lineTo(X(m), s.h - 20); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(169,187,211,0.7)'; ctx.font = '10px Courier New';
+      for (m = 0; m <= T; m += 10) ctx.fillText(m + ' min', X(m) - (m ? 16 : 0) - (m === T ? 12 : 0), s.h - 6);
+      KEYS.forEach(function (k) {
+        ctx.strokeStyle = COL[k];
+        ctx.setLineDash([3, 4]); ctx.globalAlpha = 0.25; ctx.lineWidth = 1.5; path(ctx, k, 0, T, true);
+        ctx.setLineDash([6, 4]); ctx.globalAlpha = 0.75; path(ctx, k, now, T, false);
+        ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.shadowBlur = 10; ctx.shadowColor = COL[k];
+        if (now > 0) path(ctx, k, 0, now, false);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.arc(X(now), Y(k, value(k, now)), 4, 0, 7); ctx.fill();
+      });
+      ctx.globalAlpha = 1; ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(now), 10); ctx.lineTo(X(now), s.h - 20); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = '13px sans-serif';
+      given.forEach(function (g, i) { ctx.fillText(ICON[g.tx], X(g.at) - 7, 22 + (i % 2) * 14); });
+      if (arrestAt !== null) { ctx.fillStyle = '#FF5A5F'; ctx.font = 'bold 10px Courier New'; ctx.fillText('ARREST', Math.min(X(arrestAt) - 18, s.w - 50), 52); }
+    }
+
+    var lastSpeech = '';
+    function readouts() {
+      var hr = value('hr', now), bp = value('bp', now), sp = value('sp', now), rr = value('rr', now);
+      var dead = arrestAt !== null && now > arrestAt + 0.8;
+      $('v-hr').textContent = dead ? '0' : Math.round(hr);
+      $('v-bp').textContent = dead ? '--' : Math.round(bp);
+      $('v-sp').textContent = dead ? '--' : Math.round(sp) + '%';
+      $('v-rr').textContent = dead ? '0' : Math.round(rr);
+      var tag = $('sim-rhythm');
+      tag.textContent = dead ? '♥ VENTRICULAR FIBRILLATION' : hr > 100 ? '♥ SINUS TACHYCARDIA' : '♥ SINUS RHYTHM';
+      tag.style.color = dead ? '#FF5A5F' : '';
+      face(dead ? -1 : clamp(((105 - bp) / 45 + (98 - sp) / 16) / 2, 0, 1));
+    }
+    function skin(fill) { document.querySelectorAll('#face .skin').forEach(function (el) { el.setAttribute('fill', fill); }); }
+    function face(d) {
+      var speech;
+      if (d < 0) {
+        $('f-eyeL').setAttribute('ry', '0.8'); $('f-eyeR').setAttribute('ry', '0.8');
+        $('f-mouth').setAttribute('d', 'M50 80 Q60 80 70 80');
+        $('f-browL').setAttribute('d', 'M38 48 L52 48'); $('f-browR').setAttribute('d', 'M68 48 L82 48');
+        $('f-sweat').setAttribute('opacity', '0'); skin('#B9A9A0');
+        speech = '(unresponsive)';
+      } else {
+        var lift = 4 * d;
+        $('f-browL').setAttribute('d', 'M38 ' + (46 + lift * 0.3) + ' L52 ' + (46 - lift));
+        $('f-browR').setAttribute('d', 'M68 ' + (46 - lift) + ' L82 ' + (46 + lift * 0.3));
+        $('f-eyeL').setAttribute('ry', 4.5 - 2 * d); $('f-eyeR').setAttribute('ry', 4.5 - 2 * d);
+        $('f-mouth').setAttribute('d', d > 0.55 ? 'M50 80 Q60 ' + (70 + 4 * d) + ' 70 80 Q60 ' + (86 + 2 * d) + ' 50 80' : 'M48 78 Q60 ' + (84 - 12 * d) + ' 72 78');
+        $('f-sweat').setAttribute('opacity', clamp((d - 0.3) * 2, 0, 1).toFixed(2));
+        skin('rgb(' + Math.round(224 - 20 * d) + ',' + Math.round(167 - 30 * d) + ',' + Math.round(126 - 10 * d) + ')');
+        speech = d > 0.65 ? '“I… can’t… breathe…”' : d > 0.25 ? '“My throat feels tight…”' : d > 0.08 ? '“It’s a bit easier now.”' : '“Oh, that’s so much better. Thank you.”';
+      }
+      if (speech !== lastSpeech) { $('speech').textContent = speech; lastSpeech = speech; }
+    }
+
+    function toast(msg) { var t = $('sim-toast'); t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(function () { t.textContent = ''; }, 4500); }
+    function render() { draw(); readouts(); }
+    function loop(ts) {
+      var dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0; lastTs = ts;
+      now = Math.min(T, now + dt * SPEED);
+      render();
+      if (now < T && visible) requestAnimationFrame(loop); else { running = false; lastTs = 0; }
+    }
+    function kick() {
+      if (!running && visible && !REDUCED && now < T) { running = true; requestAnimationFrame(loop); }
+      else render();
+    }
+    function reset() { given = []; arrestAt = null; now = 0; kick(); }
+    function give(tx) {
+      if (tx === 'reset') { reset(); toast('Back to the start. Same patient, fresh chance.'); return; }
+      if (now >= T - 0.5) reset();
+      if (REDUCED && now < 6) now = 6;
+      if (tx === 'arrest') {
+        if (arrestAt !== null) { toast('Already scripted. Brace yourself.'); return; }
+        arrestAt = Math.min(now + 3, T - 0.5);
+        if (REDUCED) now = Math.min(arrestAt + 1, T);
+        toast('Cardiac arrest scripted for 3 minutes. The vital signs and ECG will change to match.'); kick(); return;
+      }
+      if (arrestAt !== null && now > arrestAt) { toast('They’re in arrest now. Reset and try again.'); return; }
+      var g = { tx: tx, at: now, mix: REDUCED ? 1 : 0 };
+      given.push(g);
+      if (REDUCED) now = Math.min(now + 8, T);
+      else {
+        var t0 = performance.now();
+        (function grow(ts) { g.mix = clamp((ts - t0) / 700, 0, 1); if (g.mix < 1) requestAnimationFrame(grow); if (!running) render(); })(t0);
+      }
+      toast(TX[tx].msg); kick();
+    }
+
+    document.querySelectorAll('.tx .chip').forEach(function (b) { b.onclick = function () { give(b.dataset.tx); }; });
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) {
+        visible = es[es.length - 1].isIntersecting; if (visible) kick();
+      }, { threshold: 0.1 }).observe($('stage'));
+    } else { visible = true; }
+
+    // Story steps: as each one scrolls to the middle, play its moment once.
+    var played = {};
+    function playStep(name) {
+      document.querySelectorAll('.step').forEach(function (st) { st.classList.toggle('on', st.dataset.step === name); });
+      if (played[name]) return; played[name] = true;
+      if (name === 'start') { reset(); now = 4; kick(); }
+      if (name === 'adren') { if (now < 6) now = 6; give('adren'); }
+      if (name === 'vibes') give('vibes');
+      if (name === 'arrest') give('arrest');
+    }
+    if ('IntersectionObserver' in window) {
+      var stepIO = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) playStep(e.target.dataset.step); });
+      }, { rootMargin: '-40% 0px -40% 0px' });
+      document.querySelectorAll('.step').forEach(function (st) { stepIO.observe(st); });
+    }
+
+    addEventListener('resize', function () { s = sizeCanvas(c); render(); });
+    render();
+  })();
+
+  // ── 7. Mass casualty board ─────────────────────────────────────────
+  (function mci() {
+    var PTS = [
+      ['P1', 'Facial burns, smoke in the airway', '📱'], ['P1', 'Pelvic injury, bleeding', '📱'],
+      ['P2', 'Blast chest injury', '📱'], ['P3', 'Cuts from glass, walking', '🚶'],
+      ['P2', 'Head injury, on blood thinners', '📱'], ['P3', 'Sprained ankle, walking', '🚶'],
+      ['P1', 'Burns, leg injury', '📱'], ['P3', 'Walking, “just shaken up”', '🚶'],
+      ['P3', 'Smoke exposure, walking', '🚶'], ['Dead', 'Deceased at scene', '—']
+    ];
+    var COLS = { P1: '#FF5A5F', P2: '#FFC23D', P3: '#39FF88', Dead: '#9AA5B4' };
+    var TRAP = 7, board = $('board'), timers = [];
+    function build() {
+      timers.forEach(clearTimeout); timers = [];
+      board.innerHTML = ''; $('mci-note').textContent = '';
+      PTS.forEach(function (p, i) {
+        var d = document.createElement('div'); d.className = 'pt'; d.style.setProperty('--tc', COLS[p[0]]);
+        d.innerHTML = '<span class="tag">' + p[0] + '</span><span class="dev">' + p[2] + '</span><div class="nm">Patient ' + (i + 1) + '</div><div class="cd">' + p[1] + '</div>';
+        board.appendChild(d);
+      });
+    }
+    function typeBrief(text, done) {
+      var el = $('mci-brief'), i = 0; el.textContent = '';
+      if (REDUCED) { el.textContent = text; done(); return; }
+      (function t() { el.textContent = text.slice(0, ++i); if (i < text.length) timers.push(setTimeout(t, 28)); else done(); })();
+    }
+    function play() {
+      build();
+      typeBrief('Gas explosion at a suburban cafe, mid-morning, multiple patients', function () {
+        var tiles = board.querySelectorAll('.pt');
+        tiles.forEach(function (t, i) { timers.push(setTimeout(function () { t.classList.add('in'); }, REDUCED ? 0 : 150 * i)); });
+        timers.push(setTimeout(function () {
+          var t = tiles[TRAP];
+          t.style.setProperty('--tc', COLS.P1); t.querySelector('.tag').textContent = 'P1';
+          t.querySelector('.cd').textContent = 'Adjusted mid-incident: now pale and faint';
+          t.classList.add('flip');
+          $('mci-note').textContent = 'Each patient can be adjusted on the fly. Here the controller has made Patient 8 worse.';
+        }, REDUCED ? 0 : 150 * tiles.length + 2200));
+      });
+    }
+    build();
+    $('mci-replay').onclick = play;
+    onceInView(board, play, 0.25);
+  })();
+})();
+</script>
+
+<script>
+// Shared Supabase client for nav.js (same pattern as tools.html). This page
+// reads nothing from it; it only lets the sidebar show the right links.
+const _sb = supabase.createClient(
+  'https://befsjenbaruxqrntuhpn.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlZnNqZW5iYXJ1eHFybnR1aHBuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MjA5MjAsImV4cCI6MjA4ODE5NjkyMH0.hOFFbIvd1wAgu-QyghupQ-7ttSpg7sxz_UsJbXyXztA'
+);
+window.__avSupabaseClient = _sb;
+</script>
+<script src="nav.js"></script>
+</body>
+</html>

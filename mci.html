@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>DASH — Mass Casualty Incidents</title>
+<title>DASH — Mass Casualty Simulation</title>
 <script>
 // Apply saved theme immediately to prevent flash
 (function(){const t=localStorage.getItem('av_theme');if(t&&t!=='default')document.documentElement.setAttribute('data-theme',t);})();
@@ -254,8 +254,8 @@ body.inc-mode #view { flex: 1; min-height: 0; display: flex; flex-direction: col
 
 <div id="main">
   <div class="hero">
-    <div class="hero-badge">Mass Casualty · Testing</div>
-    <h1>Mass Casualty Incidents</h1>
+    <div class="hero-badge">Testing</div>
+    <h1>Mass Casualty Simulation</h1>
     <p>Generate a multi-patient incident, review the roster, then run each patient live on its own device.</p>
   </div>
   <div id="view"><div class="card gate muted">Checking access…</div></div>
@@ -374,7 +374,7 @@ async function boot() {
     document.getElementById('topbar-login-btn').style.display = '';
   }
   if (!isAdmin()) {
-    view().innerHTML = `<div class="card gate"><b>Admins only for now.</b><p class="muted" style="margin-top:6px">Mass casualty generation is in testing. ${session ? '' : 'Sign in with an admin account to use it.'}</p></div>`;
+    view().innerHTML = `<div class="card gate"><b>Admins only for now.</b><p class="muted" style="margin-top:6px">Mass Casualty Simulation is in testing. ${session ? '' : 'Sign in with an admin account to use it.'}</p></div>`;
     return;
   }
   const id = new URLSearchParams(location.search).get('incident');

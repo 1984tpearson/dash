@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Live Scenario — Control</title>
+<title>Live Simulation — Control</title>
 <script>
 // Apply saved theme immediately to prevent flash
 (function(){const t=localStorage.getItem('av_theme');if(t&&t!=='default')document.documentElement.setAttribute('data-theme',t);})();
@@ -291,7 +291,7 @@ body.deep-loading #create-panel { visibility: hidden; }
     <div id="avnav-slot"></div>
     <a href="index.html" class="topbar-logo-link" onclick="return confirmLeaveControl()" title="Back to DASH home"><img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img"></a>
     <a id="mci-back-link" href="mci.html" style="display:none;color:#e2e8f0;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:6px;">← Back to incident</a>
-    <div class="title">Live Scenario — Control</div>
+    <div class="title">Live Simulation — Control</div>
     <div id="mode-switch-wrap" title="Basic: just Management/Controls + Scenario Info, plus a compact trajectory preview. Advanced: the full dashboard with the editable graph and log feed.">
       <span id="mode-label-basic">BASIC</span>
       <button type="button" class="mode-switch on" id="mode-switch" role="switch" aria-checked="true" aria-label="Toggle basic/advanced view" onclick="toggleManagementFullscreen()"><span class="mode-switch-thumb"></span></button>
@@ -317,7 +317,7 @@ body.deep-loading #create-panel { visibility: hidden; }
 <div id="deep-load-modal" role="status" aria-live="polite">
   <div class="dlm-card">
     <div class="dlm-spinner"></div>
-    <div class="dlm-title" id="dlm-title">Loading live scenario</div>
+    <div class="dlm-title" id="dlm-title">Loading live simulation</div>
     <div class="dlm-status" id="dlm-status">Starting up…</div>
   </div>
 </div>
@@ -1832,7 +1832,7 @@ function showDebrief() {
   </div>
 
   <div style="text-align:center;font-size:10px;color:var(--grey);margin-top:16px">
-    Live Scenario Debrief · ${new Date().toLocaleDateString()}
+    Live Simulation Debrief · ${new Date().toLocaleDateString()}
   </div>`;
 
   document.getElementById('debrief-inner').innerHTML = html;
@@ -5541,7 +5541,7 @@ async function requireAuth() {
   const { data: { session } } = await sbRealtime.auth.getSession();
   if (session) return session;
   if (window.localStorage.getItem('av_guest_mode') === 'true') {
-    alert("Guests can't control a live scenario — sign in to run one, or open sim_patient.html to join an existing session as the patient view.");
+    alert("Guests can't control a live simulation — sign in to run one, or open sim_patient.html to join an existing session as the patient view.");
     window.location.href = SIM_MODE.isMci ? 'sim_patient.html?mode=mci' : 'sim_patient.html';
     return null;
   }

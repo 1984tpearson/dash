@@ -230,6 +230,15 @@ body.home-topbar-compact #topbar { background: transparent; box-shadow: none; po
 body.home-topbar-compact #avnav-slot { pointer-events: auto; }
 body.home-topbar-compact #topbar .logo,
 body.home-topbar-compact .topbar-actions { display: none; }
+/* About button: front page only, top right, same pill as "Open DASH" on about.html */
+#topbar .tb-about { display: none; }
+body.home-topbar-compact #topbar .tb-about { display: inline-flex; align-items: center; margin-left: auto; pointer-events: auto; color: #08111F; background: #EAF1FA; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,0.25); position: relative; overflow: hidden; isolation: isolate; }
+/* On load: a colourful band sweeps across, then the pill settles back to its plain look */
+body.home-topbar-compact #topbar .tb-about::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(100deg, #38E8FF, #FF4FD8, #38E8FF, #FF4FD8, #38E8FF); background-size: 300% 100%; opacity: 0; animation: tbAboutShimmer 2.4s ease-in-out 0.5s 1 both; }
+body.home-topbar-compact #topbar .tb-about { animation: tbAboutGlow 2.4s ease-in-out 0.5s 1 both; }
+@keyframes tbAboutShimmer { 0% { opacity: 0; background-position: 0% 50%; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; background-position: 100% 50%; } }
+@keyframes tbAboutGlow { 0%, 100% { box-shadow: 0 2px 10px rgba(0,0,0,0.25); } 40% { box-shadow: 0 0 18px rgba(255,79,216,0.7), 0 0 30px rgba(56,232,255,0.45); } }
+@media (prefers-reduced-motion: reduce) { body.home-topbar-compact #topbar .tb-about, body.home-topbar-compact #topbar .tb-about::before { animation: none; } }
 .tb-btn { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; min-height: var(--tap); white-space: nowrap; }
 .tb-btn:active { background: rgba(255,255,255,0.3); }
 
@@ -1096,6 +1105,7 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
     <a class="tb-btn" id="ai-toggle-btn" href="generator.html">✦ Create New Scenario</a>
     <button class="tb-btn" onclick="openFeedbackModal()" style="background:rgba(125,60,152,0.6)" title="Send feedback or suggestion">💬 Feedback</button>
   </div>
+  <a class="tb-about" href="about.html">About DASH</a>
 </div>
 
 <div class="sticky-bar-offset" id="sticky-bar-offset"></div>
@@ -1207,8 +1217,9 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
          from the active service pack — see nav.js SERVICE_PACKS. Nothing hardcoded here so
          the "none" pack shows only Tim's own copyright paragraph below, unconditionally. -->
     <div id="site-footer-av-notice-before" style="display:none"></div>
-    <p><strong>Tool Design &amp; Purpose &copy; 2026 Tim Pearson.</strong> This page is part of the DASH (Dynamic Assessment &amp; Simulation Hub) system — one integrated tool encompassing verbal scenario generation, assessment, and live scenario simulation. The design, structure, user interface, assessment framework, scoring methodology, and overall concept of DASH — including the digital adaptation of AV verbal scenario assessment processes, the RABCDE-based checklist format, the three-section scoring system, and the AI-assisted scenario generation feature — are original works. Unauthorised reproduction, redistribution, or commercial use of the tool design is prohibited.</p>
+    <p><strong>Tool Design &amp; Purpose &copy; 2026 Tim Pearson.</strong> This page is part of the DASH (Dynamic Assessment &amp; Simulation Hub) system — one integrated tool encompassing verbal scenario generation, assessment, and live simulation. The design, structure, user interface, assessment framework, scoring methodology, and overall concept of DASH — including the digital adaptation of AV verbal scenario assessment processes, the RABCDE-based checklist format, the three-section scoring system, and the AI-assisted scenario generation feature — are original works. Unauthorised reproduction, redistribution, or commercial use of the tool design is prohibited.</p>
     <div id="site-footer-av-notice-after" style="display:none"></div>
+    <p><a href="about.html" style="color:rgba(255,255,255,0.8);font-weight:600;text-decoration:none">About DASH →</a></p>
   </div>
 </footer>
 
@@ -1231,7 +1242,7 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
   </div>
   <div class="slp-option" onclick="chooseScenarioLinkMode('live')">
     <span class="slp-icon">📡</span>
-    <span><div class="slp-option-label">Live Scenario</div><div class="slp-option-sub">Real-time sim, new tab</div></span>
+    <span><div class="slp-option-label">Live Simulation</div><div class="slp-option-sub">Real-time sim, new tab</div></span>
   </div>
 </div>
 
