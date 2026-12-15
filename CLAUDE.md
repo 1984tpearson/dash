@@ -23,12 +23,17 @@ deliberate redirect stub** — it forwards to `index.html` preserving the query
 string, so previously shared `scenario.html?id=<uuid>` links keep working. It
 is not dead code; don't remove it in a cleanup sweep.
 
-**`about.html` is the public About page** (Dec 2026): a plain pitch of what
-DASH does, per part (case generation, Verbal Scenario, Live Simulation, Mass
-Casualty Simulation, ECG generator). Screenshots live in `about/`. Linked from
-the nav.js sidebar, the index.html footer and the tools.html footer. Keep it
-to the pitch: no legal, pricing, competitor or AV content, and never claim
-automatic grading (scoring is the assessor's own marks).
+**`about.html` is the public About page** (Dec 2026): a scroll-driven pitch
+with toys (rainbow ECG toy, a pretend reacting patient, an animated mass
+casualty board). Order: hero, ECG toy, case library, a "three formats"
+overview, then one numbered section per format (1 Verbal Scenario, 2 Live
+Simulation, 3 Mass Casualty Simulation), each in its own colour, with a
+floating switcher between them. Tim wants the three formats kept clearly
+apart on this page. Screenshots live in `about/`. Linked from the nav.js
+sidebar, the index.html footer and the tools.html footer. Keep it to the
+pitch: no legal, pricing, competitor or AV content, never claim automatic
+grading (scoring is the assessor's own marks), and never call the ECG an
+accurate or "real" ECG engine (see the ECG accuracy TODO).
 
 **User-facing format names (Tim's choice, Dec 2026):** **Verbal Scenario**
 (`index.html`'s fixed one-pass assessment view), **Live Simulation** (the
@@ -1730,6 +1735,13 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **See whether the ECG engine can be made more accurate (Tim, Dec 2026).**
+  `ecg_engine.js` draws each rhythm from shapes Tim described by hand, back and
+  forth, rather than from a model of cardiac electrophysiology, so in his
+  words it's "a clever trick", not a true ECG engine. Worth exploring whether
+  it can produce more faithful waveforms (lead-by-lead morphology, rate-related
+  changes, how rhythms change into one another). Until then, nothing
+  user-facing should call it an accurate or real ECG engine.
 - **MCI follow-ups parked with Tim (Dec 2026)**, not forgotten:
   - an **incident debrief**: one view across every patient in a run, with
     the order patients were reached and how long each waited, what was done

@@ -11,9 +11,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
 <!--
   about.html: the public About page. A scroll-driven pitch with live toys:
-  a hero heartbeat (own canvas), the real ECG engine as a clickable toy, a
-  typed-out case, a verbal Q&A, a pretend Live Simulation graph that reacts
-  to fake treatments, and an animated mass casualty board. Everything on this
+  a hero heartbeat (own canvas), dash's ECG display as a clickable rainbow
+  toy, a typed-out case, an overview that keeps the three formats apart, then
+  one section per format: a verbal Q&A, a pretend Live Simulation graph that
+  reacts to fake treatments, and an animated mass casualty board. The page
+  must not call the ECG an accurate or "real" engine (Tim, Dec 2026). Everything on this
   page is local and canned: no AI calls, no reads from Supabase (the client
   below exists only so nav.js can show the sidebar). Content limits are in
   CLAUDE.md: pitch only, no legal/pricing/competitor/AV, no auto-grading claim.
@@ -136,14 +138,52 @@
   .scroll-cue { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--a-soft); letter-spacing: 0.12em; text-transform: uppercase; z-index: 2; animation: bob 2s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translate(-50%, 6px); } }
 
-  /* ── 2. WHY: headline stays put, statements scroll past ── */
+  /* ── Formats overview: headline stays put, one card per format scrolls past ── */
   .why-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
   .why-pin { position: sticky; top: 110px; }
-  .why-cards { display: flex; flex-direction: column; gap: 22vh; padding: 6vh 0 10vh; }
-  .why-card { padding: 26px; }
-  .why-card .n { font-family: var(--head); font-size: 44px; font-weight: 700; color: var(--k); line-height: 1; margin-bottom: 10px; }
-  .why-card h3 { font-size: 22px; margin-bottom: 8px; }
-  .why-card p { color: var(--a-soft); }
+  .why-cards { display: flex; flex-direction: column; gap: 16vh; padding: 6vh 0 10vh; }
+  .fmt-card { display: block; padding: 24px; text-decoration: none; border-top: 4px solid var(--f); transition: transform 0.2s, box-shadow 0.2s; }
+  .fmt-card:hover { transform: translateY(-3px); box-shadow: 0 20px 60px rgba(0,0,0,0.35), 0 0 40px color-mix(in srgb, var(--f) 30%, transparent); }
+  .fmt-card-top { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  .fmt-card h3 { font-size: 23px; line-height: 1.1; }
+  .fmt-tag { font-size: 17px; color: var(--f); font-weight: 600; margin-bottom: 14px; }
+  .fmt-spec { display: grid; gap: 8px; }
+  .fmt-spec div { display: grid; grid-template-columns: 104px 1fr; gap: 10px; font-size: 14.5px; padding-top: 8px; border-top: 1px solid var(--a-line); }
+  .fmt-spec dt { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--a-soft); padding-top: 3px; }
+  .fmt-spec dd { color: var(--a-ink); }
+  .fmt-go { display: inline-block; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--f); }
+
+  /* Shared format badge: big number + "Format n of 3" + name, in the format's colour */
+  .fmt-num {
+    flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+    font-family: var(--head); font-size: 28px; font-weight: 700; color: #08111F; background: var(--f);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--f) 55%, transparent);
+  }
+  .fmt-of { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--f); }
+  .fmt-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .fmt-name { font-family: var(--head); font-size: 20px; font-weight: 700; }
+  /* Each format section gets its own coloured edge and a huge faint numeral */
+  section.fmt { border-top: 1px solid color-mix(in srgb, var(--f) 40%, transparent); overflow-x: clip; }
+  section.fmt::before {
+    content: attr(data-n); position: absolute; top: 30px; right: 3vw; z-index: 0; pointer-events: none;
+    font-family: var(--head); font-weight: 700; font-size: clamp(160px, 28vw, 340px); line-height: 1;
+    color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--f) 22%, transparent);
+  }
+  section.fmt > .wrap { position: relative; z-index: 1; }
+
+  /* Floating format switcher, shown while you're in the three format sections */
+  #fmt-bar {
+    position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 110;
+    display: flex; gap: 4px; padding: 5px; border-radius: 999px;
+    background: rgba(8,17,31,0.88); border: 1px solid var(--a-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+    transform: translate(-50%, 140%); opacity: 0; transition: transform 0.35s cubic-bezier(.2,.8,.2,1), opacity 0.3s;
+  }
+  #fmt-bar.show { transform: translate(-50%, 0); opacity: 1; }
+  #fmt-bar a { display: flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; color: var(--a-soft); white-space: nowrap; transition: background 0.25s, color 0.25s; }
+  #fmt-bar a b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: color-mix(in srgb, var(--f) 25%, transparent); color: var(--f); }
+  #fmt-bar a.on { background: var(--f); color: #08111F; }
+  #fmt-bar a.on b { background: rgba(8,17,31,0.25); color: #08111F; }
 
   /* ── 3. ECG TOY ── */
   .toy { padding: 18px; margin-top: 34px; }
@@ -160,9 +200,11 @@
   .toy-flash { position: absolute; inset: 0; background: white; opacity: 0; pointer-events: none; z-index: 5; transition: opacity 0.25s; }
   .toy-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
   .toy-row .lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--a-soft); margin-right: 4px; min-width: 62px; }
-  .swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; background: var(--c); box-shadow: 0 0 12px var(--c); }
-  .swatch.on { border-color: white; }
-  .shock { border-color: var(--a-amber); color: var(--a-amber); }
+  #toy-rhythms .chip.on { background: linear-gradient(90deg, var(--a-cyan), var(--a-pink), var(--a-amber)); border-color: transparent; color: #08111F; }
+  /* Shock only shows up on a shockable rhythm (VF or VT) */
+  .shock { border-color: var(--a-red); color: #fff; background: var(--a-red); animation: shockpulse 1s ease-in-out infinite; }
+  .shock[hidden] { display: none; }
+  @keyframes shockpulse { 50% { box-shadow: 0 0 0 6px rgba(255,90,95,0.25), 0 0 24px rgba(255,90,95,0.6); } }
   .toast { margin-top: 12px; min-height: 22px; font-size: 14px; color: var(--a-amber); }
 
   /* ── 4. CASE GENERATION ── */
@@ -270,6 +312,9 @@
     .why-grid, .split, .live-grid { grid-template-columns: 1fr; gap: 24px; }
     .why-pin { position: static; }
     .why-cards { gap: 18px; padding: 0; }
+    .fmt-spec div { grid-template-columns: 92px 1fr; }
+    #fmt-bar a { padding: 7px 10px; font-size: 12px; }
+    section.fmt::before { top: 50px; right: 2vw; }
     .stage { top: 58px; z-index: 5; padding: 10px; border-radius: 16px; }
     .stage-top { grid-template-columns: 1fr 84px; gap: 8px; }
     #sim-graph { height: 160px; }
@@ -287,7 +332,7 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .rv, .bub, .pt { opacity: 1 !important; transform: none !important; transition: none !important; }
-    .scroll-cue, .caret, #bg .blob { animation: none; }
+    .scroll-cue, .caret, #bg .blob, .shock { animation: none; }
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -298,6 +343,7 @@
 
 <div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="grid"></div></div>
 <div id="progress"><div></div></div>
+<nav id="fmt-bar" aria-label="Jump between formats"><a href="#verbal" data-s="verbal" style="--f: var(--a-cyan)"><b>1</b> Verbal</a><a href="#live" data-s="live" style="--f: var(--a-pink)"><b>2</b> Live</a><a href="#mci" data-s="mci" style="--f: var(--a-red)"><b>3</b> Mass Casualty</a></nav>
 
 <div id="topbar">
   <div id="avnav-slot"></div>
@@ -310,50 +356,22 @@
   <canvas id="hero-beat" aria-hidden="true"></canvas>
   <div class="wrap">
     <img class="hero-logo rv" src="logo.png" alt="DASH: Dynamic Assessment &amp; Simulation Hub">
-    <h1 class="rv d1">Scenarios that <span class="grad">breathe, talk back and get worse</span> on cue.</h1>
+    <h1 class="rv d1">Patients that <span class="grad">breathe, talk and deteriorate.</span></h1>
     <p class="lede rv d2">A browser-based scenario generator for emergency and prehospital clinicians, running both static and real-time scenarios, up to full mass casualty incidents.</p>
     <div class="cta rv d3">
       <a class="btn btn-main" href="#ecg-toy">Play with the ECG ↓</a>
-      <a class="btn btn-ghost" href="#live">See a patient react</a>
+      <a class="btn btn-ghost" href="#formats">The three formats</a>
     </div>
   </div>
   <div class="scroll-cue">Scroll</div>
 </section>
 
-<!-- ═══════════ 2. WHY ═══════════ -->
-<section id="why" data-glow="#B98CFF">
-  <div class="wrap why-grid">
-    <div class="why-pin">
-      <div class="kicker" style="--k: var(--a-violet)">Why DASH</div>
-      <h2 class="rv">Less work for the educator.<br>More practice for the student.</h2>
-      <p class="lede rv d1">Running a good scenario asks a lot of one person. DASH takes on the repetitive work, so the educator can watch, guide and assess.</p>
-    </div>
-    <div class="why-cards">
-      <div class="glass why-card rv" style="--k: var(--a-cyan)">
-        <div class="n">01</div>
-        <h3>Consistent findings</h3>
-        <p>Every case comes with its findings written out, so each student gets the same answers, the same way, every time.</p>
-      </div>
-      <div class="glass why-card rv" style="--k: var(--a-pink)">
-        <div class="n">02</div>
-        <h3>A patient that reacts</h3>
-        <p>Observations change with what the crew actually does, not with someone dragging numbers by hand.</p>
-      </div>
-      <div class="glass why-card rv" style="--k: var(--a-amber)">
-        <div class="n">03</div>
-        <h3>Mass casualty, minus the production</h3>
-        <p>Run a multi-patient incident from a handful of tablets, with no actor needed for every patient.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ═══════════ 3. ECG TOY ═══════════ -->
 <section id="ecg-toy" data-glow="#39FF88">
   <div class="wrap">
-    <div class="kicker" style="--k: var(--a-green)">ECG generator</div>
+    <div class="kicker" style="--k: var(--a-green)">ECG display</div>
     <h2 class="rv">Go on, break its heart.</h2>
-    <p class="lede rv d1">This is the real ECG engine that drives every monitor in DASH, with more than 40 named rhythms in strip and 12-lead modes. Pick a rhythm, or tap the screen for a surprise.</p>
+    <p class="lede rv d1">This is the ECG display behind the monitors in DASH. It’s drawn to look right for teaching, rather than worked out from a model of the heart. Pick a rhythm, or tap the screen for a surprise.</p>
 
     <div class="glass toy rv d2">
       <div class="toy-screen" id="toy-screen" title="Tap for a random rhythm">
@@ -366,11 +384,10 @@
         <div class="toy-flash" id="toy-flash"></div>
       </div>
       <div class="toy-row" id="toy-rhythms"><span class="lbl">Rhythm</span></div>
-      <div class="toy-row" id="toy-colours"><span class="lbl">Colour</span></div>
       <div class="toy-row">
         <span class="lbl">Action</span>
-        <button class="chip shock" id="toy-shock">⚡ Shock</button>
         <button class="chip" id="toy-random">🎲 Surprise me</button>
+        <button class="chip shock" id="toy-shock" hidden>⚡ Shock</button>
       </div>
       <div class="toast" id="toy-toast" aria-live="polite"></div>
     </div>
@@ -381,9 +398,9 @@
 <section id="cases" data-glow="#B98CFF">
   <div class="wrap split">
     <div>
-      <div class="kicker" style="--k: var(--a-violet)">Case generation</div>
+      <div class="kicker" style="--k: var(--a-violet)">It starts with a case</div>
       <h2 class="rv">A full case in about a minute.</h2>
-      <p class="lede rv d1">History, findings, observations and a starting rhythm. Pick how much you want to drive.</p>
+      <p class="lede rv d1">History, findings, observations and a starting rhythm. Every format runs from the same case library, so pick how much you want to drive.</p>
       <div class="modes rv d2" id="modes">
         <button class="mode on" data-mode="0"><b>⚡ Quick Build</b><span>Pick a condition and AI writes the whole case.</span></button>
         <button class="mode" data-mode="1"><b>🎭 Custom Build</b><span>Set the details you care about and AI fills in the rest.</span></button>
@@ -399,11 +416,54 @@
   </div>
 </section>
 
+<!-- ═══════════ FORMATS OVERVIEW: three separate ways to run a case ═══════════ -->
+<section id="formats" data-glow="#B98CFF">
+  <div class="wrap why-grid">
+    <div class="why-pin">
+      <div class="kicker" style="--k: var(--a-violet)">Three formats</div>
+      <h2 class="rv">One case library.<br>Three ways to run it.</h2>
+      <p class="lede rv d1">Each format is its own tool, built for a different kind of session. All three take on the repetitive work, so the educator can watch, guide and assess.</p>
+    </div>
+    <div class="why-cards">
+      <a class="glass fmt-card rv" href="#verbal" style="--f: var(--a-cyan)">
+        <div class="fmt-card-top"><span class="fmt-num">1</span><div><div class="fmt-of">Format 1 of 3</div><h3>Verbal Scenario</h3></div></div>
+        <p class="fmt-tag">Fixed findings, face to face.</p>
+        <dl class="fmt-spec">
+          <div><dt>Devices</dt><dd>One, plus an optional observations screen</dd></div>
+          <div><dt>Observations</dt><dd>Set by the case. They stay put.</dd></div>
+          <div><dt>Best for</dt><dd>Practical assessments and exam practice</dd></div>
+        </dl>
+        <span class="fmt-go">See it ↓</span>
+      </a>
+      <a class="glass fmt-card rv" href="#live" style="--f: var(--a-pink)">
+        <div class="fmt-card-top"><span class="fmt-num">2</span><div><div class="fmt-of">Format 2 of 3</div><h3>Live Simulation</h3></div></div>
+        <p class="fmt-tag">A patient who reacts to what you do.</p>
+        <dl class="fmt-spec">
+          <div><dt>Devices</dt><dd>Two: the assessor’s controls and the patient screen</dd></div>
+          <div><dt>Observations</dt><dd>Change in real time with treatment</dd></div>
+          <div><dt>Best for</dt><dd>Realistic practice from first look to handover</dd></div>
+        </dl>
+        <span class="fmt-go">See it ↓</span>
+      </a>
+      <a class="glass fmt-card rv" href="#mci" style="--f: var(--a-red)">
+        <div class="fmt-card-top"><span class="fmt-num">3</span><div><div class="fmt-of">Format 3 of 3</div><h3>Mass Casualty Simulation</h3></div></div>
+        <p class="fmt-tag">One brief, a whole incident.</p>
+        <dl class="fmt-spec">
+          <div><dt>Devices</dt><dd>One per patient, plus a controller overview</dd></div>
+          <div><dt>Observations</dt><dd>Each patient runs as its own Live Simulation</dd></div>
+          <div><dt>Best for</dt><dd>Triage and multi-patient drills</dd></div>
+        </dl>
+        <span class="fmt-go">See it ↓</span>
+      </a>
+    </div>
+  </div>
+</section>
+
 <!-- ═══════════ 5. VERBAL SCENARIO ═══════════ -->
-<section id="verbal" data-glow="#38E8FF">
+<section id="verbal" class="fmt" data-n="1" data-glow="#38E8FF" style="--f: var(--a-cyan)">
   <div class="wrap split">
     <div>
-      <div class="kicker">Verbal Scenario</div>
+      <div class="fmt-head rv"><span class="fmt-num">1</span><div><div class="fmt-of">Format 1 of 3</div><div class="fmt-name">Verbal Scenario</div></div></div>
       <h2 class="rv">Same question. Same answer. Every student.</h2>
       <p class="lede rv d1">For face-to-face scenarios. The student asks, the assessor reads the finding straight off the case, and a second screen can show the observations like a real monitor in the room.</p>
       <p class="lede rv d2" style="margin-top:12px">At the end the assessor marks a structured score sheet. DASH adds up the marks and prints a summary.</p>
@@ -422,9 +482,9 @@
 </section>
 
 <!-- ═══════════ 6. LIVE SIMULATION ═══════════ -->
-<section id="live" data-glow="#FF4FD8">
+<section id="live" class="fmt" data-n="2" data-glow="#FF4FD8" style="--f: var(--a-pink)">
   <div class="wrap">
-    <div class="kicker" style="--k: var(--a-pink)">Live Simulation · the headline act</div>
+    <div class="fmt-head rv"><span class="fmt-num">2</span><div><div class="fmt-of">Format 2 of 3 · the headline act</div><div class="fmt-name">Live Simulation</div></div></div>
     <h2 class="rv">A patient who <span class="grad">reacts to what you do.</span></h2>
     <p class="lede rv d1">Two devices: the assessor’s control panel and the student’s patient screen, paired with a code or QR. Have a go with the pretend patient below, or just keep scrolling.</p>
 
@@ -439,8 +499,13 @@
             <svg id="face" viewBox="0 0 120 130" aria-label="Animated patient face">
               <path d="M24 130 C24 100 96 100 96 130 Z" fill="#2E5D8A"/>
               <rect x="52" y="84" width="16" height="18" fill="#C98B62"/>
-              <ellipse cx="60" cy="58" rx="34" ry="38" id="f-skin" fill="#E0A77E"/>
-              <path d="M26 50 C26 18 94 18 94 50 C86 34 70 30 60 34 C48 28 34 36 26 50 Z" fill="#3B2A20"/>
+              <!-- Hair, back layer: sits behind the head so only a rim shows round the top and sides -->
+              <path d="M25 60 C20 30 36 10 60 10 C84 10 100 30 95 60 C93 50 91 44 88 40 L32 40 C29 44 27 50 25 60 Z" fill="#3B2A20"/>
+              <ellipse class="skin" cx="26" cy="62" rx="5" ry="8" fill="#E0A77E"/>
+              <ellipse class="skin" cx="94" cy="62" rx="5" ry="8" fill="#E0A77E"/>
+              <ellipse class="skin" cx="60" cy="58" rx="34" ry="38" id="f-skin" fill="#E0A77E"/>
+              <!-- Hair, front: covers the crown and falls as a short side-swept fringe -->
+              <path d="M27 50 C28 26 44 15 61 15 C79 15 93 26 93 48 C90 41 85 36 79 34 C70 36 58 33 50 30 C45 36 38 40 33 42 C30 44 28 47 27 50 Z" fill="#3B2A20"/>
               <path id="f-browL" d="M38 46 L52 46" stroke="#3B2A20" stroke-width="3.5" stroke-linecap="round" fill="none"/>
               <path id="f-browR" d="M68 46 L82 46" stroke="#3B2A20" stroke-width="3.5" stroke-linecap="round" fill="none"/>
               <ellipse id="f-eyeL" cx="45" cy="56" rx="4" ry="4.5" fill="#1A1A2E"/>
@@ -496,9 +561,9 @@
 </section>
 
 <!-- ═══════════ 7. MASS CASUALTY ═══════════ -->
-<section id="mci" data-glow="#FF5A5F">
+<section id="mci" class="fmt" data-n="3" data-glow="#FF5A5F" style="--f: var(--a-red)">
   <div class="wrap">
-    <div class="kicker" style="--k: var(--a-red)">Mass Casualty Simulation</div>
+    <div class="fmt-head rv"><span class="fmt-num">3</span><div><div class="fmt-of">Format 3 of 3</div><div class="fmt-name">Mass Casualty Simulation</div></div></div>
     <h2 class="rv">One brief in. A whole incident out.</h2>
     <p class="lede rv d1">Each assessable patient runs live on its own device, with one overview for the controller. SMART triage is built in: students tag patients, and the controller sees the correct category for each one.</p>
     <div class="glass brief rv d2"><span class="k">BRIEF</span><span id="mci-brief"></span><span class="caret"></span></div>
@@ -608,7 +673,14 @@
   (function heroBeat() {
     var c = $('hero-beat'); if (!c) return;
     var s = sizeCanvas(c), x = 0, last = 0, clock = 0, pts = [];
-    addEventListener('resize', function () { s = sizeCanvas(c); pts = []; x = 0; });
+    // Phones fire 'resize' whenever the address bar slides in or out while you
+    // scroll. Only start the trace again when the width really changes.
+    var heroW = s.w;
+    addEventListener('resize', function () {
+      var w = c.getBoundingClientRect().width;
+      if (Math.abs(w - heroW) < 2) return;
+      s = sizeCanvas(c); heroW = s.w; pts = []; x = 0;
+    });
     function beatY(t) { // one PQRST complex over t in [0,1)
       var g = function (m, w, a) { return a * Math.exp(-Math.pow((t - m) / w, 2)); };
       return g(0.18, 0.03, 0.12) - g(0.30, 0.008, 0.12) + g(0.32, 0.01, 1) - g(0.345, 0.01, 0.28) + g(0.55, 0.05, 0.25);
@@ -645,7 +717,11 @@
     })(0);
   })();
 
-  // ── 3. ECG toy (dash's own ecg_engine.js) ─────────────────────────
+  // ── 3. ECG toy (dash's ECG display, ecg_engine.js) ────────────────
+  //    The trace is a rainbow that flows like the hero heartbeat: every frame
+  //    we hand the engine a fresh horizontal gradient as its trace colour
+  //    (the engine reads window._traceColour on each draw). Shock only shows
+  //    on VF or VT and returns the rhythm to sinus.
   (function ecgToy() {
     var mount = $('toy-ecg'); if (!mount || typeof ECGEngine === 'undefined') return;
     var RHYTHMS = [
@@ -655,31 +731,49 @@
       ['stemi-inf', 76, 'Inferior STEMI'], ['vvipace', 70, 'Paced']
     ];
     var EXTRA = [['mob1', 0], ['mob2', 0], ['junct', 55], ['wpw', 72], ['pvc', 70], ['hyperK', 65], ['longQT', 65], ['peri', 90], ['brugada', 72], ['aivr', 55], ['deg1', 70], ['pe', 110]];
-    var COLOURS = [['#39FF88', 'rgba(57,255,136,0.25)'], ['#FF4FD8', 'rgba(255,79,216,0.25)'], ['#38E8FF', 'rgba(56,232,255,0.25)'], ['#FFC23D', 'rgba(255,194,61,0.25)'], ['#B98CFF', 'rgba(185,140,255,0.25)']];
-    var engine = null, cur = { key: 'nsr', bpm: 72 }, colour = COLOURS[0], builtW = 0, toastT;
+    var SHOCKABLE = { vf: 1, vt: 1 };
+    var engine = null, cur = { key: 'nsr', bpm: 72 }, builtW = 0, toastT, traceCanvas = null;
+    var screen = $('toy-screen'), shockBtn = $('toy-shock');
 
-    function paint() {
-      window._traceColour = colour[0]; window._traceGlow = colour[1]; window._traceWidth = 2.2;
-      $('toy-screen').style.setProperty('--toy', colour[0]);
+    // Rainbow trace. Hue drifts at the same pace as the hero heartbeat.
+    var rainbowOn = false, frameN = 0;
+    function rainbow(ts) {
+      if (!traceCanvas || !traceCanvas.isConnected) traceCanvas = mount.querySelector('canvas.strip-trace');
+      var hue = REDUCED ? 150 : (ts / 40) % 360;
+      if (traceCanvas) {
+        var ctx = traceCanvas.getContext('2d'), w = traceCanvas.width || 600;
+        var g = ctx.createLinearGradient(0, 0, w, 0), gl = ctx.createLinearGradient(0, 0, w, 0);
+        for (var i = 0; i <= 6; i++) {
+          var h = (hue + i * 50) % 360;
+          g.addColorStop(i / 6, 'hsl(' + h + ',100%,62%)');
+          gl.addColorStop(i / 6, 'hsla(' + h + ',100%,62%,0.25)');
+        }
+        window._traceColour = g; window._traceGlow = gl; window._traceWidth = 2.4;
+      }
+      if (frameN++ % 4 === 0) screen.style.setProperty('--toy', 'hsl(' + ((hue + 150) % 360) + ',100%,65%)');
+      if (rainbowOn && !REDUCED) requestAnimationFrame(rainbow);
     }
-    function repaintSoon() { paint(); requestAnimationFrame(paint); requestAnimationFrame(function () { requestAnimationFrame(paint); }); }
+    function startRainbow() { if (rainbowOn) return; rainbowOn = true; requestAnimationFrame(rainbow); }
+
     function info(key) { return (engine && engine._pub.rhythms && engine._pub.rhythms[key]) || null; }
     function nice(label) { return label.toLowerCase().replace(/(^|[\s(—-])\S/g, function (m) { return m.toUpperCase(); }); }
     function setRhythm(key, bpm) {
       cur = { key: key, bpm: bpm };
       engine.setRhythm(key, bpm || undefined);
-      repaintSoon();
+      rainbow(performance.now());   // the engine resets the colour on a rhythm change
       var r = info(key), shown = bpm || (r && r.defaultBpm);
       if (!shown && r && r.sliderNote) { var m = r.sliderNote.match(/(\d+) VPM/); if (m) shown = m[1]; }
       $('toy-hr').textContent = (key === 'vf' || key === 'asys') ? '---' : (shown || '~');
       $('toy-name').textContent = r ? nice(r.label) : key;
       document.querySelectorAll('#toy-rhythms .chip').forEach(function (b) { b.classList.toggle('on', b.dataset.k === key); });
+      shockBtn.hidden = !SHOCKABLE[key];
     }
     function build() {
       if (engine) engine.destroy();
-      builtW = mount.clientWidth;
+      builtW = mount.clientWidth; traceCanvas = null;
       engine = new ECGEngine(mount, { mode: 'strip', theme: 'monitor', height: 600 });
       setRhythm(cur.key, cur.bpm);
+      startRainbow();
     }
     function toast(msg) { var t = $('toy-toast'); t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(function () { t.textContent = ''; }, 3500); }
     function surprise() {
@@ -691,42 +785,48 @@
     var rowR = $('toy-rhythms');
     RHYTHMS.forEach(function (r) {
       var b = document.createElement('button'); b.className = 'chip'; b.dataset.k = r[0]; b.textContent = r[2];
-      b.style.setProperty('--c', colour[0]);
       b.onclick = function () { setRhythm(r[0], r[1]); };
       rowR.appendChild(b);
     });
-    var rowC = $('toy-colours');
-    COLOURS.forEach(function (c, i) {
-      var b = document.createElement('button'); b.className = 'swatch' + (i === 0 ? ' on' : ''); b.style.setProperty('--c', c[0]);
-      b.setAttribute('aria-label', 'Trace colour ' + (i + 1));
-      b.onclick = function () {
-        colour = c; paint();
-        rowC.querySelectorAll('.swatch').forEach(function (s) { s.classList.remove('on'); }); b.classList.add('on');
-        rowR.querySelectorAll('.chip').forEach(function (ch) { ch.style.setProperty('--c', c[0]); });
-      };
-      rowC.appendChild(b);
-    });
-    $('toy-screen').onclick = surprise;
+    screen.onclick = surprise;
     $('toy-random').onclick = surprise;
-    $('toy-shock').onclick = function () {
+    shockBtn.onclick = function () {
+      if (!SHOCKABLE[cur.key]) return;
       var f = $('toy-flash'); f.style.opacity = '0.5'; setTimeout(function () { f.style.opacity = '0'; }, 160);
       engine.triggerShockArtifact();
-      if (cur.key === 'vf' || cur.key === 'vt') {
-        toast('Shock delivered, and the rhythm comes back. Nice work.');
-        setTimeout(function () { setRhythm('stach', 112); }, 900);
-      } else if (cur.key === 'asys') {
-        toast('Asystole isn’t a shockable rhythm. Try VF or VT.');
-      } else {
-        toast('That rhythm isn’t one you’d shock. Try VF or VT.');
-      }
+      shockBtn.hidden = true;
+      toast('Shock delivered. Back to sinus rhythm.');
+      setTimeout(function () { setRhythm('nsr', 72); }, 900);
     };
 
     onceInView($('ecg-toy'), build, 0.05);
+    // Keep the rainbow running only while the toy is near the screen (the
+    // engine pauses itself off-screen too, and carries on where it left off).
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) {
+        var vis = es[es.length - 1].isIntersecting;
+        if (!vis) rainbowOn = false; else if (engine) startRainbow();
+      }, { rootMargin: '150px' }).observe(screen);
+    }
     var rt;
     addEventListener('resize', function () {
       clearTimeout(rt);
       rt = setTimeout(function () { if (engine && Math.abs(mount.clientWidth - builtW) > 40) build(); }, 250);
     });
+  })();
+
+  // ── Format switcher: shows while you're in the three format sections ──
+  (function fmtBar() {
+    var bar = $('fmt-bar'); if (!bar || !('IntersectionObserver' in window)) return;
+    var secs = ['verbal', 'live', 'mci'].map($), inView = {};
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { inView[e.target.id] = e.isIntersecting; });
+      var active = null;
+      secs.forEach(function (sec) { if (inView[sec.id]) active = active || sec.id; });
+      bar.classList.toggle('show', !!active);
+      bar.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.dataset.s === active); });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    secs.forEach(function (sec) { io.observe(sec); });
   })();
 
   // ── 4. Case generation: a canned case typed out ─────────────────────
@@ -900,13 +1000,14 @@
       tag.style.color = dead ? '#FF5A5F' : '';
       face(dead ? -1 : clamp(((105 - bp) / 45 + (98 - sp) / 16) / 2, 0, 1));
     }
+    function skin(fill) { document.querySelectorAll('#face .skin').forEach(function (el) { el.setAttribute('fill', fill); }); }
     function face(d) {
       var speech;
       if (d < 0) {
         $('f-eyeL').setAttribute('ry', '0.8'); $('f-eyeR').setAttribute('ry', '0.8');
         $('f-mouth').setAttribute('d', 'M50 80 Q60 80 70 80');
         $('f-browL').setAttribute('d', 'M38 48 L52 48'); $('f-browR').setAttribute('d', 'M68 48 L82 48');
-        $('f-sweat').setAttribute('opacity', '0'); $('f-skin').setAttribute('fill', '#B9A9A0');
+        $('f-sweat').setAttribute('opacity', '0'); skin('#B9A9A0');
         speech = '(unresponsive)';
       } else {
         var lift = 4 * d;
@@ -915,7 +1016,7 @@
         $('f-eyeL').setAttribute('ry', 4.5 - 2 * d); $('f-eyeR').setAttribute('ry', 4.5 - 2 * d);
         $('f-mouth').setAttribute('d', d > 0.55 ? 'M50 80 Q60 ' + (70 + 4 * d) + ' 70 80 Q60 ' + (86 + 2 * d) + ' 50 80' : 'M48 78 Q60 ' + (84 - 12 * d) + ' 72 78');
         $('f-sweat').setAttribute('opacity', clamp((d - 0.3) * 2, 0, 1).toFixed(2));
-        $('f-skin').setAttribute('fill', 'rgb(' + Math.round(224 - 20 * d) + ',' + Math.round(167 - 30 * d) + ',' + Math.round(126 - 10 * d) + ')');
+        skin('rgb(' + Math.round(224 - 20 * d) + ',' + Math.round(167 - 30 * d) + ',' + Math.round(126 - 10 * d) + ')');
         speech = d > 0.65 ? '“I… can’t… breathe…”' : d > 0.25 ? '“My throat feels tight…”' : d > 0.08 ? '“It’s a bit easier now.”' : '“Oh, that’s so much better. Thank you.”';
       }
       if (speech !== lastSpeech) { $('speech').textContent = speech; lastSpeech = speech; }
