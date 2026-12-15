@@ -811,7 +811,9 @@
 
     function info(key) { return (engine && engine._pub.rhythms && engine._pub.rhythms[key]) || null; }
     function nice(label) { return label.toLowerCase().replace(/(^|[\s(—-])\S/g, function (m) { return m.toUpperCase(); }); }
+    var shockT = null;   // pending return to sinus after a shock
     function setRhythm(key, bpm) {
+      clearTimeout(shockT); shockT = null;
       cur = { key: key, bpm: bpm };
       engine.setRhythm(key, bpm || undefined);
       rainbow(performance.now());   // the engine resets the colour on a rhythm change
@@ -842,10 +844,19 @@
     shockBtn.onclick = function () {
       if (!SHOCKABLE[cur.key]) return;
       var f = $('toy-flash'); f.style.opacity = '0.5'; setTimeout(function () { f.style.opacity = '0'; }, 160);
+      // VF or VT stops dead at the shock mark, the trace stays flat for a
+      // moment, then sinus starts cleanly (no carry-over or blending).
       engine.triggerShockArtifact();
+      engine.setRhythm('asys', 0);
+      rainbow(performance.now());
+      cur = { key: 'asys', bpm: 0 };
+      $('toy-hr').textContent = '---';
       shockBtn.hidden = true;
-      toast('Shock delivered. Back to sinus rhythm.');
-      setTimeout(function () { setRhythm('nsr', 72); }, 900);
+      toast('Shock delivered.');
+      shockT = setTimeout(function () {
+        setRhythm('nsr', 72);
+        toast('Back to sinus rhythm.');
+      }, 1600);
     };
 
     onceInView($('ecg-toy'), build, 0.05);
