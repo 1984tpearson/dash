@@ -11,8 +11,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
 <!--
   about.html: the public About page. A scroll-driven pitch with live toys:
-  a hero heartbeat (own canvas), dash's ECG display as a clickable rainbow
-  toy, a typed-out case, an overview that keeps the three formats apart, then
+  a hero heartbeat (own canvas), dash's ECG display as a clickable toy whose
+  colour drifts like the hero's, a typed-out case, an overview that keeps the three formats apart, then
   one section per format: a verbal Q&A, a pretend Live Simulation graph that
   reacts to fake treatments, and an animated mass casualty board. The page
   must not call the ECG an accurate or "real" engine (Tim, Dec 2026). Everything on this
@@ -718,10 +718,9 @@
   })();
 
   // ── 3. ECG toy (dash's ECG display, ecg_engine.js) ────────────────
-  //    The trace is a rainbow that flows like the hero heartbeat: every frame
-  //    we hand the engine a fresh horizontal gradient as its trace colour
-  //    (the engine reads window._traceColour on each draw). Shock only shows
-  //    on VF or VT and returns the rhythm to sinus.
+  //    The trace colour drifts slowly through the hues like the hero
+  //    heartbeat (the engine reads window._traceColour on each draw). Shock
+  //    only shows on VF or VT and returns the rhythm to sinus.
   (function ecgToy() {
     var mount = $('toy-ecg'); if (!mount || typeof ECGEngine === 'undefined') return;
     var RHYTHMS = [
@@ -732,25 +731,20 @@
     ];
     var EXTRA = [['mob1', 0], ['mob2', 0], ['junct', 55], ['wpw', 72], ['pvc', 70], ['hyperK', 65], ['longQT', 65], ['peri', 90], ['brugada', 72], ['aivr', 55], ['deg1', 70], ['pe', 110]];
     var SHOCKABLE = { vf: 1, vt: 1 };
-    var engine = null, cur = { key: 'nsr', bpm: 72 }, builtW = 0, toastT, traceCanvas = null;
+    var engine = null, cur = { key: 'nsr', bpm: 72 }, builtW = 0, toastT;
     var screen = $('toy-screen'), shockBtn = $('toy-shock');
 
-    // Rainbow trace. Hue drifts at the same pace as the hero heartbeat.
+    // Trace colour drifts slowly through the hues, exactly like the hero
+    // heartbeat at the top (same colour formula, same pace, same clock), so
+    // the two stay in step. One colour at a time, not a multicoloured trace.
     var rainbowOn = false, frameN = 0;
     function rainbow(ts) {
-      if (!traceCanvas || !traceCanvas.isConnected) traceCanvas = mount.querySelector('canvas.strip-trace');
       var hue = REDUCED ? 150 : (ts / 40) % 360;
-      if (traceCanvas) {
-        var ctx = traceCanvas.getContext('2d'), w = traceCanvas.width || 600;
-        var g = ctx.createLinearGradient(0, 0, w, 0), gl = ctx.createLinearGradient(0, 0, w, 0);
-        for (var i = 0; i <= 6; i++) {
-          var h = (hue + i * 50) % 360;
-          g.addColorStop(i / 6, 'hsl(' + h + ',100%,62%)');
-          gl.addColorStop(i / 6, 'hsla(' + h + ',100%,62%,0.25)');
-        }
-        window._traceColour = g; window._traceGlow = gl; window._traceWidth = 2.4;
-      }
-      if (frameN++ % 4 === 0) screen.style.setProperty('--toy', 'hsl(' + ((hue + 150) % 360) + ',100%,65%)');
+      var col = 'hsl(' + hue + ',100%,65%)';
+      window._traceColour = col;
+      window._traceGlow = 'hsla(' + hue + ',100%,65%,0.25)';
+      window._traceWidth = 2.4;
+      if (frameN++ % 2 === 0) screen.style.setProperty('--toy', col);
       if (rainbowOn && !REDUCED) requestAnimationFrame(rainbow);
     }
     function startRainbow() { if (rainbowOn) return; rainbowOn = true; requestAnimationFrame(rainbow); }
@@ -770,7 +764,7 @@
     }
     function build() {
       if (engine) engine.destroy();
-      builtW = mount.clientWidth; traceCanvas = null;
+      builtW = mount.clientWidth;
       engine = new ECGEngine(mount, { mode: 'strip', theme: 'monitor', height: 600 });
       setRhythm(cur.key, cur.bpm);
       startRainbow();
