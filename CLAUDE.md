@@ -1740,6 +1740,9 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **Get better screenshots (Tim, Dec 2026).** The app screenshots used on the
+  About page (`about/*.png`), the printed A4 summary and the pitch deck need
+  replacing with better ones.
 - **See whether the ECG engine can be made more accurate (Tim, Dec 2026).**
   `ecg_engine.js` draws each rhythm from shapes Tim described by hand, back and
   forth, rather than from a model of cardiac electrophysiology, so in his
