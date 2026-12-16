@@ -613,6 +613,41 @@ The same trick is available in reverse and is NOT used yet on the Deepgram
 path: a slower rate plus ellipsis-heavy phrasing would suit hypoactive
 delirium and depression, which otherwise sound exactly like everyone else.
 
+**ElevenLabs is the patient's voice and ears (Tim's choice, 16 Dec 2026).**
+Replaces Hume (voice, closed) and, once tried on a device, Deepgram (listening)
+too, so the patient conversation runs on one vendor. Key: the Edge Function
+secret **`ELEVENLABS_API_KEY`** only (Supabase, Edge Functions, Secrets), never
+`app_config`, never a page. The **`elevenlabs`** edge function
+(`supabase/functions/elevenlabs/`, gated by `_shared/dash_gate.ts`, the same
+gate the `ai`/`deepgram-token`/`hume` functions on the unmerged
+`move-ai-keys-server-side` branch use; deployed independently of that branch)
+has three ops: `status` (is the secret set), `token` (a single-use Scribe
+realtime token: one WebSocket each, so every reconnect asks again) and `tts`
+(streams MP3). Until the secret exists `status` says not configured and the page
+runs the Deepgram path exactly as before.
+- **Listening** (`startElevenCapture`): Scribe realtime over a WebSocket, raw
+  16kHz PCM from an AudioContext + ScriptProcessor (downsampled in
+  `makeDownsampler`), so no MediaRecorder, which is what lets an iPad/Safari run
+  Realtime Voice. VAD commits end a question (`ELEVEN_VAD_SILENCE_SECS`). Scribe
+  has no "speech started" event, so barge-in is a non-echo partial transcript of
+  2+ words past the usual grace windows. The AudioContext is created in the Talk
+  tap (`primeRealtimeAudioContext`) for iOS. Any failure there marks
+  `_elevenSttBroken` and drops to Deepgram (Chrome) or tap-to-talk.
+- **Voice** (`fetchElevenSpeech`): Australian voices only. The function prefers
+  Tim's own ElevenLabs library (any voice labelled Australian, matched by gender
+  and age band), and otherwise takes the most-used shared Australian voice of
+  that gender/age and adds it to his library, so at most about 6 "dash ..."
+  voices appear there. He can curate them on the ElevenLabs site. **Fast /
+  Expressive** is a per-device select beside the Realtime Voice box
+  (`localStorage.dash_voice_model`, default Fast): Expressive is the v3 family
+  (acts the line, takes `[audio tags]` from `elevenAudioTag()`: SAT, then
+  behavioural state, pain, GCS-V4, mood) and gets no playback speed-up; Fast is
+  Flash (tags stripped server-side) with the `satSpeechRate()` lift. The model
+  chains live in the function's `MODEL_CHAINS`; a refused model falls to the
+  next. A failure falls to Deepgram TTS, then Web Speech.
+- Not live-tested from here (the sandbox can't reach ElevenLabs). Once Tim
+  confirms it on a device, the Deepgram code and `deepgram_api_key` can go.
+
 **UPDATE 16 Dec 2026: Hume is gone.** Hume shut down its Octave TTS (and EVI)
 API on 13 Nov 2026, which silently broke the patient's voice on Realtime Voice.
 `fetchPatientSpeech()` now speaks through **Deepgram**, using the same
