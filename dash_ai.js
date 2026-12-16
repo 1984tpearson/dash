@@ -1,9 +1,10 @@
 /*
- * dash_ai.js — the ONLY way pages reach Claude, Deepgram and Hume.
+ * dash_ai.js — the ONLY way pages reach Claude and Deepgram.
  *
  * The API keys live in Supabase Edge Function secrets (ANTHROPIC_API_KEY,
- * DEEPGRAM_API_KEY, HUME_API_KEY) and never reach a browser. Pages call the
- * edge functions `ai`, `deepgram-token` and `hume` through this file.
+ * DEEPGRAM_API_KEY) and never reach a browser. Pages call the edge functions
+ * `ai` and `deepgram-token` through this file. (ElevenLabs, the patient
+ * voice, has its own `elevenlabs` function, called from sim_patient.html.)
  * See CLAUDE.md, "AI and voice keys".
  *
  * Who may call: a signed-in user (their access token is read from
@@ -54,43 +55,25 @@
     return fetch(FN + 'ai', { method: 'POST', headers: headers(extra), body: init.body, signal: init.signal });
   }
 
-  // Fresh 30-second Deepgram token for one WebSocket open. Open the socket
-  // with new WebSocket(url, ['bearer', token]).
+  // Short-lived Deepgram token (30 s). Used for the listening socket
+  // (new WebSocket(url, ['bearer', token])) and for Deepgram speech
+  // (Authorization: Bearer token). Reused for up to 20 s so back-to-back
+  // replies don't each wait on a new one.
+  var _dgToken = null, _dgTokenAt = 0;
   async function deepgramToken() {
+    if (_dgToken && Date.now() - _dgTokenAt < 20000) return _dgToken;
     var res = await fetch(FN + 'deepgram-token', { method: 'POST', headers: headers() });
     var data = await res.json().catch(function () { return {}; });
     if (!res.ok || !data.access_token) {
       throw new Error((data.error && data.error.message) || ('Realtime Voice token failed (' + res.status + ')'));
     }
-    return data.access_token;
-  }
-
-  async function humeConfigured() {
-    try {
-      var res = await fetch(FN + 'hume?op=status', { headers: headers() });
-      if (!res.ok) return false;
-      var data = await res.json();
-      return !!data.configured;
-    } catch (e) { return false; }
-  }
-  // query: the Hume /v0/tts/voices query string, without a leading '?'.
-  function humeVoices(query) {
-    return fetch(FN + 'hume?op=voices&' + query, { headers: headers() });
-  }
-  // body: the Hume /v0/tts/stream/file JSON body (object). Returns the mp3 Response.
-  function humeTts(body, signal) {
-    return fetch(FN + 'hume?op=tts', {
-      method: 'POST', headers: headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body), signal: signal
-    });
+    _dgToken = data.access_token; _dgTokenAt = Date.now();
+    return _dgToken;
   }
 
   window.DashAI = {
     messages: messages,
     deepgramToken: deepgramToken,
-    humeConfigured: humeConfigured,
-    humeVoices: humeVoices,
-    humeTts: humeTts,
     setSessionCode: function (code) { _sessionCode = code ? String(code) : null; }
   };
 })();

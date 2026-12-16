@@ -615,14 +615,60 @@ The same trick is available in reverse and is NOT used yet on the Deepgram
 path: a slower rate plus ellipsis-heavy phrasing would suit hypoactive
 delirium and depression, which otherwise sound exactly like everyone else.
 
+**ElevenLabs is the patient's voice and ears (Tim's choice, 16 Dec 2026).**
+Replaces Hume (voice, closed) and, once tried on a device, Deepgram (listening)
+too, so the patient conversation runs on one vendor. Key: the Edge Function
+secret **`ELEVENLABS_API_KEY`** only (Supabase, Edge Functions, Secrets), never
+`app_config`, never a page. The **`elevenlabs`** edge function
+(`supabase/functions/elevenlabs/`, gated by `_shared/dash_gate.ts`, the same
+gate the `ai`/`deepgram-token`/`hume` functions on the unmerged
+`move-ai-keys-server-side` branch use; deployed independently of that branch)
+has three ops: `status` (is the secret set), `token` (a single-use Scribe
+realtime token: one WebSocket each, so every reconnect asks again) and `tts`
+(streams MP3). Until the secret exists `status` says not configured and the page
+runs the Deepgram path exactly as before.
+- **Listening** (`startElevenCapture`): Scribe realtime over a WebSocket, raw
+  16kHz PCM from an AudioContext + ScriptProcessor (downsampled in
+  `makeDownsampler`), so no MediaRecorder, which is what lets an iPad/Safari run
+  Realtime Voice. VAD commits end a question (`ELEVEN_VAD_SILENCE_SECS`). Scribe
+  has no "speech started" event, so barge-in is a non-echo partial transcript of
+  2+ words past the usual grace windows. The AudioContext is created in the Talk
+  tap (`primeRealtimeAudioContext`) for iOS. Any failure there marks
+  `_elevenSttBroken` and drops to Deepgram (Chrome) or tap-to-talk.
+- **Voice** (`fetchElevenSpeech`): Australian voices only. The function prefers
+  Tim's own ElevenLabs library (any voice labelled Australian, matched by gender
+  and age band), and otherwise takes the most-used shared Australian voice of
+  that gender/age and adds it to his library, so at most about 6 "dash ..."
+  voices appear there. He can curate them on the ElevenLabs site. **Fast /
+  Expressive** is a per-device select beside the Realtime Voice box
+  (`localStorage.dash_voice_model`, default Fast): Expressive is the v3 family
+  (acts the line, takes `[audio tags]` from `elevenAudioTag()`: SAT, then
+  behavioural state, pain, GCS-V4, mood) and gets no playback speed-up; Fast is
+  Flash (tags stripped server-side) with the `satSpeechRate()` lift. The model
+  chains live in the function's `MODEL_CHAINS`; a refused model falls to the
+  next. A failure falls to Deepgram TTS, then Web Speech.
+- Not live-tested from here (the sandbox can't reach ElevenLabs). Once Tim
+  confirms it on a device, the Deepgram code and `deepgram_api_key` can go.
+
+**UPDATE 16 Dec 2026: Hume is gone.** Hume shut down its Octave TTS (and EVI)
+API on 13 Nov 2026, which silently broke the patient's voice on Realtime Voice.
+`fetchPatientSpeech()` now speaks through **Deepgram**, using the same
+`deepgram_api_key` as the STT: Flux TTS (`/v2/speak`, Australian voices Ross /
+Tegan / Sharon) first, then Aura-2 (`/v1/speak`, Hyperion / Theia) if `/v2`
+won't answer from the browser, then Web Speech. Every TTS request has an 8s
+timeout to first byte so a dead provider can never mean silence again. The SAT
+speed-up is `audio.playbackRate` again. The Hume notes below are history; the
+Hume functions are still in the file but nothing calls them. No emotional
+acting for now; if that's wanted back, it needs a new provider.
+
 **Hume Octave is the optional third TTS provider, and the real fix for this.**
 Where Aura-2 reads text flatly, Octave is an LLM-based TTS that interprets the
 text semantically and *acts* it, and takes a plain-English acting instruction
 per utterance on top. It streams MP3 at comparable latency, so it reuses
 `playStreamedMp3` unchanged, and costs roughly a quarter of Aura-2 per
-character. Selected purely by whether the `HUME_API_KEY` Edge Function secret is set (the `hume` function's `op=status`) —
-absent it, nothing in this path runs and Realtime Voice behaves exactly as
-before, which is what makes it safe to A/B on one scenario.
+character. **Unused since Hume's TTS API shut down on 13 Nov 2026:** its key
+and `hume` function are gone and `getHumeKey()` always returns null, so none
+of this path runs. Kept for reference only.
 - `fetchHumeSpeech()` posts to `/v0/tts/stream/file` with **`instant_mode`**,
   which is the low-latency path and **requires a named voice** and
   `num_generations: 1`. It returns null (rather than falling back to a
@@ -1854,8 +1900,9 @@ so their docs can't be fetched from there. Paste the model's
 ## Gotchas
 
 - **AI and voice keys never reach a browser (Dec 2026).** The Anthropic,
-  Deepgram and Hume keys live ONLY as Edge Function secrets
-  (`ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `HUME_API_KEY`). Pages call them
+  Deepgram and ElevenLabs keys live ONLY as Edge Function secrets
+  (`ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`). Claude
+  and Deepgram calls go
   through `dash_ai.js` (`window.DashAI`), which every AI page loads right
   after `dev_notice.js`:
   - `DashAI.messages(init, { purpose })` replaces
@@ -1865,9 +1912,11 @@ so their docs can't be fetched from there. Paste the model's
     the generator's main call, which the function limits to 5 a day for
     non-admins by counting `ai_usage_log`.
   - `DashAI.deepgramToken()` gets a 30-second Deepgram token from
-    `deepgram-token`; the socket opens with `['bearer', token]`.
-  - `DashAI.humeConfigured()`, `humeVoices(query)`, `humeTts(body)` go
-    through `hume`.
+    `deepgram-token` (reused for up to 20 s). The listening socket opens with
+    `['bearer', token]`; Deepgram speech sends `Authorization: Bearer token`
+    (never `Token`, which is for real keys).
+  - ElevenLabs goes through its own `elevenlabs` function (see the patient
+    voice section), gated the same way.
   - The functions (gate in `supabase/functions/_shared/dash_gate.ts`) let in
     a signed-in user, or a guest patient device that has called
     `DashAI.setSessionCode(code)` for a live, unended session under 12 h
@@ -1877,7 +1926,8 @@ so their docs can't be fetched from there. Paste the model's
   - Transition (remove once done): `dash_gate.ts`'s `secret()` and
     `scenario_image.ts`'s `getAnthropicKey()` still fall back to the old
     `app_config` rows when a secret is missing. Cleanup after go-live:
-    delete the three key rows and `hume_evi_config_id` from `app_config`,
+    delete the `anthropic_api_key`, `deepgram_api_key`, `hume_api_key` and
+    `hume_evi_config_id` rows from `app_config`,
     drop its anon read policy, remove both fallbacks, redeploy
     `generate-featured-blurb` / `generate-popular-blurb`, and revoke the
     old keys.

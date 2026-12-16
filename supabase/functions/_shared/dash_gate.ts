@@ -1,5 +1,5 @@
 // Shared gate for the functions that hold dash's AI and voice keys
-// (`ai`, `deepgram-token`, `hume`). The keys live ONLY in Edge Function
+// (`ai`, `deepgram-token`, `elevenlabs`). The keys live ONLY in Edge Function
 // secrets; no page ever sees them. A caller gets through with either:
 //   - a signed-in user's access token (Authorization: Bearer <jwt>), or
 //   - the public anon key plus `x-dash-session: <code>` naming a LIVE sim

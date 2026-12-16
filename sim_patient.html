@@ -76,9 +76,10 @@ body.mode-avatar #monitor-sound-label { display: none !important; }
    resuming from a stale localStorage flag). */
 body.mode-monitor #info-col,
 body.mode-monitor #rt-voice-label,
+body.mode-monitor #voice-model-select,
 body.mode-monitor #rt-voice-status { display: none !important; }
 body.mode-avatar #monitor-col { display: none !important; }
-#display-mode-select { font-size: 10px; background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 3px 6px; cursor: pointer; }
+#display-mode-select, #voice-model-select { font-size: 10px; background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 3px 6px; cursor: pointer; }
 #patient-info h2 { font-size: 12px; color: #0369a1; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
 #patient-info .row { font-size: 12px; color: #33475a; margin-bottom: 3px; }
 #patient-graphic { flex: 1; min-height: 100px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -419,10 +420,14 @@ body.mode-avatar #monitor-col { display: none !important; }
       <option value="monitor">📈 Monitor Only</option>
       <option value="avatar">🧑 Avatar Only</option>
     </select>
-    <label id="rt-voice-label" title="Continuous, low-latency &quot;Talk to Patient&quot; conversation — streams speech straight to Claude and speaks back via Deepgram Aura-2 TTS, entirely from this device (no dependency on the assessor's tab being open/polling). On by default. Untick for the standard tap-to-talk flow, which is also what this falls back to automatically if realtime can't run (no Deepgram key, no mic permission, non-Chrome browser, blocked network).">
+    <label id="rt-voice-label" title="Continuous, low-latency &quot;Talk to Patient&quot; conversation — listens and speaks back through ElevenLabs (Deepgram if ElevenLabs isn't set up), entirely from this device (no dependency on the assessor's tab being open/polling). On by default. Untick for the standard tap-to-talk flow, which is also what this falls back to automatically if realtime can't run (no voice service set up, no mic permission, unsupported browser, blocked network).">
       <input type="checkbox" id="rt-voice-checkbox" onchange="setRtVoiceEnabled(this.checked)">&#9889; Realtime Voice
     </label>
     <span id="rt-voice-status"></span>
+    <select id="voice-model-select" onchange="setVoiceModelMode(this.value)" style="display:none" title="Which ElevenLabs voice the patient speaks with. Expressive acts the line (shouting, crying, slurring) but can take a moment longer to start; Fast starts sooner but reads more evenly.">
+      <option value="fast">Voice: Fast</option>
+      <option value="expressive">Voice: Expressive</option>
+    </select>
     <label id="monitor-sound-label" title="Monitor alarm and defib sounds on this device. Switching sound off is recorded in the debrief.">
       <input type="checkbox" id="monitor-sound-checkbox" onchange="setMonitorSound(this.checked)">&#128276; Sound
     </label>
@@ -1703,6 +1708,7 @@ async function connectSession(code) {
     actionControls = row.action_controls || {};
     sessionCode = code;
     DashAI.setSessionCode(code);
+    probeElevenLabs().then(applyElevenAvailability); // whether ElevenLabs is set up decides which voice service a Talk tap uses
     restoreMonitorAlarms(row);
     subscribeSessionRealtime(code);
     document.getElementById('session-gate').style.display = 'none';
@@ -1756,7 +1762,8 @@ async function connectSession(code) {
           buildAvatarBase(row.scenario_id, meta.skin_colour, gender, age);
           setAlarmDefaultsForAge(parseAgeYears(age));
           renderPatientInfoPanel(scen, meta, gender, age);
-          prefetchHumeVoice(); // must follow buildAvatarBase() — the pick is seeded off avatarBuild.voiceSeed
+          // No voice prefetch any more: Hume's TTS API shut down on 13 Nov 2026
+          // (see fetchPatientSpeech), and Deepgram needs no voice-list round trip.
         })
         .catch(() => {});
     }
@@ -3568,16 +3575,16 @@ async function speakPatientReply(text, resumeIfConversing, isConversation) {
 //   already has, see getSpeechRecognitionCtor()'s comment above.
 // - Requires a Deepgram key, held only as the DEEPGRAM_API_KEY Edge
 //   Function secret. The page asks the deepgram-token function (via
-//   DashAI.deepgramToken() in dash_ai.js) for a 30-second token per call —
+//   DashAI.deepgramToken() in dash_ai.js) for a 30-second token —
 //   see getDeepgramKey() below. With no key set, every call attempt fails
 //   closed with a clear status message.
-// - TTS is Hume Octave (see fetchHumeSpeech); Deepgram is used here for
-//   speech-to-text only. Aura-2 was the original TTS and was removed once
-//   Octave landed — it has no emotional prosody, which agitation needs.
+// - Hume's TTS API shut down on 13 Nov 2026. Speech is now ElevenLabs
+//   (via the elevenlabs function) with Deepgram as the fallback; see
+//   fetchPatientSpeech(). The Hume code further down is unused.
 
 // --- Config/keys -----------------------------------------------------------
-// No keys live in this page: Claude, Deepgram and Hume calls all go through
-// Supabase Edge Functions via dash_ai.js. Claude calls from here only
+// No keys live in this page: Claude and Deepgram go through Supabase Edge
+// Functions via dash_ai.js, ElevenLabs through the elevenlabs function. Claude calls from here only
 // ever use Haiku, same as sim_control.html's own callPatientAI() —
 // CLAUDE.md's Sonnet-only rule is about the physiological-trajectory
 // reasoning calls, which stay exclusively in sim_control.html; this is the
@@ -3585,8 +3592,7 @@ async function speakPatientReply(text, resumeIfConversing, isConversation) {
 // make, just fired from this device instead.
 
 // Returns a short-lived Deepgram token, not the key itself: the key stays in
-// the deepgram-token Edge Function. Not cached, because each token only
-// lives about 30 seconds and only needs to be valid when the socket opens.
+// the deepgram-token Edge Function. Send it as `Bearer`, never `Token`.
 async function getDeepgramKey() {
   return DashAI.deepgramToken();
 }
@@ -3626,25 +3632,10 @@ let PATIENT_VOICE_CONFUSED_NOTE = PatientVoice.DEFAULT_CONFUSED_NOTE;
 // instruction" per utterance on top. It streams MP3 at comparable latency, so
 // it drops into the existing playStreamedMp3 path unchanged, and it is
 // roughly a quarter of Aura-2's per-character cost.
-//
-// Additive, not a replacement: if a Hume key is set as an Edge Function secret it wins,
-// Hume first. With no Hume key nothing about this path runs and Realtime
-// Voice behaves exactly as before, which is also what makes it safe to A/B on
-// the same scenario.
-let _cachedHumeKey = null;
-let _humeKeyChecked = false;
-// Resolves to null rather than throwing when absent — unlike getDeepgramKey,
-// this key being missing is the normal case, not an error.
 async function getHumeKey() {
-  if (_humeKeyChecked) return _cachedHumeKey;
-  _humeKeyChecked = true;
-  // The key itself stays in the hume Edge Function; this only learns whether
-  // one is set. 'proxy' is a truthy stand-in so callers' `if (!apiKey)`
-  // checks keep working unchanged.
-  try {
-    if (await DashAI.humeConfigured()) _cachedHumeKey = 'proxy';
-  } catch (e) { /* treated as "no Hume configured" */ }
-  return _cachedHumeKey;
+  // Hume's TTS API shut down on 13 Nov 2026 and its key has been removed, so
+  // this always reports "no Hume" and none of the Hume code below runs.
+  return null;
 }
 
 // Optional hand-picked voice names, keyed "<ageBand>_<gender>" with a plain
@@ -3990,8 +3981,20 @@ const RT_VOICE_LS_KEY = 'av_rt_voice_enabled';
 // see startRealtimeCapture()'s own MediaRecorder gate, which is what
 // ultimately refuses. Checked here too so the default below and the topbar
 // hint agree with it.
-function rtVoiceSupported() {
+// ElevenLabs listening needs only the mic, Web Audio and a WebSocket, so it
+// runs on iPad/Safari too; the Deepgram path also needs MediaRecorder's
+// webm/opus, which Safari lacks. Until probeElevenLabs() has answered, this
+// answers for Deepgram — applyElevenAvailability() re-runs the default once
+// it knows.
+function deepgramCaptureSupported() {
   return !!(window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus'));
+}
+function elevenCaptureSupported() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext) && window.WebSocket);
+}
+function rtVoiceSupported() {
+  if (_elevenStatus === true && !_elevenSttBroken) return elevenCaptureSupported();
+  return deepgramCaptureSupported();
 }
 // Default ON — but only where it can work. An explicit stored '1'/'0' (i.e.
 // the student has touched the tickbox) always wins; with no key set at all,
@@ -4006,6 +4009,7 @@ function setRtVoiceEnabled(enabled) {
   localStorage.setItem(RT_VOICE_LS_KEY, _rtVoiceEnabled ? '1' : '0');
   document.getElementById('rt-voice-checkbox').checked = _rtVoiceEnabled;
   _rtFellBackToStandard = false; // an explicit re-toggle is the retry — see fallBackToStandardVoice()
+  _elevenSttBroken = false;      // same convention for ElevenLabs listening — see elevenSttFailed()
   updateRtVoiceStatusLabel();
   if (!_rtVoiceEnabled && _rtActive) endRealtimeCall(); // switching off mid-call tears the live call down too
 }
@@ -4019,7 +4023,7 @@ function updateRtVoiceStatusLabel() {
   const el = document.getElementById('rt-voice-status');
   if (!el) return;
   if (_rtVoiceEnabled && _rtFellBackToStandard) el.textContent = '(using standard voice)';
-  else el.textContent = _rtVoiceEnabled && !rtVoiceSupported() ? '(needs Chrome)' : '';
+  else el.textContent = _rtVoiceEnabled && !rtVoiceSupported() ? (_elevenStatus === true ? '(not supported here)' : '(needs Chrome)') : '';
 }
 
 // Same unlock trick as unlockSpeechSynthesis() (see the comment above
@@ -4230,6 +4234,7 @@ function startRealtimeCall() {
   unlockSpeechSynthesis(); // the TTS-failure fallback in speakRealtimeReply() still needs this unlocked
   unlockRealtimeAudio(); // must happen here, inside the tap handler, to count as a user gesture
   unlockRealtimeChime(); // same reason — see its own comment
+  primeRealtimeAudioContext(); // ElevenLabs listening's AudioContext — same gesture rule on iOS
   // The other direction of the same overlap guarded in
   // maybeSaySpontaneousLine(): an ambient line that started a moment before
   // this tap is still playing through the standard Web Speech path, and
@@ -4308,6 +4313,7 @@ function stopRealtimeCapture() {
   if (_rtSocket) { const s = _rtSocket; _rtSocket = null; try { s.close(); } catch (e) {} }
   if (_rtRecorder) { try { _rtRecorder.stop(); } catch (e) {} _rtRecorder = null; }
   if (_rtStream) { _rtStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); _rtStream = null; }
+  stopElevenPipeline(true);
   document.getElementById('voice-mic-indicator').classList.remove('listening');
   hideRealtimeConnectingIndicator(); // covers Stop being tapped mid-connect, before socket.onopen/a failure branch ever got to reveal the modal and clear this itself
 }
@@ -4375,6 +4381,347 @@ function releaseRealtimeAudio() {
   if (_rtAudioEl) { try { _rtAudioEl.removeAttribute('src'); _rtAudioEl.load(); } catch (e) {} }
 }
 
+// --- ElevenLabs: listening and the patient's voice -------------------------
+// Tim chose ElevenLabs (16 Dec 2026) to replace both halves of the old stack:
+// Hume for the voice (its TTS API shut down on 13 Nov 2026) and Deepgram for
+// the listening. One vendor, Australian voices, and an expressive model that
+// can actually sound angry or frightened.
+//
+// The key never reaches this page. It lives in the Supabase Edge Function
+// secret ELEVENLABS_API_KEY, and the `elevenlabs` function hands out what the
+// page needs: a single-use token for the listening WebSocket (good for one
+// connection, so every reconnect asks for a new one), and the patient's
+// speech as a streamed MP3. Same gate as the other key-holding functions: the
+// anon key plus this device's live session code.
+//
+// Until the secret exists the function answers {configured:false} and every
+// Talk tap uses the Deepgram path below exactly as before, so this is safe to
+// have live before the account is set up. Deepgram stays as the fallback for
+// now and can be removed once ElevenLabs has been tried on a device.
+const ELEVEN_FN_URL = `${SUPABASE_URL}/functions/v1/elevenlabs`;
+const ELEVEN_STT_MODEL = 'scribe_v2_realtime';
+const ELEVEN_STT_RATE = 16000;
+const ELEVEN_SEND_SAMPLES = 4000;          // 250ms of 16kHz audio per message — ElevenLabs asks for 0.1–1s chunks
+const ELEVEN_VAD_SILENCE_SECS = 0.8;       // pause that ends a question; shorter cuts people off mid-thought
+const ELEVEN_TTS_TIMEOUT_MS = 15000;       // longer than Deepgram's 8s: the expressive model plus a server hop can take a few seconds to start
+let _elevenStatus = null;                  // null = not asked yet, true/false = whether the secret is set
+let _elevenProbe = null;
+let _elevenSttBroken = false;              // ElevenLabs listening failed this session — Talk uses Deepgram until the box is re-ticked
+let _elevenTtsBroken = false;              // same for the voice, so a dead account doesn't add a failed request to every line
+
+function elevenHeaders(json) {
+  const h = { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'x-dash-session': sessionCode || '' };
+  if (json) h['Content-Type'] = 'application/json';
+  return h;
+}
+function probeElevenLabs() {
+  if (_elevenStatus !== null) return Promise.resolve(_elevenStatus);
+  if (_elevenProbe) return _elevenProbe;
+  _elevenProbe = fetch(`${ELEVEN_FN_URL}?op=status`, { headers: elevenHeaders(false) })
+    .then(r => r.ok ? r.json() : { configured: false })
+    .then(d => { _elevenStatus = !!(d && d.configured); return _elevenStatus; })
+    .catch(() => { _elevenStatus = false; return false; })
+    .finally(() => { _elevenProbe = null; });
+  return _elevenProbe;
+}
+// Re-applies the Realtime Voice default now that we know which service will
+// run it (an iPad can use it with ElevenLabs but not with Deepgram), and
+// shows the Fast/Expressive choice only when it means something.
+function applyElevenAvailability(configured) {
+  console.info(`[voice] ElevenLabs ${configured ? 'is set up — using it for listening and the patient voice' : 'is not set up — using Deepgram'}`);
+  if (localStorage.getItem(RT_VOICE_LS_KEY) === null) _rtVoiceEnabled = rtVoiceSupported();
+  const cb = document.getElementById('rt-voice-checkbox');
+  if (cb) cb.checked = _rtVoiceEnabled;
+  const sel = document.getElementById('voice-model-select');
+  if (sel) { sel.style.display = configured ? '' : 'none'; sel.value = _voiceModelMode; }
+  updateRtVoiceStatusLabel();
+}
+
+// Fast vs Expressive, per device, so Tim can hear both in one session and
+// pick. Expressive is the v3 family: it acts the line and understands the
+// audio tags below. Fast is Flash: quicker to start, even delivery, and the
+// agitation speed-up is applied by playback rate instead (as on Deepgram).
+const VOICE_MODEL_LS_KEY = 'dash_voice_model';
+let _voiceModelMode = localStorage.getItem(VOICE_MODEL_LS_KEY) === 'expressive' ? 'expressive' : 'fast';
+function setVoiceModelMode(mode) {
+  _voiceModelMode = mode === 'expressive' ? 'expressive' : 'fast';
+  localStorage.setItem(VOICE_MODEL_LS_KEY, _voiceModelMode);
+  _elevenTtsBroken = false; // a deliberate switch is also the retry
+}
+
+// One audio tag for the line, from the same things that drive the face.
+// Only the expressive models understand these; the function drops the tag
+// for Flash, which would otherwise read the brackets out. Agitation first
+// (it dominates the encounter), then behavioural state, pain, then mood —
+// never agitation from a behavioural state alone (see CLAUDE.md).
+function elevenAudioTag() {
+  if (!testConfig) return '';
+  const simNow = SimEngine.getSimNow(testConfig, Date.now());
+  const sat = SimEngine.getSatAt(testConfig, simNow);
+  const s = sat == null ? 0 : Math.round(sat);
+  if (s >= 3) return 'shouting';
+  if (s === 2) return 'angry';
+  if (s === 1) return 'irritated';
+  const meta = (scenarioMeta && scenarioMeta.patient_meta) || {};
+  const state = PatientVoice.parseBehaviouralState(meta.behavioural_state);
+  if (state) {
+    if (state.kind === 'delirium') return state.subkind === 'hypo' ? 'drowsy' : 'confused';
+    if (state.kind === 'intoxicated') return 'slurring';
+    if (state.kind === 'withdrawal') return 'shaky';
+    if (state.kind === 'depression') return 'flat';
+  }
+  let v = null;
+  try { v = SimEngine.getVitals(testConfig, simNow); } catch (e) {}
+  if (v && v.pain >= 7) return 'in pain';
+  if (v && Math.round(v.gcsV) === 4) return 'confused';
+  const moodTag = { tearful: 'crying', anxious: 'nervous', angry: 'annoyed', agitated: 'frustrated' }[patientMood];
+  return moodTag || '';
+}
+
+async function fetchElevenSpeech(text) {
+  const res = await fetchWithHeadersTimeout(`${ELEVEN_FN_URL}?op=tts`, {
+    method: 'POST',
+    headers: elevenHeaders(true),
+    body: JSON.stringify({
+      text,
+      gender: patientGender || '',
+      ageBand: voiceAgeBand(avatarBuild && avatarBuild.ageYears),
+      seed: (avatarBuild && avatarBuild.voiceSeed) || '',
+      mode: _voiceModelMode,
+      tag: elevenAudioTag()
+    })
+  }, ELEVEN_TTS_TIMEOUT_MS);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw Object.assign(new Error(`ElevenLabs speech failed (${res.status}) ${detail.slice(0, 300)}`), { status: res.status });
+  }
+  let voice = res.headers.get('X-Dash-Voice') || '?';
+  try { voice = decodeURIComponent(voice); } catch (e) {}
+  console.info(`[tts] speaking via ElevenLabs — voice=${voice}, model=${res.headers.get('X-Dash-Model') || '?'}`);
+  // The expressive model acts agitation itself; speeding it up on top would
+  // double it. Flash reads evenly, so it gets the same playback-rate lift
+  // Deepgram did.
+  res._dashRate = _voiceModelMode === 'expressive' ? 1 : satSpeechRate();
+  return res;
+}
+
+// --- Listening via ElevenLabs Scribe realtime ------------------------------
+// Raw 16kHz PCM over a WebSocket, so no MediaRecorder: this is what lets an
+// iPad use Realtime Voice. The page's own AudioContext runs at whatever rate
+// the device likes and is downsampled here, because a 16kHz context fed by a
+// mic stream at another rate is refused by some browsers.
+//
+// Barge-in: Scribe sends no "speech started" event, so a partial transcript
+// stands in for both halves of Deepgram's arm-then-confirm: it is real
+// transcribed words, past the same grace windows, and not the patient's own
+// voice (looksLikeSelfEcho). Two words at least, so a cough or an "um"
+// doesn't cut the patient off.
+let _rtAudioCtx = null;
+let _rtAudioSource = null;
+let _rtProcessor = null;
+
+function primeRealtimeAudioContext() {
+  // Created inside the Talk tap: iOS only lets an AudioContext run if it was
+  // made or resumed during a user gesture.
+  if (_elevenStatus !== true || _elevenSttBroken) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    if (!_rtAudioCtx || _rtAudioCtx.state === 'closed') _rtAudioCtx = new AC();
+    if (_rtAudioCtx.state === 'suspended') _rtAudioCtx.resume().catch(() => {});
+  } catch (e) { _rtAudioCtx = null; }
+}
+function stopElevenPipeline(closeCtx) {
+  if (_rtProcessor) { try { _rtProcessor.onaudioprocess = null; _rtProcessor.disconnect(); } catch (e) {} _rtProcessor = null; }
+  if (_rtAudioSource) { try { _rtAudioSource.disconnect(); } catch (e) {} _rtAudioSource = null; }
+  if (closeCtx && _rtAudioCtx) { try { _rtAudioCtx.close(); } catch (e) {} _rtAudioCtx = null; }
+}
+function int16ToBase64(i16) {
+  const u8 = new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength);
+  let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+// Averaging downsampler: plenty for speech recognition at 16kHz.
+function makeDownsampler(fromRate) {
+  const ratio = fromRate / ELEVEN_STT_RATE;
+  let rest = new Float32Array(0); // input samples not yet consumed, carried into the next block
+  return (input) => {
+    if (ratio <= 1) return Float32Array.from(input);
+    const data = new Float32Array(rest.length + input.length);
+    data.set(rest); data.set(input, rest.length);
+    const n = Math.floor(data.length / ratio);
+    const out = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const start = Math.floor(k * ratio), end = Math.min(data.length, Math.floor((k + 1) * ratio));
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += data[i];
+      out[k] = sum / Math.max(1, end - start);
+    }
+    rest = data.slice(Math.floor(n * ratio));
+    return out;
+  };
+}
+
+// ElevenLabs listening failed for this session: use Deepgram where this
+// browser can, otherwise the standard tap-to-talk flow.
+function elevenSttFailed(callId, reason) {
+  if (callId !== _rtCallId) return;
+  console.warn('[stt] ElevenLabs listening failed:', reason);
+  _elevenSttBroken = true;
+  stopElevenPipeline(false);
+  if (_rtSocket) { const s = _rtSocket; _rtSocket = null; try { s.close(); } catch (e) {} }
+  if (_rtStream) { _rtStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); _rtStream = null; }
+  if (deepgramCaptureSupported()) startDeepgramCapture();
+  else fallBackToStandardVoice('Realtime Voice unavailable — using the standard voice.');
+}
+
+async function startElevenCapture(callId) {
+  const statusEl = document.getElementById('voice-modal-status');
+  const transcriptEl = document.getElementById('voice-modal-transcript');
+  let token;
+  try {
+    const r = await fetch(`${ELEVEN_FN_URL}?op=token`, { method: 'POST', headers: elevenHeaders(false) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.token) throw new Error((d.error && d.error.message) || `token ${r.status}`);
+    token = d.token;
+  } catch (e) { elevenSttFailed(callId, e.message || e); return; }
+  if (callId !== _rtCallId) return;
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    if (callId === _rtCallId) fallBackToStandardVoice('Microphone permission is required — using the standard voice.');
+    return;
+  }
+  if (callId !== _rtCallId) { stream.getTracks().forEach(t => t.stop()); return; }
+  _rtStream = stream;
+
+  const q = new URLSearchParams({
+    model_id: ELEVEN_STT_MODEL,
+    token,
+    audio_format: 'pcm_16000',
+    commit_strategy: 'vad',
+    vad_silence_threshold_secs: String(ELEVEN_VAD_SILENCE_SECS),
+    language_code: 'en'
+  });
+  const socket = new WebSocket(`wss://api.elevenlabs.io/v1/speech-to-text/realtime?${q}`);
+  _rtSocket = socket;
+  let opened = false;
+
+  const RT_CONNECT_TIMEOUT_MS = 8000;
+  const connectTimer = setTimeout(() => {
+    if (callId !== _rtCallId || opened || _rtSocket !== socket) return;
+    elevenSttFailed(callId, 'connect timed out');
+  }, RT_CONNECT_TIMEOUT_MS);
+
+  socket.onopen = () => {
+    clearTimeout(connectTimer);
+    if (callId !== _rtCallId) { try { socket.close(); } catch (e) {} return; }
+    opened = true;
+    revealRealtimeModal();
+    statusEl.textContent = 'Listening… (you can interrupt anytime)';
+    document.getElementById('voice-mic-indicator').classList.add('listening');
+    playRealtimeReadyChime();
+    _rtReconnects = 0;
+
+    primeRealtimeAudioContext();
+    if (!_rtAudioCtx) { const AC = window.AudioContext || window.webkitAudioContext; try { _rtAudioCtx = new AC(); } catch (e) {} }
+    const ctx = _rtAudioCtx;
+    if (!ctx) { elevenSttFailed(callId, 'no AudioContext'); return; }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    stopElevenPipeline(false);
+    const source = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0; // a ScriptProcessor only runs while connected to the output; this keeps the mic out of the speaker
+    source.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    _rtAudioSource = source; _rtProcessor = proc;
+    const down = makeDownsampler(ctx.sampleRate);
+    let buf = new Int16Array(ELEVEN_SEND_SAMPLES * 2), fill = 0;
+    proc.onaudioprocess = (ev) => {
+      if (callId !== _rtCallId || socket.readyState !== WebSocket.OPEN) return;
+      const pcm = down(ev.inputBuffer.getChannelData(0));
+      if (fill + pcm.length > buf.length) { const nb = new Int16Array((fill + pcm.length) * 2); nb.set(buf.subarray(0, fill)); buf = nb; }
+      for (let i = 0; i < pcm.length; i++) {
+        const x = Math.max(-1, Math.min(1, pcm[i]));
+        buf[fill++] = x < 0 ? x * 0x8000 : x * 0x7fff;
+      }
+      if (fill < ELEVEN_SEND_SAMPLES) return;
+      const msg = { message_type: 'input_audio_chunk', audio_base_64: int16ToBase64(buf.slice(0, fill)), commit: false, sample_rate: ELEVEN_STT_RATE };
+      fill = 0;
+      try { socket.send(JSON.stringify(msg)); } catch (e) {}
+    };
+  };
+
+  socket.onmessage = (ev) => {
+    if (callId !== _rtCallId || _rtSocket !== socket) return;
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    const type = msg.message_type;
+    if (type === 'partial_transcript') {
+      const text = (msg.text || '').trim();
+      if (!text || looksLikeSelfEcho(text)) return;
+      transcriptEl.textContent = text;
+      if (_rtSpeaking && echoWords(text).length >= 2
+          && (Date.now() - _rtPlaybackStartedAt) > BARGE_IN_GRACE_MS && Date.now() > _rtSegmentGraceUntil) {
+        stopRealtimeAudio(); // a real interruption — same as Deepgram's confirmed barge-in
+        cancelSpeechRun();
+      }
+      return;
+    }
+    if (type === 'committed_transcript') {
+      const text = (msg.text || '').trim();
+      if (!text || looksLikeSelfEcho(text)) return;
+      transcriptEl.textContent = text;
+      handleRealtimeUtterance(text, callId);
+      return;
+    }
+    if (type === 'session_started' || type === 'committed_transcript_with_timestamps') return;
+    // Everything else is an error message. These mean the account itself
+    // can't serve this (bad key, out of credit, terms not accepted): no point
+    // reconnecting.
+    if (['auth_error', 'quota_exceeded', 'unaccepted_terms', 'resource_exhausted'].includes(type)) {
+      if (opened) {
+        _elevenSttBroken = true;
+        fallBackToStandardVoice('Realtime Voice listening stopped (voice service account problem) — using the standard voice.');
+      } else {
+        elevenSttFailed(callId, `${type}: ${msg.error || ''}`);
+      }
+      return;
+    }
+    console.warn('[stt] ElevenLabs:', type, msg.error || '');
+  };
+
+  socket.onerror = () => {
+    clearTimeout(connectTimer);
+    if (callId !== _rtCallId || _rtSocket !== socket) return;
+    if (!opened) elevenSttFailed(callId, 'socket error before open');
+    else statusEl.textContent = 'Connection error — check the network and try again.';
+  };
+  // Same reconnect rules as the Deepgram socket (see its onclose). A session
+  // time limit or a dropped network lands here; startRealtimeCapture() asks
+  // for a fresh token, since each one works only once.
+  socket.onclose = (ev) => {
+    clearTimeout(connectTimer);
+    if (callId !== _rtCallId || _rtSocket !== socket || !_rtActive || _rtMicClosed) return;
+    if (!opened) { elevenSttFailed(callId, `closed before open (code=${ev && ev.code}, ${(ev && ev.reason) || 'no reason'})`); return; }
+    console.warn(`[stt] ElevenLabs socket closed unexpectedly (code=${ev && ev.code}, reason=${(ev && ev.reason) || 'none'})`);
+    if (_rtReconnects >= RT_MAX_RECONNECTS) {
+      statusEl.textContent = 'Microphone connection lost — tap Talk again to restart.';
+      document.getElementById('voice-mic-indicator').classList.remove('listening');
+      return;
+    }
+    _rtReconnects++;
+    statusEl.textContent = 'Reconnecting…';
+    stopElevenPipeline(false);
+    if (_rtStream) { _rtStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); _rtStream = null; }
+    _rtSocket = null;
+    startRealtimeCapture();
+  };
+}
+
 // --- STT: Deepgram streaming ---------------------------------------------
 // Browsers can't set an Authorization header on a WebSocket handshake, so
 // the short-lived token travels as a Sec-WebSocket-Protocol subprotocol
@@ -4386,11 +4733,21 @@ function releaseRealtimeAudio() {
 // encoding=opus&sample_rate=... pair is the first thing to try adding.
 // vad_events=true is what makes barge-in possible at all — see onmessage's
 // SpeechStarted branch below.
+// Picks the listening service for this call: ElevenLabs when its key is set
+// up and it hasn't failed this session, otherwise Deepgram.
 async function startRealtimeCapture() {
+  const callId = _rtCallId;
+  const eleven = await probeElevenLabs();
+  if (callId !== _rtCallId) return;
+  if (eleven && !_elevenSttBroken && elevenCaptureSupported()) { startElevenCapture(callId); return; }
+  startDeepgramCapture();
+}
+
+async function startDeepgramCapture() {
   const callId = _rtCallId;
   const statusEl = document.getElementById('voice-modal-status');
   const transcriptEl = document.getElementById('voice-modal-transcript');
-  if (!rtVoiceSupported()) {
+  if (!deepgramCaptureSupported()) {
     fallBackToStandardVoice('Realtime Voice needs Chrome — using the standard voice.');
     return;
   }
@@ -4877,6 +5234,110 @@ async function fetchHumeSpeech(text) {
   return res;
 }
 
+// --- TTS: Deepgram (replaces Hume) ------------------------------------------
+// Hume shut down its Octave TTS API on 13 Nov 2026 (sunset notice on its
+// developer changelog, 2 Oct 2026), and that is why the patient stopped
+// answering: every reply went to an API that no longer exists. Speech now
+// comes from Deepgram, which this page already uses (and already has a key
+// for) for the speech-to-text half, so no new account or key is needed.
+//
+// Tried in order, each step only if the one before it fails:
+//   1. Deepgram Flux TTS (/v2/speak) with an Australian voice — Ross (male),
+//      Tegan or Sharon (female).
+//   2. Deepgram Aura-2 (/v1/speak), the endpoint this page used before Hume,
+//      with its Australian voices — Hyperion (male), Theia (female). Covers
+//      the case where /v2 refuses a browser call. Once /v2 has failed for a
+//      network reason it isn't tried again this session.
+//   3. The browser's own Web Speech voice (playRealtimeSegment's catch).
+//
+// Every request has a timeout on getting its first byte back. Without one, a
+// TTS call that never answers leaves the queue waiting forever — total
+// silence, with no fallback, which is exactly the symptom this replaced.
+const TTS_HEADERS_TIMEOUT_MS = 8000;
+const DEEPGRAM_FLUX_VOICES = { male: ['flux-ross-en'], female: ['flux-tegan-en', 'flux-sharon-en'] };
+const DEEPGRAM_AURA_VOICES = { male: ['aura-2-hyperion-en'], female: ['aura-2-theia-en'] };
+let _dgFluxUsable = true;
+
+function pickDeepgramVoice(pools) {
+  const pool = pools[patientGender] || pools.male;
+  const seed = (avatarBuild && avatarBuild.voiceSeed) || '';
+  return pool[hashStr(seed + ':deepgram-tts-voice') % pool.length];
+}
+
+async function fetchWithHeadersTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
+  } finally {
+    // Cleared once the headers are in, so a long reply still streams in full.
+    clearTimeout(timer);
+  }
+}
+
+// ElevenLabs first when it's set up; Deepgram if it fails (and from then on
+// this session, so a dead account doesn't add a failed request to every
+// line); the browser voice after that (playRealtimeSegment's catch).
+async function fetchPatientSpeech(text) {
+  if (_elevenStatus === true && !_elevenTtsBroken) {
+    try { return await fetchElevenSpeech(text); }
+    catch (e) {
+      console.warn('[tts] ElevenLabs failed, trying Deepgram:', e && e.message);
+      if (e && [401, 402, 403, 502, 503].includes(e.status)) _elevenTtsBroken = true;
+    }
+  }
+  return fetchDeepgramSpeech(text);
+}
+
+async function fetchDeepgramSpeech(text) {
+  const apiKey = await getDeepgramKey();
+  const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` };
+  const body = JSON.stringify({ text });
+  const rate = satSpeechRate();
+  let lastErr = null;
+
+  if (_dgFluxUsable) {
+    const model = pickDeepgramVoice(DEEPGRAM_FLUX_VOICES);
+    let res = null;
+    try {
+      res = await fetchWithHeadersTimeout(
+        `https://api.deepgram.com/v2/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
+        { method: 'POST', headers, body }, TTS_HEADERS_TIMEOUT_MS);
+    } catch (e) {
+      // Network-level failure (refused by the browser, timed out): don't keep
+      // paying that delay on every line — go straight to Aura-2 from now on.
+      _dgFluxUsable = false;
+      lastErr = e;
+      console.warn('[tts] Deepgram Flux unreachable from this browser — using Aura-2 from now on', e);
+    }
+    if (res) {
+      if (res.ok) {
+        console.info(`[tts] speaking via Deepgram Flux — voice=${model}, rate=${rate}`);
+        res._dashRate = rate;
+        return res;
+      }
+      const detail = await res.text().catch(() => '');
+      lastErr = new Error(`Deepgram Flux TTS failed (${res.status}) ${detail.slice(0, 300)}`);
+      console.warn('[tts]', lastErr.message);
+      // A key, credit or quota problem is the same on both endpoints, so go
+      // straight to the browser voice rather than asking Aura-2 too.
+      if (res.status === 401 || res.status === 402 || res.status === 403) throw lastErr;
+    }
+  }
+
+  const model = pickDeepgramVoice(DEEPGRAM_AURA_VOICES);
+  const res = await fetchWithHeadersTimeout(
+    `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
+    { method: 'POST', headers, body }, TTS_HEADERS_TIMEOUT_MS);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Deepgram Aura-2 TTS failed (${res.status}) ${detail.slice(0, 300)}` + (lastErr ? ` — after: ${lastErr.message}` : ''));
+  }
+  console.info(`[tts] speaking via Deepgram Aura-2 — voice=${model}, rate=${rate}`);
+  res._dashRate = rate;
+  return res;
+}
+
 // Plays a reply that arrives in pieces (see readAnthropicTextStream), while
 // keeping single-shot callers working unchanged.
 //
@@ -4921,7 +5382,7 @@ function createSpeechQueue(callId) {
       if (!text) return;
       any = true;
       // Started here, awaited later: this is the parallelism.
-      const resP = fetchHumeSpeech(text).then(r => ({ res: r }), err => ({ err }));
+      const resP = fetchPatientSpeech(text).then(r => ({ res: r }), err => ({ err }));
       chain = chain.then(async () => {
         if (run.cancelled || callId !== _rtCallId) return;
         await playRealtimeSegment(resP, text, callId, run);
@@ -5001,7 +5462,7 @@ async function playRealtimeSegment(resP, text, callId, run) {
     // segment two anyway ("it finishes what it's saying"). A barge-in does
     // not change callId, so the callId check above cannot catch it.
     if (run && run.cancelled) return;
-    if (!res) throw new Error('Hume TTS unavailable (no key, or no voice could be resolved)');
+    if (!res) throw new Error('Patient TTS unavailable (no Deepgram key)');
 
     // Adopted as _rtAudioEl rather than kept local when the unlock never ran:
     // stopRealtimeAudio(), requestEndRealtimeCall() and the barge-in path all
@@ -5018,8 +5479,15 @@ async function playRealtimeSegment(resP, text, callId, run) {
     // left alone because _rtAudioEl is reused for the whole session and any
     // stale rate would compound with the native one. satSpeechRate() still
     // applies on the Web Speech fallback path, via utterance.rate.
-    audio.playbackRate = 1;
-    audio.preservesPitch = true;
+    // Deepgram is sent no speed parameter (not every voice supports it, and
+    // an unsupported one is a hard 400), so the agitation speed-up is applied
+    // here instead. Pitch is allowed to rise with the rate (preservesPitch
+    // off above 1) — that tightening is what reads as agitation rather than
+    // just a faster calm voice (see CLAUDE.md, "Speaking rate"). Set every
+    // segment, since _rtAudioEl is reused for the whole session.
+    const segRate = res._dashRate || 1;
+    audio.playbackRate = segRate;
+    audio.preservesPitch = !(segRate > 1);
     // Registered just before playback rather than at synthesis time: this is
     // the point past every cancellation check, so words that are never
     // actually spoken can't suppress a real question later.
