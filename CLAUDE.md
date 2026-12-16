@@ -613,6 +613,17 @@ The same trick is available in reverse and is NOT used yet on the Deepgram
 path: a slower rate plus ellipsis-heavy phrasing would suit hypoactive
 delirium and depression, which otherwise sound exactly like everyone else.
 
+**UPDATE 16 Dec 2026: Hume is gone.** Hume shut down its Octave TTS (and EVI)
+API on 13 Nov 2026, which silently broke the patient's voice on Realtime Voice.
+`fetchPatientSpeech()` now speaks through **Deepgram**, using the same
+`deepgram_api_key` as the STT: Flux TTS (`/v2/speak`, Australian voices Ross /
+Tegan / Sharon) first, then Aura-2 (`/v1/speak`, Hyperion / Theia) if `/v2`
+won't answer from the browser, then Web Speech. Every TTS request has an 8s
+timeout to first byte so a dead provider can never mean silence again. The SAT
+speed-up is `audio.playbackRate` again. The Hume notes below are history; the
+Hume functions are still in the file but nothing calls them. No emotional
+acting for now; if that's wanted back, it needs a new provider.
+
 **Hume Octave is the optional third TTS provider, and the real fix for this.**
 Where Aura-2 reads text flatly, Octave is an LLM-based TTS that interprets the
 text semantically and *acts* it, and takes a plain-English acting instruction

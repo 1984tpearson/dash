@@ -1754,7 +1754,8 @@ async function connectSession(code) {
           buildAvatarBase(row.scenario_id, meta.skin_colour, gender, age);
           setAlarmDefaultsForAge(parseAgeYears(age));
           renderPatientInfoPanel(scen, meta, gender, age);
-          prefetchHumeVoice(); // must follow buildAvatarBase() — the pick is seeded off avatarBuild.voiceSeed
+          // No voice prefetch any more: Hume's TTS API shut down on 13 Nov 2026
+          // (see fetchPatientSpeech), and Deepgram needs no voice-list round trip.
         })
         .catch(() => {});
     }
@@ -4904,6 +4905,96 @@ async function fetchHumeSpeech(text) {
   return res;
 }
 
+// --- TTS: Deepgram (replaces Hume) ------------------------------------------
+// Hume shut down its Octave TTS API on 13 Nov 2026 (sunset notice on its
+// developer changelog, 2 Oct 2026), and that is why the patient stopped
+// answering: every reply went to an API that no longer exists. Speech now
+// comes from Deepgram, which this page already uses (and already has a key
+// for) for the speech-to-text half, so no new account or key is needed.
+//
+// Tried in order, each step only if the one before it fails:
+//   1. Deepgram Flux TTS (/v2/speak) with an Australian voice — Ross (male),
+//      Tegan or Sharon (female).
+//   2. Deepgram Aura-2 (/v1/speak), the endpoint this page used before Hume,
+//      with its Australian voices — Hyperion (male), Theia (female). Covers
+//      the case where /v2 refuses a browser call. Once /v2 has failed for a
+//      network reason it isn't tried again this session.
+//   3. The browser's own Web Speech voice (playRealtimeSegment's catch).
+//
+// Every request has a timeout on getting its first byte back. Without one, a
+// TTS call that never answers leaves the queue waiting forever — total
+// silence, with no fallback, which is exactly the symptom this replaced.
+const TTS_HEADERS_TIMEOUT_MS = 8000;
+const DEEPGRAM_FLUX_VOICES = { male: ['flux-ross-en'], female: ['flux-tegan-en', 'flux-sharon-en'] };
+const DEEPGRAM_AURA_VOICES = { male: ['aura-2-hyperion-en'], female: ['aura-2-theia-en'] };
+let _dgFluxUsable = true;
+
+function pickDeepgramVoice(pools) {
+  const pool = pools[patientGender] || pools.male;
+  const seed = (avatarBuild && avatarBuild.voiceSeed) || '';
+  return pool[hashStr(seed + ':deepgram-tts-voice') % pool.length];
+}
+
+async function fetchWithHeadersTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
+  } finally {
+    // Cleared once the headers are in, so a long reply still streams in full.
+    clearTimeout(timer);
+  }
+}
+
+async function fetchPatientSpeech(text) {
+  const apiKey = await getDeepgramKey();
+  const headers = { 'Content-Type': 'application/json', 'Authorization': `Token ${apiKey}` };
+  const body = JSON.stringify({ text });
+  const rate = satSpeechRate();
+  let lastErr = null;
+
+  if (_dgFluxUsable) {
+    const model = pickDeepgramVoice(DEEPGRAM_FLUX_VOICES);
+    let res = null;
+    try {
+      res = await fetchWithHeadersTimeout(
+        `https://api.deepgram.com/v2/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
+        { method: 'POST', headers, body }, TTS_HEADERS_TIMEOUT_MS);
+    } catch (e) {
+      // Network-level failure (refused by the browser, timed out): don't keep
+      // paying that delay on every line — go straight to Aura-2 from now on.
+      _dgFluxUsable = false;
+      lastErr = e;
+      console.warn('[tts] Deepgram Flux unreachable from this browser — using Aura-2 from now on', e);
+    }
+    if (res) {
+      if (res.ok) {
+        console.info(`[tts] speaking via Deepgram Flux — voice=${model}, rate=${rate}`);
+        res._dashRate = rate;
+        return res;
+      }
+      const detail = await res.text().catch(() => '');
+      lastErr = new Error(`Deepgram Flux TTS failed (${res.status}) ${detail.slice(0, 300)}`);
+      console.warn('[tts]', lastErr.message);
+      // A key, credit or quota problem is the same on both endpoints, so go
+      // straight to the browser voice rather than asking Aura-2 too.
+      if (res.status === 401 || res.status === 402 || res.status === 403) throw lastErr;
+    }
+  }
+
+  const model = pickDeepgramVoice(DEEPGRAM_AURA_VOICES);
+  const res = await fetchWithHeadersTimeout(
+    `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
+    { method: 'POST', headers, body }, TTS_HEADERS_TIMEOUT_MS);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Deepgram Aura-2 TTS failed (${res.status}) ${detail.slice(0, 300)}` + (lastErr ? ` — after: ${lastErr.message}` : ''));
+  }
+  console.info(`[tts] speaking via Deepgram Aura-2 — voice=${model}, rate=${rate}`);
+  res._dashRate = rate;
+  return res;
+}
+
 // Plays a reply that arrives in pieces (see readAnthropicTextStream), while
 // keeping single-shot callers working unchanged.
 //
@@ -4948,7 +5039,7 @@ function createSpeechQueue(callId) {
       if (!text) return;
       any = true;
       // Started here, awaited later: this is the parallelism.
-      const resP = fetchHumeSpeech(text).then(r => ({ res: r }), err => ({ err }));
+      const resP = fetchPatientSpeech(text).then(r => ({ res: r }), err => ({ err }));
       chain = chain.then(async () => {
         if (run.cancelled || callId !== _rtCallId) return;
         await playRealtimeSegment(resP, text, callId, run);
@@ -5028,7 +5119,7 @@ async function playRealtimeSegment(resP, text, callId, run) {
     // segment two anyway ("it finishes what it's saying"). A barge-in does
     // not change callId, so the callId check above cannot catch it.
     if (run && run.cancelled) return;
-    if (!res) throw new Error('Hume TTS unavailable (no key, or no voice could be resolved)');
+    if (!res) throw new Error('Patient TTS unavailable (no Deepgram key)');
 
     // Adopted as _rtAudioEl rather than kept local when the unlock never ran:
     // stopRealtimeAudio(), requestEndRealtimeCall() and the barge-in path all
@@ -5045,8 +5136,15 @@ async function playRealtimeSegment(resP, text, callId, run) {
     // left alone because _rtAudioEl is reused for the whole session and any
     // stale rate would compound with the native one. satSpeechRate() still
     // applies on the Web Speech fallback path, via utterance.rate.
-    audio.playbackRate = 1;
-    audio.preservesPitch = true;
+    // Deepgram is sent no speed parameter (not every voice supports it, and
+    // an unsupported one is a hard 400), so the agitation speed-up is applied
+    // here instead. Pitch is allowed to rise with the rate (preservesPitch
+    // off above 1) — that tightening is what reads as agitation rather than
+    // just a faster calm voice (see CLAUDE.md, "Speaking rate"). Set every
+    // segment, since _rtAudioEl is reused for the whole session.
+    const segRate = res._dashRate || 1;
+    audio.playbackRate = segRate;
+    audio.preservesPitch = !(segRate > 1);
     // Registered just before playback rather than at synthesis time: this is
     // the point past every cancellation check, so words that are never
     // actually spoken can't suppress a real question later.
