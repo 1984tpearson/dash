@@ -61,12 +61,8 @@ export async function gate(req: Request): Promise<Caller | Response> {
   return err("Please sign in to use AI features.", 401);
 }
 
-// Secret first. TEMPORARY fallback to the old public app_config row so the
-// preview works before the new keys are pasted in; delete the fallback in the
-// cleanup step that empties app_config (see CLAUDE.md, "AI and voice keys").
-export async function secret(supabase: SupabaseClient, envName: string, appConfigKey: string) {
-  const fromEnv = Deno.env.get(envName);
-  if (fromEnv) return fromEnv;
-  const { data } = await supabase.from("app_config").select("value").eq("key", appConfigKey).maybeSingle();
-  return (data?.value as string | undefined) || null;
+// Keys come ONLY from Edge Function secrets. (The old public app_config rows
+// were deleted on 16 Dec 2026; never put a key back there.)
+export async function secret(_supabase: SupabaseClient, envName: string, _appConfigKey?: string) {
+  return Deno.env.get(envName) || null;
 }

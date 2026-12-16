@@ -49,20 +49,11 @@ export type Scenario = {
   vitals?: Record<string, unknown>;
 };
 
-export async function getAnthropicKey(supabase: SupabaseClient) {
-  // The ANTHROPIC_API_KEY Edge Function secret. The app_config read below is
-  // a temporary fallback until that secret is set; it goes at cleanup.
-  const fromEnv = Deno.env.get("ANTHROPIC_API_KEY");
-  if (fromEnv) return fromEnv;
-  const { data: cfg, error: cfgErr } = await supabase
-    .from("app_config")
-    .select("value")
-    .eq("key", "anthropic_api_key")
-    .maybeSingle();
-  if (cfgErr) throw cfgErr;
-  const key = cfg?.value;
-  if (!key) throw new Error("anthropic_api_key not found in app_config");
-  return key as string;
+export async function getAnthropicKey(_supabase: SupabaseClient) {
+  // The ANTHROPIC_API_KEY Edge Function secret only (Dec 2026).
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) throw new Error("ANTHROPIC_API_KEY secret is not set");
+  return key;
 }
 
 // Turns the scenario into a brief a camera could actually shoot. This is a

@@ -1923,14 +1923,9 @@ so their docs can't be fetched from there. Paste the model's
     old. Session callers get small `max_tokens` and no tools.
   - **Never add a key to `app_config` or any page again.** A new AI page
     loads `dash_ai.js` and uses `DashAI.messages`.
-  - Transition (remove once done): `dash_gate.ts`'s `secret()` and
-    `scenario_image.ts`'s `getAnthropicKey()` still fall back to the old
-    `app_config` rows when a secret is missing. Cleanup after go-live:
-    delete the `anthropic_api_key`, `deepgram_api_key`, `hume_api_key` and
-    `hume_evi_config_id` rows from `app_config`,
-    drop its anon read policy, remove both fallbacks, redeploy
-    `generate-featured-blurb` / `generate-popular-blurb`, and revoke the
-    old keys.
+  - Done 16 Dec 2026: the old key rows were deleted from `app_config`, its
+    anon read rule dropped, and the code no longer falls back to it. The
+    old Anthropic and Deepgram keys were to be cancelled by Tim.
 - **People's details live ONLY in `profiles` (Dec 2026).** `scenarios`,
   `mci_scenarios`, `mci_incidents`, `scenario_corrections` and `sim_config`
   are readable by anyone with the public key, so they carry just the
