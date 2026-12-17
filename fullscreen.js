@@ -8,7 +8,7 @@
 // Browsers only let a page go full screen from a tap, so this gives:
 //   * a full screen button: put <span data-dash-fs-slot></span> in a topbar
 //     and the button is drawn there; or load this script with data-float on
-//     its <script> tag for a small corner button on pages with no topbar.
+//     its <script> tag for a small bottom-right corner button on pages with no topbar.
 //     nav.js loads this file itself and adds a "Full screen" sidebar item.
 //   * auto-resume: once someone turns full screen on, it stays their choice.
 //     Moving to another page drops full screen (browser rule), so the next
@@ -139,7 +139,7 @@
       '.dash-fs-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;flex-shrink:0;' +
         'border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;cursor:pointer;line-height:0;}' +
       '.dash-fs-btn:hover{background:rgba(255,255,255,.26);}' +
-      '.dash-fs-btn.dash-fs-float{position:fixed;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));' +
+      '.dash-fs-btn.dash-fs-float{position:fixed;right:calc(10px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));' +
         'z-index:9990;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.45);border-color:rgba(255,255,255,.25);opacity:.7;}' +
       '.dash-fs-btn.dash-fs-float:hover{opacity:1;}' +
       'html.dash-fs-app .dash-fs-btn,html.dash-fs-app [data-dash-fs-hide-in-app]{display:none !important;}' +
