@@ -1502,7 +1502,6 @@
       if (lvl) localStorage.setItem(LEVEL_CACHE_KEY, lvl);
       else localStorage.removeItem(LEVEL_CACHE_KEY);
     } catch (e) {}
-    document.documentElement.classList.toggle('dash-student-view', !!lvl && isStudent());
     if (lvl && isStudent() && !studentMayView()) {
       _redirecting = true;
       window.location.replace(STUDENT_HOME);
@@ -1607,30 +1606,6 @@
     approveAccess: approveAccess,
     declineAccess: declineAccess
   };
-
-  // Student view tint (Tim, 17 Dec 2026: "Fresh green, try that", after
-  // turning down teal). Students, and admins using View as Student, get a
-  // gentle green page background. Only the page background token changes, so
-  // headers and the home banner keep their normal colours and every theme
-  // still works: pale green on light themes, deep green on dark ones.
-  var STUDENT_TINT_CSS =
-      'html.dash-student-view{--light:#E4F4DF;}'
-    + 'html.dash-student-view[data-theme="midnight"],html.dash-student-view[data-theme="forest"],'
-    + 'html.dash-student-view[data-theme="ocean"],html.dash-student-view[data-theme="dusk"]'
-    + '{--light:#173018;}'
-    // The home screen is one big banner, so the page background never shows
-    // there. Give it a green banner in student view; the top bar stays normal.
-    + 'html.dash-student-view #home-screen{background:linear-gradient(135deg,#1E5A2A 0%,#2E7D3A 55%,#4A9A52 100%);}'
-    + 'html.dash-student-view[data-theme="midnight"] #home-screen,html.dash-student-view[data-theme="forest"] #home-screen,'
-    + 'html.dash-student-view[data-theme="ocean"] #home-screen,html.dash-student-view[data-theme="dusk"] #home-screen'
-    + '{background:linear-gradient(135deg,#0F2410 0%,#173018 55%,#21401F 100%);}';
-  try {
-    var tintStyle = document.createElement('style');
-    tintStyle.id = 'dash-student-tint';
-    tintStyle.textContent = STUDENT_TINT_CSS;
-    (document.head || document.documentElement).appendChild(tintStyle);
-    if (localStorage.getItem(LEVEL_CACHE_KEY) === 'student') document.documentElement.classList.add('dash-student-view');
-  } catch (e) {}
 
   // Hide the page before first paint when this browser last saw a student
   // account on a page students don't get, so the library doesn't flash up

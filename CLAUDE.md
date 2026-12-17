@@ -115,15 +115,9 @@ an admin's approval. Accounts that existed before keep their access.
   `sim_selftest.html?random=1&age=&pres=`. `.staff-only` (Create New
   Scenario, My Scenarios, Generate) is hidden and `.student-only` (Join a
   Session tile) shown. `student.html` is now only a redirect to index.html.
-- **Student green tint (Tim, 17 Dec 2026: "Fresh green, try that", after
-  turning down teal).** nav.js puts `html.dash-student-view` on for students
-  and View as Student (early from the cached level, then in
-  `applyAccessGate`) and remaps only `--light` (page background): #E4F4DF on
-  light themes, #173018 on dark themes (midnight/forest/ocean/dusk). The header
-  keeps normal colours. The home screen (`#home-screen`) is one big banner
-  that hides the page background, so student view gives it a green gradient
-  (#1E5A2A to #4A9A52; dark themes #0F2410 to #21401F).
-  `sim_selftest.html` body is #E4F4DF.
+- **No student colour tint (Tim, 17 Dec 2026).** Teal and fresh green were
+  tried and turned down: "let's just go back to the original blue". Student
+  view uses the same colours as assessor view.
 - **`sim_selftest.html`:** the self-directed run. Hides `sim_control.html`
   (`?embed=1&student=1`) at zero size as the engine, shows
   `sim_patient.html?embed=1&nogate=1`. Picker: Age group (Adult = category
