@@ -1608,15 +1608,16 @@
     declineAccess: declineAccess
   };
 
-  // Student view tint (Tim, 17 Dec 2026: "Teal"): students, and admins using
-  // View as Student, get a teal page background and header so the mode is
-  // obvious at a glance. Only remaps the shared colour tokens, so every theme
-  // keeps working: pale teal on light themes, deep teal on dark ones.
+  // Student view tint (Tim, 17 Dec 2026: "Fresh green, try that", after
+  // turning down teal). Students, and admins using View as Student, get a
+  // gentle green page background. Only the page background token changes, so
+  // headers and the home banner keep their normal colours and every theme
+  // still works: pale green on light themes, deep green on dark ones.
   var STUDENT_TINT_CSS =
-      'html.dash-student-view{--light:#E4F3F1;--hero-1:#1D5856;--hero-2:#2A7F7A;--hero-3:#3A948D;}'
+      'html.dash-student-view{--light:#E4F4DF;}'
     + 'html.dash-student-view[data-theme="midnight"],html.dash-student-view[data-theme="forest"],'
     + 'html.dash-student-view[data-theme="ocean"],html.dash-student-view[data-theme="dusk"]'
-    + '{--light:#102A2B;--hero-1:#06191A;--hero-2:#0B2829;--hero-3:#123838;}';
+    + '{--light:#173018;}';
   try {
     var tintStyle = document.createElement('style');
     tintStyle.id = 'dash-student-tint';
