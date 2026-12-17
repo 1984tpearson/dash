@@ -1,21 +1,29 @@
-/* ecg_lab_model.js — physiology-based ECG prototype (ECG lab).
+/* ecg_lab_model.js — physiology-based ECG prototype (ECG lab), version 2.
  *
- * Nothing in here draws a wave. It builds a coarse 3D heart out of small
- * cubes of muscle (voxels), spreads activation through it the way the
- * conduction system does (SA node -> atria -> AV node delay -> His ->
- * bundle branches -> Purkinje -> ventricular muscle), gives every cube an
- * action potential, and then measures the resulting electrical field at
- * electrode positions on the body, the way an ECG machine does:
- *   - each pair of touching cubes with different membrane voltages is a tiny
- *     current dipole (intracellular current flows from high to low voltage);
- *   - the potential at an electrode is the sum of every dipole's field,
- *     p . (r_electrode - r_dipole) / |r_electrode - r_dipole|^3
- *     (the body is treated as a uniform conductor, no torso boundary);
- *   - leads are formed from electrode differences exactly as a machine does:
- *     I = LA-RA, II = LL-RA, III = LL-LA, aVR = RA-(LA+LL)/2, ...,
- *     Vn = electrode - Wilson central terminal (RA+LA+LL)/3.
- * Pathology is changed in the heart (a blocked bundle, injured or dead
- * muscle, a slower AV node), never in the traces.
+ * Nothing in here draws a wave. It builds a 3D heart out of small cubes of
+ * muscle (2 mm voxels) plus the conduction system (SA node, AV node, His
+ * bundle, bundle branches, Purkinje network), and runs it forward in time.
+ *
+ * Every cell (node) follows the same few rules:
+ *   - when a wave reaches it and it has recovered, it fires (depolarises);
+ *   - it then stays refractory for its action potential duration (APD), which
+ *     shortens when it has had little time to rest (restitution);
+ *   - it passes the wave to its neighbours after a delay set by the distance
+ *     and the local conduction speed, which also slows in tissue that has
+ *     only just recovered (and decrementally in the AV node).
+ * Pacemaker cells (SA node, junction, ventricular foci) fire on their own
+ * timers. Because the rules include refractoriness, waves can block, collide
+ * and go round in circles, so re-entry (AVNRT, fibrillation) and
+ * block (Wenckebach, complete block) arise from the tissue, not from drawing.
+ *
+ * Recovery times are smoothed between neighbouring cells (electrotonic
+ * coupling: coupled cells pull each other's repolarisation together).
+ *
+ * The ECG is measured, not drawn: each pair of touching cubes with different
+ * membrane voltages is a tiny current dipole, and the potential at each
+ * electrode is the sum of all their fields in a uniform conductor. Leads are
+ * formed from electrode differences as a machine does (I = LA-RA, II = LL-RA,
+ * ..., Vn = electrode - Wilson central terminal).
  *
  * Body coordinates, in cm, origin at the centre of the ventricles:
  *   x = patient's left, y = up (towards the head), z = forwards (anterior).
@@ -34,63 +42,88 @@
   const norm = a => mul(a, 1 / len(a));
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const perpTo = (v, axis) => norm(sub(v, mul(axis, dot(v, axis))));
+  // repeatable pseudo-random number in [0,1) from an integer (no Math.random,
+  // so the same heart is built every time)
+  const hash01 = n => { let x = (n | 0) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
   // ------------------------------------------------------------- anatomy
-  const H = 0.3;                                   // voxel size, cm
+  const H = 0.2;                                   // voxel size, cm
   const AX = norm([0.45, -0.80, 0.25]);           // long axis, base -> apex
   const RV = perpTo([-1, 0, 1.1], AX);            // towards the right ventricle (right + forwards)
   const QV = cross(AX, RV);                        // third axis of the heart frame
   const S_BASE = -1.8;                             // valve plane (s measured along AX)
-  const S_PK = -1.3;                               // Purkinje network covers endocardium below this
   const LV_OUT = { a: 4.8, b: 3.0 };
   const LV_CAV = { a: 3.7, b: 1.8 };
   const RV_C = 2.0, RV_S = -0.5;                   // RV centre offset (along RV, along AX)
   const RV_OUT = { a: 4.1, bu: 3.0, bw: 3.5 };
-  const RV_CAV = { a: 3.75, bu: 2.65, bw: 3.15 };
+  const RV_CAV = { a: 3.65, bu: 2.55, bw: 3.05 };  // RV free wall about 4-5 mm
   const BASE_C = mul(AX, -2.1);                    // centre of the valve plane
-  // Atria: the right atrium sits right of and behind the right ventricle,
-  // stretched up and down between the venae cavae; the left atrium is the
-  // most posterior chamber, wide from side to side. They overlap at the
-  // interatrial septum. Ellipsoid semi-axes (x, y, z) in cm.
+  // Atria: ellipsoid shells behind and above the ventricles, left atrium most
+  // posterior. Semi-axes (x, y, z) in cm.
   const RA_C = add(BASE_C, [-2.1, 0.9, -1.5]), RA_AX = [1.8, 2.3, 1.8];
   const LA_C = add(BASE_C, [0.9, 0.8, -3.2]), LA_AX = [2.3, 1.6, 1.6];
-  const ATR_WALL = 0.45;
+  const ATR_WALL = 0.4;
   const inBlob = (p, c, ax, shrink) => {
     const d = sub(p, c); let q = 0;
     for (let k = 0; k < 3; k++) { const a = ax[k] - shrink; q += (d[k] * d[k]) / (a * a); }
     return q <= 1;
   };
 
-  // Electrode positions (cm). Limb electrodes sit where the limbs join the
-  // torso; chest electrodes follow standard placement around the chest wall.
+  // Electrode positions (cm). With no torso boundary in this model the limb
+  // electrodes sit at an "effective" distance where the limbs join the trunk.
   const ELECTRODES = {
-    // Limb electrodes: the chest is a bounded conductor, which makes the
-    // shoulders and hip electrically much "closer" than they are; with no
-    // torso boundary in this model they sit at that effective distance.
     RA: [-11, 7, -1], LA: [10, 7, -1], LL: [2, -11, 0],
-    V1: [-6.0, 1.5, 8.5], V2: [-0.5, 1.5, 9.0], V3: [3.2, 0.0, 8.8],
-    V4: [7.0, -1.5, 7.6], V5: [11.5, -1.5, 3.5], V6: [13.5, -1.5, -1.5],
+    V1: [-6.0, -1.5, 8.5], V2: [-0.5, -1.5, 9.0], V3: [3.2, -3.0, 8.8],
+    V4: [7.0, -4.5, 7.6], V5: [11.5, -4.5, 3.5], V6: [13.5, -4.5, -1.5],
   };
-  // Chest electrodes pulled in a little: with no torso boundary the chest
-  // leads otherwise come out too small next to the limb leads.
   const CHEST_SCALE = 0.8;
   const epos = e => e[0] === 'V' ? ELECTRODES[e].map(v => v * CHEST_SCALE) : ELECTRODES[e];
   const ENAMES = ['RA', 'LA', 'LL', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+  const NCH = 12;                                  // 9 electrodes + 3 heart-vector components
 
-  // Physiology (times in ms, speeds in cm/ms)
-  const APD_POST = 0.25;   // posterior wall keeps its action potential longer
-  const RETRO_DELAY = 20, CV_PK_RETRO = 0.15;
-  const CV_ATRIA = 0.09, CV_PK = 0.3, CV_MYO = 0.024, PK_JUNCTION = 4;
-  // Atrial walls are 2-3 mm thick, thinner than one voxel shell, so each
-  // atrial voxel carries proportionally less muscle.
-  const ATRIAL_WALL_FRACTION = 0.45;
+  // ------------------------------------------------------------ physiology
+  // Speeds in cm/ms. Ventricular muscle is about 0.5 m/s along fibres and
+  // 0.2 m/s across them; with fibre direction left out, one in-between speed.
+  const CV_ATRIA = 0.085, CV_MYO = 0.027;
+  // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
+  // endocardium, so the wave spreads over the inner surface more slowly.
+  const CV_PK = 0.25;
+  const PMJ_FRACTION = 0.35;       // share of Purkinje sites that join the muscle
+  const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 12, PMJ_RETRO_FRACTION = 0.35;
+  const PK_TOP = 0.05;             // Purkinje covers the inner wall below this fraction from base to apex
+  // Atrial walls are 2-3 mm thick, thinner than the voxel shell built here.
+  const ATRIAL_WALL_FRACTION = 0.6;
 
-  function heartCoords(p) {
-    return { s: dot(p, AX), u: dot(p, RV), w: dot(p, QV) };
-  }
+  // node kinds
+  const K_ATR = 0, K_VEN = 1, K_PK = 2, K_AVN = 3, K_HIS = 4;
+  // Action potential duration with restitution: APD = max * (1 - a * exp(-DI / tau)).
+  // margin: a cell can fire again once it is this far past the midpoint of
+  // repolarisation (about three quarters recovered).
+  const KIND = [
+    { apd: 175, a: 0.6, tau: 100, margin: 9, cvR: 0.6, cvTau: 40 },   // atrial muscle
+    { apd: 270, a: 0.6, tau: 150, margin: 14, cvR: 0.6, cvTau: 50 },  // ventricular muscle
+    { apd: 300, a: 0.6, tau: 150, margin: 10, cvR: 0.3, cvTau: 40 },  // Purkinje
+    { apd: 250, a: 0.25, tau: 150, margin: 0, cvR: 0, cvTau: 1 },     // AV node (decremental, see below)
+    { apd: 280, a: 0.5, tau: 150, margin: 10, cvR: 0.2, cvTau: 40 },  // His and bundle branches
+  ];
+  // Shape of the membrane voltage edges (ms): upstroke and repolarisation.
+  // The upstroke is widened to about the time a wave takes to cross one
+  // voxel, so the wave front moves smoothly instead of in 2 mm jumps.
+  const UP_S = 1.8, DOWN_TAU = [20, 22, 22, 22, 22];
+  const PLATEAU_DROP = 0.3;       // ventricular plateau sags by this much before phase 3
+  const FIN_DELAY = 60;            // recovery time is settled this long after firing
+  const SMOOTH_SIGMA = 0.3;        // cm, electrotonic smoothing of recovery times
+  const LAG = 170;                 // the ECG is output this many ms behind the simulation
+  // Electrotonic coupling during the plateau: cells reached late in a wave are
+  // held by already-recovering neighbours and recover sooner relative to their
+  // own activation (activation-recovery intervals fall by about half a ms for
+  // each ms of later activation in human hearts). Applied per ventricular wave.
+  const ET_K = 0.45, ET_MAX = 90;
+
+  function heartCoords(p) { return { s: dot(p, AX), u: dot(p, RV), w: dot(p, QV) }; }
   const inEll = (s, r, a, b) => (s * s) / (a * a) + (r * r) / (b * b) <= 1;
-  function inEll3(s, u, w, a, bu, bw) { return (s * s) / (a * a) + (u * u) / (bu * bu) + (w * w) / (bw * bw) <= 1; }
+  const inEll3 = (s, u, w, a, bu, bw) => (s * s) / (a * a) + (u * u) / (bu * bu) + (w * w) / (bw * bw) <= 1;
 
   function classify(p) {
     const { s, u, w } = heartCoords(p);
@@ -106,6 +139,7 @@
       if (rvOut) return 2;                        // RV muscle
       return 0;
     }
+    // a thin insulating gap (the fibrous ring) separates atria from ventricles
     if (s < S_BASE - 0.35) {
       if (inBlob(p, RA_C, RA_AX, ATR_WALL) || inBlob(p, LA_C, LA_AX, ATR_WALL)) return 5; // atrial blood
       if (inBlob(p, RA_C, RA_AX, 0) || inBlob(p, LA_C, LA_AX, 0)) return 1;               // atrial muscle
@@ -135,8 +169,21 @@
     this.lastKey = topK; return topV;
   };
   Heap.prototype.size = function () { return this.k.length; };
+  Heap.prototype.peek = function () { return this.k.length ? this.k[0] : Infinity; };
 
-  // ------------------------------------------------------------ build grid
+  // shortest-path distance (cm) over a node set, from seeds, used for build-time maps
+  function graphDist(N, adj, isSeed, allowed) {
+    const d = new Float64Array(N).fill(Infinity); const h = new Heap();
+    for (let t = 0; t < N; t++) if (allowed(t) && isSeed(t)) { d[t] = 0; h.push(0, t); }
+    while (h.size()) {
+      const t = h.pop(); const dt = h.lastKey; if (dt > d[t]) continue;
+      const L = adj[t];
+      for (let q = 0; q < L.length; q += 2) { const m = L[q]; if (!allowed(m)) continue; const nd = dt + L[q + 1]; if (nd < d[m]) { d[m] = nd; h.push(nd, m); } }
+    }
+    return d;
+  }
+
+  // ------------------------------------------------------------ build heart
   function buildAnatomy() {
     const lo = -9, hi = 9, n = Math.round((hi - lo) / H) + 1;
     const idx = (i, j, k) => (i * n + j) * n + k;
@@ -144,15 +191,13 @@
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
       label[idx(i, j, k)] = classify([lo + i * H, lo + j * H, lo + k * H]);
     }
-    // tissue voxel list
     const map = new Int32Array(n * n * n).fill(-1);
     const pos = [], comp = [], gi = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
       const L = label[idx(i, j, k)];
       if (L === 1 || L === 2) { map[idx(i, j, k)] = pos.length; pos.push([lo + i * H, lo + j * H, lo + k * H]); comp.push(L); gi.push([i, j, k]); }
     }
-    const N = pos.length;
-    // neighbours (26) within same compartment, with distances
+    const N = pos.length;                          // muscle voxels: nodes 0 .. N-1
     const nb = new Array(N), faceNb = new Array(N);
     const lvEndo = new Uint8Array(N), rvEndo = new Uint8Array(N), epi = new Uint8Array(N);
     for (let t = 0; t < N; t++) {
@@ -176,42 +221,130 @@
       }
       nb[t] = list; faceNb[t] = faces;
     }
-    // heart-frame coordinates per voxel
     const S = new Float32Array(N), Ux = new Float32Array(N), Wx = new Float32Array(N);
     for (let t = 0; t < N; t++) { const h = heartCoords(pos[t]); S[t] = h.s; Ux[t] = h.u; Wx[t] = h.w; }
-    // transmural fraction (0 = endocardium, 1 = epicardium) for ventricles
-    const dEndo = dijkstraMulti(N, nb, t => (comp[t] === 2 && (lvEndo[t] || rvEndo[t])) ? 0 : null, () => 1);
-    const dEpi = dijkstraMulti(N, nb, t => (comp[t] === 2 && epi[t]) ? 0 : null, () => 1);
+    let sApex = -1e9; for (let t = 0; t < N; t++) if (comp[t] === 2) sApex = Math.max(sApex, S[t]);
+    const sN = new Float32Array(N);                // 0 at the base .. 1 at the apex
+    for (let t = 0; t < N; t++) sN[t] = (S[t] - S_BASE) / (sApex - S_BASE);
+    // transmural position, 0 = inner wall, 1 = outer wall
+    const isV = t => comp[t] === 2;
+    const dEndo = graphDist(N, nb, t => lvEndo[t] || rvEndo[t], isV);
+    const dEpi = graphDist(N, nb, t => epi[t], isV);
     const tf = new Float32Array(N);
     for (let t = 0; t < N; t++) { const a = dEndo[t], b = dEpi[t]; tf[t] = (isFinite(a) && isFinite(b) && a + b > 0) ? a / (a + b) : 0.5; }
-    // landmarks
-    const nearest = (pt, pred) => { let best = -1, bd = 1e9; for (let t = 0; t < N; t++) { if (!pred(t)) continue; const d = len(sub(pos[t], pt)); if (d < bd) { bd = d; best = t; } } return best; };
-    const isRA = t => comp[t] === 1 && len(sub(pos[t], RA_C)) <= len(sub(pos[t], LA_C));
-    let sa = -1, best = -1e9;
-    for (let t = 0; t < N; t++) if (isRA(t)) { const sc = pos[t][1] - 0.5 * pos[t][0] - 0.2 * pos[t][2]; if (sc > best) { best = sc; sa = t; } }
-    const avNode = nearest(add(BASE_C, [-0.7, 0.35, -0.3]), isRA);
-    // Left bundle: septal fibres plus anterior and posterior fascicles, each
-    // inserting into the LV endocardium at its own site.
-    const lbEntry = nearest(add(mul(AX, -0.3), mul(RV, LV_CAV.b)), t => lvEndo[t] === 1);
-    const lafEntry = nearest(add(mul(AX, 1.2), mul(perpTo([0, 0.3, 1], AX), LV_CAV.b)), t => lvEndo[t] === 1);
-    const lpfEntry = nearest(add(mul(AX, 1.2), mul(perpTo([0, -1, -0.6], AX), LV_CAV.b)), t => lvEndo[t] === 1);
-    // RV septal surface: RV endocardium that lies inside the LV's outer shell.
-    // The right bundle gives few branches there; it runs to the moderator band
-    // and fans out over the RV free wall, so the septum fills mostly from the left.
+    // RV septal surface: RV inner wall that lies inside the LV's outer shell
     const rvSeptal = new Uint8Array(N);
-    for (let t = 0; t < N; t++) if (rvEndo[t]) { const h = heartCoords(pos[t]); const r = Math.sqrt(h.u * h.u + h.w * h.w); if (inEll(h.s, r, LV_OUT.a, LV_OUT.b + 0.2)) rvSeptal[t] = 1; }
-    const rbEntry = nearest(add(add(mul(AX, 1.6), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] === 1 && !rvSeptal[t]);
-    const sApex = Math.max(...S.filter((v, t) => comp[t] === 2));
-    // Great vessels, for the picture only: they carry no current.
+    for (let t = 0; t < N; t++) if (rvEndo[t]) { const r = Math.sqrt(Ux[t] * Ux[t] + Wx[t] * Wx[t]); if (inEll(S[t], r, LV_OUT.a, LV_OUT.b + 0.2)) rvSeptal[t] = 1; }
+    const isRV = new Uint8Array(N);                // right ventricular free wall
+    for (let t = 0; t < N; t++) if (comp[t] === 2 && Ux[t] > LV_OUT.b + 0.1) isRV[t] = 1;
+
+    // ---- landmarks
+    const nearest = (pt, pred) => { let best = -1, bd = 1e9; for (let t = 0; t < N; t++) { if (!pred(t)) continue; const d = len(sub(pos[t], pt)); if (d < bd) { bd = d; best = t; } } return best; };
+    const isRAt = t => comp[t] === 1 && inBlob(pos[t], RA_C, RA_AX, 0) && !inBlob(pos[t], LA_C, LA_AX, 0);
+    let sa = -1, best = -1e9;
+    for (let t = 0; t < N; t++) if (isRAt(t)) { const sc = pos[t][1] - 0.5 * pos[t][0] - 0.2 * pos[t][2]; if (sc > best) { best = sc; sa = t; } }
+    const avVox = nearest(add(BASE_C, [-0.7, 0.35, -0.3]), t => comp[t] === 1);
+    // atrial site near the slow pathway (low septum, near the coronary sinus)
+    const spVox = nearest(add(BASE_C, [-1.1, -0.1, -0.9]), t => comp[t] === 1);
+    // a pulmonary vein sleeve site, left upper vein (drives AF)
+    const pvVox = nearest(add(LA_C, [1.6, 0.8, -1.2]), t => comp[t] === 1);
+
+    // ---- Purkinje network: one node per covered inner-wall voxel
+    const pkOf = new Int32Array(N).fill(-1); const pkVox = [];
+    for (let t = 0; t < N; t++) {
+      if (sN[t] < PK_TOP) continue;
+      if (lvEndo[t] || (rvEndo[t] && (!rvSeptal[t] || sN[t] > 0.55))) { pkOf[t] = N + pkVox.length; pkVox.push(t); }
+    }
+    const NPK = pkVox.length;
+    // special nodes after the Purkinje nodes
+    let next = N + NPK;
+    const AVN = [next, next + 1, next + 2]; next += 3;          // AV node, fast route (3 nodes in series)
+    const SP = [next, next + 1]; next += 2;                       // slow pathway (only in dual-pathway hearts)
+    const HIS = next++, LB = next++, RB = next++;
+    const M = next;
+    const kind = new Uint8Array(M);
+    for (let t = 0; t < N; t++) kind[t] = comp[t] === 1 ? K_ATR : K_VEN;
+    for (let q = 0; q < NPK; q++) kind[N + q] = K_PK;
+    AVN.concat(SP).forEach(v => { kind[v] = K_AVN; });
+    [HIS, LB, RB].forEach(v => { kind[v] = K_HIS; });
+
+    // entry sites of the bundle branches into the Purkinje network
+    const pkNear = (pt, pred) => { const v = nearest(pt, t => pkOf[t] >= 0 && pred(t)); return v >= 0 ? pkOf[v] : -1; };
+    const lbSeptal = pkNear(add(mul(AX, 0.2), mul(RV, LV_CAV.b)), t => lvEndo[t]);
+    const lbAnt = pkNear(add(mul(AX, 1.4), mul(perpTo([0, 0.3, 1], AX), LV_CAV.b)), t => lvEndo[t]);
+    const lbPost = pkNear(add(mul(AX, 1.4), mul(perpTo([0, -1, -0.6], AX), LV_CAV.b)), t => lvEndo[t]);
+    const rbMod = pkNear(add(add(mul(AX, 1.6), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] && !rvSeptal[t]);
+    const rbSept = pkNear(add(mul(AX, 1.9), mul(RV, LV_OUT.b + 0.1)), t => rvEndo[t]);
+
+    // ---- edges (adjacency lists: [to, baseDelayMs, flags])
+    const adj = Array.from({ length: M }, () => []);
+    const link = (a, b, d, f) => { adj[a].push(b, d, f || 0); };
+    for (let t = 0; t < N; t++) {
+      const v = comp[t] === 1 ? CV_ATRIA : CV_MYO, L = nb[t];
+      for (let q = 0; q < L.length; q += 2) link(t, L[q], L[q + 1] / v);
+    }
+    for (let q = 0; q < NPK; q++) {
+      const t = pkVox[q], a = N + q, L = nb[t];
+      for (let r = 0; r < L.length; r += 2) { const m = pkOf[L[r]]; if (m >= 0) link(a, m, L[r + 1] / CV_PK); }
+      // junction with the muscle at this site (only some sites join, and fewer
+      // still conduct from muscle back into the Purkinje fibre)
+      if (hash01(t * 7 + 1) < PMJ_FRACTION) {
+        link(a, t, PMJ_DELAY, 1);
+        if (hash01(t * 13 + 5) < PMJ_RETRO_FRACTION) link(t, a, PMJ_RETRO_DELAY, 2);
+      }
+    }
+    // AV junction: atria -> AV node (3 in series) -> His; slow pathway in parallel
+    // (flag 3 marks conduction back up towards the atria)
+    link(avVox, AVN[0], 4); link(AVN[0], avVox, 4, 3);
+    link(AVN[0], AVN[1], 24); link(AVN[1], AVN[0], 24, 3);
+    link(AVN[1], AVN[2], 24); link(AVN[2], AVN[1], 24, 3);
+    link(AVN[2], HIS, 18); link(HIS, AVN[2], 18, 3);
+    link(spVox, SP[0], 4); link(SP[0], spVox, 4, 3);
+    link(SP[0], SP[1], 150); link(SP[1], SP[0], 150, 3);
+    link(SP[1], AVN[2], 60); link(AVN[2], SP[1], 60, 3);
+    // His -> bundle branches -> Purkinje entry sites
+    link(HIS, LB, 6); link(LB, HIS, 6);
+    link(HIS, RB, 6); link(RB, HIS, 6);
+    const lbHop = (to, d) => { if (to >= 0) { link(LB, to, d); link(to, LB, d); } };
+    lbHop(lbSeptal, 4); lbHop(lbAnt, 9); lbHop(lbPost, 9);
+    const rbHop = (to, d) => { if (to >= 0) { link(RB, to, d); link(to, RB, d); } };
+    rbHop(rbSept, 20); rbHop(rbMod, 24);
+
+    // CSR form for speed
+    const eStart = new Int32Array(M + 1); let ne = 0;
+    for (let a = 0; a < M; a++) { eStart[a] = ne; ne += adj[a].length / 3; }
+    eStart[M] = ne;
+    const eTo = new Int32Array(ne), eDel = new Float32Array(ne), eFlag = new Uint8Array(ne);
+    for (let a = 0, e = 0; a < M; a++) { const L = adj[a]; for (let q = 0; q < L.length; q += 3, e++) { eTo[e] = L[q]; eDel[e] = L[q + 1]; eFlag[e] = L[q + 2]; } }
+
+    // ---- smoothing stencil (offsets within 2.5 voxels, Gaussian weights)
+    const sten = [];
+    for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) for (let dk = -2; dk <= 2; dk++) {
+      const d2 = (di * di + dj * dj + dk * dk) * H * H; if (d2 > (2.5 * H) * (2.5 * H)) continue;
+      sten.push([di, dj, dk, Math.exp(-d2 / (2 * SMOOTH_SIGMA * SMOOTH_SIGMA))]);
+    }
+    const smoothNb = new Array(N);
+    for (let t = 0; t < N; t++) {
+      const [i, j, k] = gi[t]; const L = [];
+      for (const [di, dj, dk, w] of sten) {
+        const ii = i + di, jj = j + dj, kk = k + dk;
+        if (ii < 0 || jj < 0 || kk < 0 || ii >= n || jj >= n || kk >= n) continue;
+        const m = map[idx(ii, jj, kk)]; if (m >= 0 && comp[m] === comp[t]) L.push(m, w);
+      }
+      smoothNb[t] = L;
+    }
+
+    // atrial cells on the edge of the valve ring (next to the insulating gap)
+    let sMaxA = -1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) sMaxA = Math.max(sMaxA, S[t]);
+    const atrialRim = []; for (let t = 0; t < N; t++) if (comp[t] === 1 && S[t] > sMaxA - 0.25) atrialRim.push(t);
     const vessels = buildVessels(pos, comp, label, lo, n, idx);
-    return { vessels, N, pos, comp, nb, faceNb, lvEndo, rvEndo, rvSeptal, epi, lafEntry, lpfEntry, S, U: Ux, W: Wx, tf, sa, avNode, lbEntry, rbEntry, sApex };
+    return { N, NPK, M, pos, comp, kind, faceNb, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex,
+      sa, avVox, spVox, pvVox, pkOf, pkVox, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim };
   }
 
-  // Tubes along polylines, kept as surface points outside the heart muscle.
-  // kind 0 = oxygenated (aorta, pulmonary veins), 1 = deoxygenated (venae
-  // cavae, pulmonary arteries).
+  // Great vessels, for the picture only: tubes kept as surface points outside
+  // the heart. kind 0 = oxygenated (aorta, pulmonary veins), 1 = deoxygenated.
   function buildVessels(pos, comp, label, lo, n, idx) {
-    // pulmonary valve: the highest, most forward point of the right ventricle
     let outlet = null, bs = -1e9;
     for (let t = 0; t < pos.length; t++) {
       if (comp[t] !== 2 || heartCoords(pos[t]).u < LV_OUT.b) continue;
@@ -236,7 +369,7 @@
       return len(sub(p, add(a, mul(ab, u))));
     };
     const out = [], kinds = [];
-    const step = H;
+    const step = 0.3;
     for (const tb of tubes) {
       for (let q = 0; q + 1 < tb.pts.length; q++) {
         const a = tb.pts[q], b = tb.pts[q + 1];
@@ -246,7 +379,6 @@
             for (let z = Math.ceil(mn[2] / step) * step; z <= mx[2]; z += step) {
               const p = [x, y, z], d = segDist(p, a, b);
               if (d > tb.r || d < tb.r - step) continue;
-              // inside the grid, skip anything that is heart (muscle or blood)
               const i = Math.round((x - lo) / H), j = Math.round((y - lo) / H), k = Math.round((z - lo) / H);
               if (i >= 0 && j >= 0 && k >= 0 && i < n && j < n && k < n && label[idx(i, j, k)] !== 0) continue;
               out.push(p); kinds.push(tb.kind);
@@ -256,299 +388,499 @@
     return { pos: out, kind: kinds };
   }
 
-  // Multi-source Dijkstra. seed(t) -> start time or null; cost(t) -> ms per cm
-  // (or Infinity if the voxel can't conduct). Distances in ms (or cm if cost=1).
-  function dijkstraMulti(N, nb, seed, cost, allowed) {
-    const d = new Float64Array(N).fill(Infinity); const h = new Heap();
-    for (let t = 0; t < N; t++) { if (allowed && !allowed(t)) continue; const s0 = seed(t); if (s0 !== null && s0 !== undefined) { d[t] = s0; h.push(s0, t); } }
-    while (h.size()) {
-      const t = h.pop(); const dt = h.lastKey; if (dt > d[t]) continue;
-      const list = nb[t]; const ct = cost(t);
-      for (let q = 0; q < list.length; q += 2) {
-        const m = list[q]; if (allowed && !allowed(m)) continue;
-        const cm = cost(m); if (!isFinite(cm)) continue;
-        const nd = dt + list[q + 1] * 0.5 * (ct + cm);
-        if (nd < d[m]) { d[m] = nd; h.push(nd, m); }
-      }
-    }
-    return d;
-  }
-
   // ------------------------------------------------------ electrode weights
   // Potential at electrode e = sum over voxels of W_e[i] * Vm_i. For each face
   // shared by voxels i and j (j one step along axis a), the dipole is
   // -(Vm_j - Vm_i) * e_a * H^2 at the face midpoint m; so
   // W_e[i] += g, W_e[j] -= g with g = e_a . (r_e - m) / |r_e - m|^3.
-  function buildWeights(A) {
+  // Faces touching dead (scar) muscle carry no current and are left out.
+  function buildWeights(A, dead) {
     const { N, pos, faceNb } = A;
-    const W = {}; ENAMES.forEach(e => { W[e] = new Float32Array(N); });
-    const D = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
+    const W = []; for (let c = 0; c < NCH; c++) W.push(new Float32Array(N));
+    const ep = ENAMES.map(epos);
     for (let i = 0; i < N; i++) {
       const f = faceNb[i];
       for (let q = 0; q < f.length; q += 2) {
         const j = f[q], ax = f[q + 1];
+        if (dead && (dead[i] || dead[j])) continue;
         const m = [pos[i][0], pos[i][1], pos[i][2]]; m[ax] += H / 2;
-        D[ax][i] += H * H; D[ax][j] -= H * H;
-        for (const e of ENAMES) {
-          const r = sub(epos(e), m); const L = len(r);
+        for (let e = 0; e < 9; e++) {
+          const r = sub(ep[e], m); const L = len(r);
           const g = H * H * r[ax] / (L * L * L);
           W[e][i] += g; W[e][j] -= g;
         }
+        W[9 + ax][i] += H * H; W[9 + ax][j] -= H * H;
       }
     }
-    return { W, D };
-  }
-
-  function scarFreeWeights(A, Wt, excit) {
-    const { N, pos, faceNb, comp } = A;
-    let any = false;
-    for (let i = 0; i < N; i++) if (comp[i] === 2 && !excit[i]) { any = true; break; }
-    if (!any) return Wt;
-    const W = {}; ENAMES.forEach(e => { W[e] = Float32Array.from(Wt.W[e]); });
-    const D = Wt.D.map(d => Float32Array.from(d));
-    const dead = i => comp[i] === 2 && !excit[i];
-    for (let i = 0; i < N; i++) {
-      const f = faceNb[i];
-      for (let q = 0; q < f.length; q += 2) {
-        const j = f[q], ax = f[q + 1];
-        if (dead(i) === dead(j)) continue;
-        const m = [pos[i][0], pos[i][1], pos[i][2]]; m[ax] += H / 2;
-        D[ax][i] -= H * H; D[ax][j] += H * H;
-        for (const e of ENAMES) {
-          const r = sub(epos(e), m); const L = len(r);
-          const g = H * H * r[ax] / (L * L * L);
-          W[e][i] -= g; W[e][j] += g;
-        }
-      }
-    }
-    return { W, D };
+    return W;
   }
 
   // ---------------------------------------------------------- territories
-  // Radial direction of a ventricular voxel around the LV long axis, in body
-  // coordinates, used to pick which wall an infarct sits in.
   function radialDir(A, t) {
     const p = A.pos[t]; const r = sub(p, mul(AX, A.S[t])); const L = len(r);
     return L > 1e-6 ? mul(r, 1 / L) : [0, 0, 0];
   }
   function territory(A, t, which) {
-    if (A.comp[t] !== 2) return 0;
-    if (A.U[t] > LV_OUT.b + 0.15) return 0;               // right ventricular free wall is spared
-    const rd = radialDir(A, t);
-    const sN = (A.S[t] - S_BASE) / (A.sApex - S_BASE);     // 0 base .. 1 apex
+    if (A.comp[t] !== 2 || A.isRV[t]) return 0;
+    const rd = radialDir(A, t), sN = A.sN[t];
     if (which === 'inferior') {
-      const down = perpTo([0, -1, -0.15], AX);             // diaphragmatic surface
-      const c = dot(rd, down);
-      if (c > 0.4 && sN < 0.92) return c > 0.65 ? 2 : 1;    // 2 = core, 1 = border
+      const c = dot(rd, perpTo([0, -1, -0.15], AX));
+      if (c > 0.4 && sN < 0.92) return c > 0.65 ? 2 : 1;
       return 0;
     }
     if (which === 'anterior') {
-      const fwd = perpTo([0.15, 0.1, 1], AX);               // LAD territory: anterior wall and anterior septum
-      const c = dot(rd, fwd);
+      const c = dot(rd, perpTo([0.15, 0.1, 1], AX));
       if (c > 0.35 && sN > 0.15) return c > 0.6 ? 2 : 1;
       return 0;
     }
     return 0;
   }
 
-  // ------------------------------------------------------------ simulate
-  // opts: { rate, conduction: 'normal'|'avb1'|'lbbb'|'rbbb',
-  //         infarct: 'none'|'inferior'|'anterior', stage: 'acute'|'old' }
-  function simulate(A, Wt, opts) {
-    const rate = opts.rate || 75, RR = 60000 / rate, rr = RR / 1000;
-    const N = A.N, comp = A.comp;
-    // tissue state
-    const excit = new Uint8Array(N).fill(1);
-    const amp = new Float32Array(N).fill(1);   // action potential height (normal = 1)
-    const apdScale = new Float32Array(N).fill(1);
-    const cvScale = new Float32Array(N).fill(1);
-    const infarctZone = new Uint8Array(N);
-    if (opts.infarct && opts.infarct !== 'none') {
+  // ------------------------------------------------------------- rhythms
+  // Each rhythm is a set of changes to the heart (pacemakers, substrate, block)
+  // plus how it starts. Nothing here shapes a wave.
+  const RHYTHMS = {
+    nsr: { name: 'Sinus rhythm' },
+    sbrady: { name: 'Sinus bradycardia', rate: 45 },
+    stach: { name: 'Sinus tachycardia', rate: 130 },
+    avb1: { name: '1st degree AV block' },
+    wenck: { name: '2nd degree, Mobitz I (Wenckebach)' },
+    mobitz2: { name: '2nd degree, Mobitz II' },
+    chb: { name: 'Complete heart block' },
+    pvc: { name: 'Sinus with PVCs' },
+    svt: { name: 'SVT (AV nodal re-entry)' },
+    aflut: { name: 'Atrial flutter' },
+    af: { name: 'Atrial fibrillation' },
+    vt: { name: 'Ventricular tachycardia' },
+    vf: { name: 'Ventricular fibrillation' },
+    asys: { name: 'Asystole' },
+  };
+
+  // ------------------------------------------------------------- engine
+  function makeEngine(A, gainRef, sc) {
+    const { N, M, kind, eStart, eTo, eDel, eFlag, comp } = A;
+    const rhythm = sc.rhythm || 'nsr';
+    const R = RHYTHMS[rhythm] || RHYTHMS.nsr;
+    const rate = sc.rate || R.rate || 75;
+
+    // ---- per-node state
+    const lastAct = new Float64Array(M).fill(-1e9);
+    const lastRep = new Float64Array(M).fill(-1e9);   // provisional, then settled
+    const trP = new Float64Array(M).fill(-1e9);       // recovery time before smoothing
+    const refEnd = new Float64Array(M).fill(-1e9);
+    const pend = new Float64Array(M).fill(Infinity);
+    const prevAct = new Float64Array(N).fill(-1e9), prevRep = new Float64Array(N).fill(-1e9);
+    // the last few activations of each muscle cell, so the picture can be drawn
+    // a little behind the simulation (in step with the ECG, which lags it)
+    const HN = 4, hAct0 = new Float64Array(N * HN).fill(-1e9), hRep0 = new Float64Array(N * HN).fill(-1e9), hIdx = new Uint8Array(N);
+    const hAct = new Float32Array(N);                 // upstroke height of the latest firing
+    const apdF = new Float32Array(M).fill(1);         // local APD factor
+    const slow = new Float32Array(M).fill(1);         // local conduction slowing (1 = normal)
+    const amp = new Float32Array(N).fill(1);          // action potential height (injury lowers it)
+    const dead = new Uint8Array(M);                   // not excitable (scar, cut branch, blocked node)
+    const cut = new Uint8Array(eTo.length);           // edges that don't conduct
+
+    // ---- intrinsic gradients of action potential duration
+    for (let t = 0; t < N; t++) {
+      if (comp[t] !== 2) continue;
+      // inner wall recovers later than outer wall; base later than apex;
+      // right ventricle a little sooner than left
+      apdF[t] = 1 + 0.05 * (1 - 2 * A.tf[t]) + 0.05 * (1 - 2 * A.sN[t]) - (A.isRV[t] ? 0.04 : 0);
+    }
+
+    // ---- conduction disease
+    const cond = sc.conduction || 'normal';
+    const cutEdge = (a, b) => { for (let e = eStart[a]; e < eStart[a + 1]; e++) if (eTo[e] === b) cut[e] = 1; };
+    if (cond === 'lbbb') { cutEdge(A.HIS, A.LB); cutEdge(A.LB, A.HIS); dead[A.LB] = 1; }
+    if (cond === 'rbbb') { cutEdge(A.HIS, A.RB); cutEdge(A.RB, A.HIS); dead[A.RB] = 1; }
+    // slow pathway exists only in the dual-pathway heart (AVNRT)
+    if (rhythm !== 'svt') { dead[A.SP[0]] = 1; dead[A.SP[1]] = 1; }
+
+    // ---- AV node: delay grows the less it has recovered (decremental conduction)
+    // Each AV-nodal cell adds d1 * exp(-DI / tau) + extra to the conduction
+    // time, so an impulse arriving before the node has recovered is slowed.
+    const avD1 = new Float32Array(M), avTau = new Float32Array(M).fill(1), avExtra = new Float32Array(M);
+    const erpX = new Float32Array(M);                 // extra refractory time after recovery
+    const restA = new Float32Array(M).fill(1);        // scales how much a short rest shortens the next action potential
+    A.AVN.concat(A.SP).forEach(v => { avD1[v] = 30; avTau[v] = 110; });
+    // Most AV nodes conduct poorly backwards; an impulse coming up from the
+    // ventricles only gets through to a node that has fully recovered
+    let retroDI = 600;
+    if (rhythm === 'avb1' || cond === 'avb1') A.AVN.forEach(v => { avExtra[v] = 35; });   // ~100 ms longer PR
+    if (rhythm === 'wenck') {
+      // one diseased AV-nodal cell: slow to recover, so each impulse finds it
+      // a little less recovered than the last and is slowed a little more,
+      // until one arrives while it is still refractory and is blocked. Its
+      // recovery time is set to suit the sinus rate chosen, so the cycle
+      // shows at any rate.
+      const C = 60000 / rate, v = A.AVN[1];
+      avD1[v] = 200; avTau[v] = 150; avExtra[v] = 40; erpX[v] = 105;
+      apdF[v] = (C - 205) / KIND[K_AVN].apd;
+    }
+    if (rhythm === 'chb') { A.AVN.forEach(v => { dead[v] = 1; }); }
+    if (rhythm === 'svt') {
+      // dual AV-nodal pathways: the fast one recovers slowly, the slow one quickly
+      apdF[A.AVN[0]] = 1.25; apdF[A.AVN[1]] = 1.25; apdF[A.SP[0]] = 0.6; apdF[A.SP[1]] = 0.6;
+      retroDI = 0;      // the fast pathway conducts well backwards
+    }
+
+    // ---- infarct
+    const inf = sc.infarct || 'none', stage = sc.stage || 'acute';
+    const infZone = new Uint8Array(N);
+    if (inf !== 'none') {
       for (let t = 0; t < N; t++) {
-        const z = territory(A, t, opts.infarct); if (!z) continue;
-        infarctZone[t] = z;
-        if (opts.stage === 'old') {
-          if (z === 2) excit[t] = 0;                      // scar: no longer excitable
-          else { cvScale[t] = 0.8; }
-        } else {
-          amp[t] = z === 2 ? 0.5 : 0.75;                  // injured: lower plateau (raised resting potential)
-          apdScale[t] = z === 2 ? 0.8 : 0.9;
-          cvScale[t] = z === 2 ? 0.75 : 0.9;
+        const z = territory(A, t, inf); if (!z) continue;
+        infZone[t] = z;
+        if (stage === 'old') { if (z === 2) dead[t] = 1; else slow[t] = 1.25; }
+        else { amp[t] = z === 2 ? 0.5 : 0.75; apdF[t] *= z === 2 ? 0.8 : 0.9; slow[t] = z === 2 ? 1.35 : 1.1; }
+      }
+      // Purkinje over dead muscle is dead too
+      for (let q = 0; q < A.NPK; q++) if (dead[A.pkVox[q]]) dead[N + q] = 1;
+    }
+
+    // ---- substrate for re-entry
+    const patch = (t, s) => { const g = A.gi[t]; return hash01(Math.floor(g[0] / s) * 977 + Math.floor(g[1] / s) * 131 + Math.floor(g[2] / s) * 7); };
+    if (rhythm === 'af') {
+      // remodelled atria: short, uneven action potentials and slower conduction
+      for (let t = 0; t < N; t++) if (comp[t] === 1) { apdF[t] = 0.5 * (0.75 + 0.5 * patch(t, 3)); slow[t] = 1.6; }
+      A.AVN.forEach(v => { apdF[v] = 1.6; });   // the AV node is bombarded and filters most impulses
+    }
+    if (rhythm === 'aflut') {
+      // diseased atria: somewhat slower conduction and shorter action potentials
+      for (let t = 0; t < N; t++) if (comp[t] === 1) { slow[t] = 1.3; apdF[t] = 0.85; }
+    }
+    if (rhythm === 'vf') {
+      // ischaemic, unstable ventricles: short, patchy action potentials
+      for (let t = 0; t < N; t++) if (comp[t] === 2) { apdF[t] *= 0.55 * (0.7 + 0.6 * patch(t, 4)); slow[t] = 1.4; }
+    }
+
+    // ---- electrode weights (scar faces removed)
+    const W = buildWeights(A, inf !== 'none' && stage === 'old' ? dead : null);
+
+    // ---- pacemakers: each fires a node on its own timer, reset when that node
+    // is reached by a wave from elsewhere (as real pacemaker cells are)
+    const pms = [];
+    const addPM = (node, interval, opts) => { const p = Object.assign({ node, interval, next: 0, jitter: 0 }, opts || {}); pms.push(p); return p; };
+    if (rhythm !== 'asys' && rhythm !== 'vf') addPM(A.sa, 60000 / rate, { next: 20, reset: true });
+    // junctional escape (His) and ventricular escape (Purkinje): slow, and
+    // overdriven by any faster rhythm. A suppressed escape pacemaker needs a
+    // while to warm up (overdrive suppression), so its first beat after being
+    // reset comes later than its steady rate.
+    if (rhythm !== 'asys') {
+      addPM(A.HIS, 60000 / 42, { next: 60000 / 42, reset: true, suppress: 1.35 });
+      if (A.NPK) addPM(N + Math.floor(A.NPK * 0.6), 60000 / 30, { next: 60000 / 30, reset: true, suppress: 1.35 });
+    }
+    // focal sites in the ventricles
+    const focus = (score) => { let best = -1, bs = -1e9; for (let t = 0; t < N; t++) { if (comp[t] !== 2 || dead[t]) continue; const s = score(t); if (s > bs) { bs = s; best = t; } } return best; };
+    if (rhythm === 'pvc') {
+      // a ventricular focus that fires early after every third sinus beat
+      const f = focus(t => -Math.abs(A.sN[t] - 0.75) * 3 - Math.abs(A.tf[t] - 0.5) + (A.pos[t][0] > 1.5 ? 1 : 0) - Math.abs(A.pos[t][2] + 1.5) * 0.5);
+      pms.push({ node: f, coupled: true, coupling: 400, every: 3, count: 0, next: Infinity });
+    }
+    if (rhythm === 'vt') {
+      // automatic focus in the inferolateral left ventricle firing at 170/min
+      const f = focus(t => -Math.abs(A.sN[t] - 0.55) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * 0.2);
+      addPM(f, 60000 / 170, { next: 400 });
+    }
+    if (rhythm === 'af') {
+      // a pulmonary vein sleeve firing rapidly and irregularly
+      addPM(A.pvVox, 150, { next: 300, jitter: 50 });
+    }
+    if (rhythm === 'aflut') {
+      // Flutter is a wave circling the tricuspid valve ring at about 300/min.
+      // This heart is too small and coarse to hold that circuit by itself, so
+      // the circuit's exit point, low in the right atrium by the septum, is
+      // driven at the circuit's rate: the atria are then activated upward from
+      // there every 200 ms, which gives the saw-tooth in the inferior leads.
+      let best = -1, bs = 1e9;
+      for (const t of A.atrialRim) { const p = A.pos[t]; if (!inBlob(p, RA_C, RA_AX, 0)) continue; const d = len(sub(p, LA_C)) + p[1] * 0.5; if (d < bs) { bs = d; best = t; } }
+      addPM(best, 200, { next: 400 });
+    }
+    // starting manoeuvres for re-entry (a premature beat), the way these
+    // rhythms start in real hearts
+    const kicks = [];
+    // a premature atrial beat 40% of a cycle after the second sinus beat
+    if (rhythm === 'svt') kicks.push({ t: 20 + 1.4 * 60000 / rate, node: A.spVox, type: 'pac' });
+    if (rhythm === 'vf') kicks.push({ t: 200, type: 'rotor' }, { t: 260, type: 'rotor2' });
+
+    // ---- signal machinery: event bins convolved with the edges of the action potential
+    const RING = 4096, RM = RING - 1;
+    const upB = [], dnA = [], dnV = [], slB = [];
+    for (let c = 0; c < NCH; c++) { upB.push(new Float64Array(RING)); dnA.push(new Float64Array(RING)); dnV.push(new Float64Array(RING)); slB.push(new Float64Array(RING)); }
+    const kern = (s, K) => { const g = new Float64Array(2 * K + 1); const L = x => 1 / (1 + Math.exp(-x / s)); for (let k = -K; k <= K; k++) g[k + K] = L(k + 0.5) - L(k - 0.5); return g; };
+    const KU = 10, KA = Math.ceil(DOWN_TAU[0] * 7), KV = Math.ceil(DOWN_TAU[1] * 7);
+    const gU = kern(UP_S, KU), gA = kern(DOWN_TAU[0], KA), gV = kern(DOWN_TAU[1], KV);
+    const KMAX = Math.max(KU, KA, KV);
+    if (KMAX + 2 > LAG) throw new Error('LAG too short for the repolarisation kernel');
+    // a very slow leak back to baseline (time constant 20 s) stops rounding
+    // errors building up over a long run; far slower than any real signal
+    const LEAK = 1 - 1 / 20000;
+    const phi = new Float64Array(NCH), slope = new Float64Array(NCH);
+    const outBuf = []; for (let c = 0; c < NCH; c++) outBuf.push(new Float32Array(RING));
+    let outT = 0;                                       // next ms of ECG to produce
+    const binAdd = (B, t, i, s) => {
+      const f = Math.floor(t), a = t - f, i0 = f & RM, i1 = (f + 1) & RM;
+      for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) { B[c][i0] += w * (1 - a); B[c][i1] += w * a; } }
+    };
+
+    // ---- event queue
+    const heap = new Heap();
+    const finQ = []; let finHead = 0;                   // cells waiting to settle recovery (FIFO)
+    let simT = 0;
+    const ventLog = [], atrLog = [];
+    let hisCount = 0;
+    let waveStart = -1e9, lastVentFire = -1e9;      // start of the current ventricular wave
+
+    function schedule(j, t) {
+      if (dead[j] || t < refEnd[j] || t >= pend[j]) return;
+      pend[j] = t; heap.push(t, j);
+    }
+
+    function fire(i, t) {
+      if (dead[i] || t < refEnd[i]) return false;
+      const k = kind[i], P = KIND[k];
+      let DI = t - lastRep[i]; if (DI < 0) DI = 0;
+      // Mobitz II: the diseased His bundle fails to conduct every fourth time
+      if (rhythm === 'mobitz2' && i === A.HIS) { hisCount++; if (hisCount % 4 === 0) { refEnd[i] = t + 50; pend[i] = Infinity; return false; } }
+      let apd = P.apd * apdF[i] * (1 - P.a * restA[i] * Math.exp(-DI / P.tau));
+      if (k === K_VEN) {
+        if (t - lastVentFire > 120) waveStart = t;
+        lastVentFire = t;
+        apd -= ET_K * Math.min(ET_MAX, t - waveStart);
+      }
+      // no cell repolarises faster than about a third of its full duration
+      if (apd < 0.35 * P.apd) apd = 0.35 * P.apd;
+      if (i < N) {
+        prevAct[i] = lastAct[i]; prevRep[i] = lastRep[i];
+        { const k = (hIdx[i] + 1) % HN; hIdx[i] = k; hAct0[i * HN + k] = t; hRep0[i * HN + k] = t + apd; }
+        // upstroke height: from wherever the cell had recovered to, up to the plateau
+        const res = lastRep[i] > -1e8 ? 1 / (1 + Math.exp((t - lastRep[i]) / DOWN_TAU[k])) : 0;
+        const h = 1 - res; hAct[i] = h;
+        const a = amp[i] * h * (k === K_ATR ? ATRIAL_WALL_FRACTION : 1);
+        binAdd(upB, t, i, a);
+        if (k === K_VEN) { const s = -PLATEAU_DROP * a / apd; const ti = Math.floor(t) & RM; for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] += w; } }
+        finQ.push(i, t, apd);
+        if (k === K_VEN) ventLog.push(t); else atrLog.push(t);
+      }
+      lastAct[i] = t; trP[i] = t + apd; lastRep[i] = t + apd; refEnd[i] = t + apd + P.margin + erpX[i];
+      pend[i] = Infinity;
+      // pass the wave on
+      for (let e = eStart[i]; e < eStart[i + 1]; e++) {
+        if (cut[e]) continue;
+        const j = eTo[e]; if (dead[j]) continue;
+        let d = eDel[e] * slow[j];
+        const kj = kind[j];
+        if (t + d < refEnd[j]) continue;                // arrives while still refractory: blocked
+        let DIj = t + d - lastRep[j]; if (DIj < 0) DIj = 0;
+        if (eFlag[e] === 3 && DIj < retroDI) continue;
+        if (kj === K_AVN) d += avD1[j] * Math.exp(-DIj / avTau[j]) + avExtra[j];
+        else d *= 1 + KIND[kj].cvR * Math.exp(-DIj / KIND[kj].cvTau);
+        schedule(j, t + d);
+      }
+      // pacemakers on this node are reset by it
+      for (const p of pms) {
+        if (p.node !== i) continue;
+        if (p.reset && !p.self) p.next = t + p.interval * (p.suppress || 1);
+        if (p.coupled) { p.count++; if (p.count % p.every === 0) p.next = t + p.coupling; }
+      }
+      return true;
+    }
+
+    // settle recovery time with the cell's neighbours, then book its repolarisation
+    function finalize(i, ta, apd) {
+      if (lastAct[i] !== ta) return;
+      const L = A.smoothNb[i]; let sw = 0, st = 0;
+      for (let q = 0; q < L.length; q += 2) {
+        const m = L[q]; if (dead[m]) continue;
+        if (Math.abs(lastAct[m] - ta) > 60) continue;  // only cells in the same wave
+        sw += L[q + 1]; st += L[q + 1] * trP[m];
+      }
+      const tr = sw > 0 ? st / sw : trP[i];
+      lastRep[i] = tr; refEnd[i] = tr + KIND[kind[i]].margin;
+      hRep0[i * HN + hIdx[i]] = tr;
+      const k = kind[i], a = amp[i] * hAct[i] * (k === K_ATR ? ATRIAL_WALL_FRACTION : 1);
+      // the plateau has sagged by exactly what the slope events booked
+      const level = k === K_VEN ? a * (1 - PLATEAU_DROP * (Math.floor(tr) - Math.floor(ta)) / apd) : a;
+      binAdd(k === K_ATR ? dnA : dnV, tr, i, level);
+      if (k === K_VEN) { const s = -PLATEAU_DROP * a / apd; const ti = Math.floor(tr) & RM; for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] -= w; } }
+    }
+
+    function doKick(kk) {
+      if (kk.type === 'pac') { fire(kk.node, kk.t); return; }
+      if (kk.type === 'rotor' || kk.type === 'rotor2') {
+        // a premature stimulus meeting the tail of the previous wave: half of
+        // a region is still refractory, so the new wave curls round its edge
+        const c = kk.type === 'rotor' ? [1.5, -1.0, 1.2] : [-0.5, -2.0, -1.0];
+        for (let t = 0; t < N; t++) if (comp[t] === 2 && !dead[t]) {
+          const d = sub(A.pos[t], c); if (len(d) > 3.2) continue;
+          if (d[1] > 0) { if (d[0] > 0) fire(t, kk.t); } else refEnd[t] = kk.t + 120;
         }
       }
     }
-    // --- atria
-    const atrCost = t => 1 / CV_ATRIA;
-    const tAct = dijkstraMulti(N, A.nb, t => t === A.sa ? 0 : null, atrCost, t => comp[t] === 1);
-    // --- AV node and His
-    let avDelay = 95 * (0.78 + 0.22 * Math.min(rr, 1.5));
-    if (opts.conduction === 'avb1') avDelay += 150;
-    const tHis = tAct[A.avNode] + avDelay;
-    // --- Purkinje (endocardial fast network) below the Purkinje line
-    const pkSeedL = opts.conduction === 'lbbb' ? null : tHis + 10;
-    const pkSeedR = opts.conduction === 'rbbb' ? null : tHis + 18;
-    const pkL = pkSeedL === null ? null : dijkstraMulti(N, A.nb, t => t === A.lbEntry ? pkSeedL : (t === A.lafEntry || t === A.lpfEntry) ? pkSeedL + 2 : null,
-      () => 1 / CV_PK, t => A.lvEndo[t] === 1 && A.S[t] >= S_PK && excit[t]);
-    const pkR = pkSeedR === null ? null : dijkstraMulti(N, A.nb, t => t === A.rbEntry ? pkSeedR : null,
-      () => 1 / CV_PK, t => A.rvEndo[t] === 1 && (!A.rvSeptal[t] || A.S[t] > 1.5) && A.S[t] >= S_PK && excit[t]);
-    // --- ventricular muscle
-    const vSeed = t => {
-      let s = Infinity;
-      if (pkL && isFinite(pkL[t])) s = Math.min(s, pkL[t] + PK_JUNCTION);
-      if (pkR && isFinite(pkR[t])) s = Math.min(s, pkR[t] + PK_JUNCTION);
-      return isFinite(s) ? s : null;
-    };
-    const myoCost = t => excit[t] ? 1 / (CV_MYO * cvScale[t]) : Infinity;
-    const myoOK = t => comp[t] === 2 && excit[t];
-    let tV = dijkstraMulti(N, A.nb, vSeed, myoCost, myoOK);
-    // Bundle branch block: the blocked side's Purkinje network is reached late,
-    // backwards, where the wave arriving through the septum first meets it; from
-    // there it carries the wave on, but more slowly than when driven normally.
-    if (opts.conduction === 'lbbb' || opts.conduction === 'rbbb') {
-      const left = opts.conduction === 'lbbb';
-      const pkOK = left ? (t => A.lvEndo[t] === 1 && A.S[t] >= S_PK && excit[t])
-                        : (t => A.rvEndo[t] === 1 && (!A.rvSeptal[t] || A.S[t] > 1.5) && A.S[t] >= S_PK && excit[t]);
-      let k = -1, tk = Infinity;
-      for (let t = 0; t < N; t++) if (pkOK(t) && tV[t] < tk) { tk = tV[t]; k = t; }
-      if (k >= 0) {
-        const pkB = dijkstraMulti(N, A.nb, t => t === k ? tk + RETRO_DELAY : null, () => 1 / CV_PK_RETRO, pkOK);
-        const seed2 = t => { const a = vSeed(t), b = isFinite(pkB[t]) ? pkB[t] + PK_JUNCTION : null;
-          return a === null ? b : b === null ? a : Math.min(a, b); };
-        tV = dijkstraMulti(N, A.nb, seed2, myoCost, myoOK);
+
+    // advance the simulation to time tEnd (ms)
+    function advance(tEnd) {
+      for (;;) {
+        // next event: wave arrival, pacemaker, kick or settling a recovery time
+        let tn = heap.peek(), which = 0, pmI = -1, kI = -1;
+        for (let q = 0; q < pms.length; q++) if (pms[q].next < tn) { tn = pms[q].next; which = 1; pmI = q; }
+        for (let q = 0; q < kicks.length; q++) if (kicks[q].t < tn) { tn = kicks[q].t; which = 2; kI = q; }
+        if (finHead < finQ.length && finQ[finHead + 1] + FIN_DELAY <= tn) { tn = finQ[finHead + 1] + FIN_DELAY; which = 3; }
+        if (tn > tEnd) break;
+        if (which === 3) {
+          finalize(finQ[finHead], finQ[finHead + 1], finQ[finHead + 2]); finHead += 3;
+          if (finHead > 30000) { finQ.splice(0, finHead); finHead = 0; }
+          continue;
+        }
+        if (which === 2) { doKick(kicks.splice(kI, 1)[0]); continue; }
+        if (which === 1) {
+          const p = pms[pmI];
+          if (p.coupled) { p.next = Infinity; fire(p.node, tn); continue; }
+          let iv = p.interval;
+          if (p.jitter) iv += (hash01(Math.floor(tn) * 31 + p.node) - 0.5) * 2 * p.jitter;
+          p.next = tn + iv;
+          p.self = true; fire(p.node, tn); p.self = false;
+          continue;
+        }
+        const i = heap.pop(), t = heap.lastKey;
+        if (t !== pend[i]) continue;                  // superseded by an earlier arrival
+        pend[i] = Infinity;
+        fire(i, t);
+      }
+      simT = tEnd;
+      // produce ECG samples that can no longer change
+      while (outT <= simT - LAG) { step(outT); outT++; }
+      if (ventLog.length > 200000) { ventLog.splice(0, 100000); }
+      if (atrLog.length > 200000) { atrLog.splice(0, 100000); }
+    }
+
+    function step(t) {
+      for (let c = 0; c < NCH; c++) {
+        let d = 0;
+        const U = upB[c], DA = dnA[c], DV = dnV[c];
+        for (let k = -KU; k <= KU; k++) d += U[(t - k) & RM] * gU[k + KU];
+        for (let k = -KA; k <= KA; k++) d -= DA[(t - k) & RM] * gA[k + KA];
+        for (let k = -KV; k <= KV; k++) d -= DV[(t - k) & RM] * gV[k + KV];
+        slope[c] += slB[c][t & RM];
+        phi[c] += d + slope[c];
+        outBuf[c][t & RM] = phi[c];
+        // clear bins no longer needed
+        const old = (t - KMAX - 2) & RM; U[old] = 0; DA[old] = 0; DV[old] = 0; slB[c][(t - 2) & RM] = 0;
+        phi[c] *= LEAK;
       }
     }
-    for (let t = 0; t < N; t++) if (comp[t] === 2) tAct[t] = tV[t];
-    if (opts.infarct && opts.infarct !== 'none' && opts.stage === 'old') {
-      // muscle islands cut off inside the scar never take part in the beat
-      for (let t = 0; t < N; t++) if (comp[t] === 2 && excit[t] && infarctZone[t] && tAct[t] - tHis > 130) { excit[t] = 0; tAct[t] = Infinity; }
-    }
-    // --- action potential durations (rate-adapted) and repolarisation times
-    const tRep = new Float32Array(N);
-    const apdV = 245 * Math.pow(rr, 0.42), apdA = 150 * Math.pow(rr, 0.3);
-    let tAmin = Infinity, tAmax = 0, tVmin = Infinity, tVmax = 0, tRmax = 0;
-    for (let t = 0; t < N; t++) {
-      if (!isFinite(tAct[t])) { tRep[t] = NaN; continue; }
-      let apd;
-      if (comp[t] === 1) { apd = apdA; tAmin = Math.min(tAmin, tAct[t]); tAmax = Math.max(tAmax, tAct[t]); }
-      else {
-        const sN = (A.S[t] - S_BASE) / (A.sApex - S_BASE);
-        // endocardium longer than epicardium; apex a little longer than base
-        apd = apdV * (1.12 - 0.20 * A.tf[t] - 0.10 * (sN - 0.5));
-        // posterior and basal muscle keeps its action potential a little longer
-        apd *= 1 + APD_POST * (-A.pos[t][2] / 4);
-        tVmin = Math.min(tVmin, tAct[t]); tVmax = Math.max(tVmax, tAct[t]);
-      }
-      tRep[t] = tAct[t] + apd * apdScale[t];
-      if (comp[t] === 2) tRmax = Math.max(tRmax, tRep[t]);
-    }
-    // Scar is not electrically coupled to the muscle around it, so no current
-    // crosses a face between scar and living muscle: take those faces out.
-    const Wuse = scarFreeWeights(A, Wt, excit);
-    // --- electrode potentials over one beat (1 ms steps), relative to rest
-    const T = Math.ceil(tRmax + 120);
-    const ch = {}; ENAMES.forEach(e => { ch[e] = new Float32Array(T); });
-    const vec = [new Float32Array(T), new Float32Array(T), new Float32Array(T)];
-    const buf = new Float32Array(T);
-    for (let i = 0; i < N; i++) {
-      const ta = tAct[i]; if (!isFinite(ta)) continue;
-      const tr = tRep[i], a = amp[i] * (comp[i] === 1 ? ATRIAL_WALL_FRACTION : 1);
-      const t0 = Math.max(0, Math.floor(ta - 12)), t1 = Math.min(T - 1, Math.ceil(tr + 110));
-      for (let t = t0; t <= t1; t++) buf[t] = a * apShape(t, ta, tr, comp[i]);
-      for (const e of ENAMES) { const w = Wuse.W[e][i]; if (!w) continue; const c = ch[e]; for (let t = t0; t <= t1; t++) c[t] += w * buf[t]; }
-      for (let k = 0; k < 3; k++) { const w = Wuse.D[k][i]; if (!w) continue; const c = vec[k]; for (let t = t0; t <= t1; t++) c[t] += w * buf[t]; }
-    }
-    return { opts, RR, T, ch, vec, tAct, tRep, amp, excit, tHis,
-      times: { pStart: tAmin, pEnd: tAmax, qrsStart: tVmin, qrsEnd: tVmax, tEnd: tRmax } };
-  }
 
-  // Action potential shape, 0 at rest, 1 at the top of the plateau.
-  function apShape(t, ta, tr, compartment) {
-    const up = 1 / (1 + Math.exp(-(t - ta) / 1.6));
-    const tauR = compartment === 1 ? 10 : 20;
-    const down = 1 / (1 + Math.exp((t - tr) / tauR));
-    const prog = Math.min(1, Math.max(0, (t - ta) / Math.max(1, tr - ta)));
-    return up * down * (1 - 0.15 * prog);
-  }
+    // leads at an output time (must be within the last ~4 s produced)
+    function leadsAt(t, out) {
+      const b = outBuf, i = t & RM, g = gainRef.gain;
+      const RA = b[0][i], LA = b[1][i], LL = b[2][i], wct = (RA + LA + LL) / 3;
+      out = out || {};
+      out.I = (LA - RA) * g; out.II = (LL - RA) * g; out.III = (LL - LA) * g;
+      out.aVR = (RA - (LA + LL) / 2) * g; out.aVL = (LA - (RA + LL) / 2) * g; out.aVF = (LL - (RA + LA) / 2) * g;
+      out.V1 = (b[3][i] - wct) * g; out.V2 = (b[4][i] - wct) * g; out.V3 = (b[5][i] - wct) * g;
+      out.V4 = (b[6][i] - wct) * g; out.V5 = (b[7][i] - wct) * g; out.V6 = (b[8][i] - wct) * g;
+      return out;
+    }
+    function vecAt(t) { const i = t & RM, g = gainRef.gain; return [outBuf[9][i] * g, outBuf[10][i] * g, outBuf[11][i] * g]; }
 
-  // ------------------------------------------------------------- leads
-  function leadsFromElectrodes(get) {
-    const RA = get('RA'), LA = get('LA'), LL = get('LL'), wct = (RA + LA + LL) / 3;
+    // membrane voltage of a muscle voxel at time t (0 rest .. 1 plateau), -1 if dead
+    function slotAt(i, t) {
+      let best = -1, bt = -1e9;
+      for (let k = 0; k < HN; k++) { const a = hAct0[i * HN + k]; if (a <= t && a > bt) { bt = a; best = k; } }
+      return best;
+    }
+    function vmAt(i, t) {
+      if (dead[i]) return -1;
+      const k = slotAt(i, t); if (k < 0) return 0;
+      const ta = hAct0[i * HN + k], tr = hRep0[i * HN + k];
+      if (ta < -1e8) return 0;
+      const up = 1 / (1 + Math.exp(-(t - ta) / UP_S)), dn = 1 / (1 + Math.exp((t - tr) / DOWN_TAU[kind[i]]));
+      return up * dn * amp[i];
+    }
+    function sinceAct(i, t) { const k = slotAt(i, t); return k < 0 ? 1e9 : t - hAct0[i * HN + k]; }
+
     return {
-      I: LA - RA, II: LL - RA, III: LL - LA,
-      aVR: RA - (LA + LL) / 2, aVL: LA - (RA + LL) / 2, aVF: LL - (RA + LA) / 2,
-      V1: get('V1') - wct, V2: get('V2') - wct, V3: get('V3') - wct,
-      V4: get('V4') - wct, V5: get('V5') - wct, V6: get('V6') - wct,
+      rhythm, rate, advance, leadsAt, vecAt, vmAt, sinceAct, dead, amp, ventLog, atrLog, infZone, LAG,
+      get simT() { return simT; }, get outT() { return outT; },
     };
   }
 
-  // A continuous trace at the given rate: the beat response, repeated every
-  // RR and summed (beats can overlap at fast rates; that's still physical).
-  function makeTrace(beat, gain, durationMs, offsetMs) {
-    const out = {}; LEADS.forEach(l => { out[l] = new Float32Array(durationMs); });
-    const vec = [new Float32Array(durationMs), new Float32Array(durationMs), new Float32Array(durationMs)];
-    const RR = beat.RR, T = beat.T, off = offsetMs || 0;
-    for (let t = 0; t < durationMs; t++) {
-      const tt = t + off; const vals = {};
-      for (const e of ENAMES) {
-        let v = 0; for (let k = Math.floor(tt / RR); k >= 0; k--) { const u = Math.round(tt - k * RR); if (u >= T) break; v += beat.ch[e][u]; }
-        vals[e] = v;
+  // Run an engine for a stretch and return every lead as arrays (mV).
+  function recordLeads(A, gainRef, sc, warmMs, durMs) {
+    const E = makeEngine(A, gainRef, sc);
+    const out = {}; LEADS.forEach(l => { out[l] = new Float32Array(durMs); });
+    const tmp = {};
+    let t = 0;
+    while (t < warmMs + durMs) {
+      const tn = Math.min(t + 1000, warmMs + durMs);
+      E.advance(tn + LAG);
+      for (let u = Math.max(t, warmMs); u < tn; u++) {
+        E.leadsAt(u, tmp);
+        for (const l of LEADS) out[l][u - warmMs] = tmp[l];
       }
-      const L = leadsFromElectrodes(e => vals[e]);
-      for (const l of LEADS) out[l][t] = L[l] * gain;
-      for (let c = 0; c < 3; c++) {
-        let v = 0; for (let k = Math.floor(tt / RR); k >= 0; k--) { const u = Math.round(tt - k * RR); if (u >= T) break; v += beat.vec[c][u]; }
-        vec[c][t] = v * gain;
-      }
+      t = tn;
     }
-    return { leads: out, vec };
+    return { E, leads: out };
   }
 
-  // Single beat, each lead, in mV.
-  function beatLeads(beat, gain) {
-    const out = {}; LEADS.forEach(l => { out[l] = new Float32Array(beat.T); });
-    for (let t = 0; t < beat.T; t++) {
-      const L = leadsFromElectrodes(e => beat.ch[e][t]);
-      for (const l of LEADS) out[l][t] = L[l] * gain;
-    }
-    return out;
-  }
-
-  // Measurements taken from the beat itself.
-  function measure(beat, gain) {
-    const L = beatLeads(beat, gain); const tm = beat.times;
-    const q0 = Math.round(tm.qrsStart), q1 = Math.round(tm.qrsEnd);
-    // QRS area in I and aVF for the frontal axis
-    let aI = 0, aF = 0; for (let t = q0; t <= q1 + 10; t++) { aI += L.I[t]; aF += L.aVF[t]; }
-    const axis = Math.round(Math.atan2(aF, aI) * 180 / Math.PI);
-    // T end: last time any lead is more than 3% of its QRS size from baseline
-    let qrsMax = 0; for (const l of LEADS) for (let t = q0; t <= q1; t++) qrsMax = Math.max(qrsMax, Math.abs(L[l][t]));
-    let tEnd = q1; for (let t = beat.T - 1; t > q1; t--) { let m = 0; for (const l of LEADS) m = Math.max(m, Math.abs(L[l][t])); if (m > 0.03 * qrsMax) { tEnd = t; break; } }
-    const RRs = beat.RR / 1000;
-    const QT = tEnd - tm.qrsStart;
-    return { PR: Math.round(tm.qrsStart - tm.pStart), QRS: Math.round(tm.qrsEnd - tm.qrsStart),
-      QT: Math.round(QT), QTc: Math.round(QT / Math.sqrt(RRs)), axis, leads: L };
+  // Measurements from a recorded stretch: rates, intervals and axis, taken from
+  // the activation log of the heart itself (P = first atrial cell of an atrial
+  // wave, QRS = first to last ventricular cell of a ventricular wave).
+  function measure(rec, warmMs, durMs) {
+    const E = rec.E, L = rec.leads;
+    const groups = (log, gap) => { const s = Float64Array.from(log).sort(); const g = []; for (const t of s) { if (!g.length || t - g[g.length - 1][1] > gap) g.push([t, t, 1]); else { g[g.length - 1][1] = t; g[g.length - 1][2]++; } } return g; };
+    const vg = groups(E.ventLog, 25), ag = groups(E.atrLog, 25);
+    const inWin = g => g[0] >= warmMs && g[0] < warmMs + durMs;
+    const vIn = vg.filter(inWin), aIn = ag.filter(inWin);
+    const res = { vRate: 0, aRate: 0, PR: null, QRS: null, QT: null, QTc: null, axis: null, regular: true, chaotic: false };
+    const rateOf = gs => { if (gs.length < 2) return 0; const span = gs[gs.length - 1][0] - gs[0][0]; return Math.round(60000 * (gs.length - 1) / span); };
+    res.vRate = rateOf(vIn); res.aRate = rateOf(aIn);
+    const longest = vIn.reduce((m, g) => Math.max(m, g[1] - g[0]), 0);
+    if (!vIn.length) return res;
+    if (longest > 200) { res.chaotic = true; return res; }
+    const rr = []; for (let q = 1; q < vIn.length; q++) rr.push(vIn[q][0] - vIn[q - 1][0]);
+    if (rr.length > 1) { const mn = Math.min(...rr), mx = Math.max(...rr); res.regular = (mx - mn) < 0.12 * mx; }
+    // a typical beat: the middle ventricular wave in the window
+    const b = vIn[Math.floor(vIn.length / 2)];
+    res.QRS = Math.round(b[1] - b[0]);
+    const pBefore = ag.filter(g => g[0] < b[0] && b[0] - g[0] < 400).pop();
+    if (pBefore && ['chb', 'vt', 'af', 'aflut', 'svt', 'vf', 'asys'].indexOf(E.rhythm) < 0) res.PR = Math.round(b[0] - pBefore[0]);
+    // QT: from QRS start to the end of the T wave, read from the leads (last
+    // moment any lead is more than 3% of its QRS size from baseline)
+    const q0 = Math.round(b[0] - warmMs), q1 = Math.round(b[1] - warmMs);
+    const nextV = vIn.find(g => g[0] > b[1] + 100);
+    let lim = Math.min(durMs - 1, nextV ? Math.round(nextV[0] - warmMs) - 1 : durMs - 1);
+    const nextA = ag.find(g => g[0] > b[1] + 100);
+    if (nextA) lim = Math.min(lim, Math.round(nextA[0] - warmMs) - 1);
+    let qrsMax = 0; for (const l of LEADS) for (let t = q0; t <= q1 && t < durMs; t++) qrsMax = Math.max(qrsMax, Math.abs(L[l][t]));
+    let tEnd = null;
+    for (let t = lim; t > q1 + 80; t--) { let m = 0; for (const l of LEADS) m = Math.max(m, Math.abs(L[l][t])); if (m > 0.03 * qrsMax) { tEnd = t; break; } }
+    if (tEnd !== null && tEnd < lim - 5 && res.regular) { res.QT = tEnd - q0; const RRs = (rr.length ? rr.reduce((a, c) => a + c, 0) / rr.length : 1000) / 1000; res.QTc = Math.round(res.QT / Math.sqrt(RRs)); }
+    let aI = 0, aF = 0; for (let t = q0; t <= Math.min(durMs - 1, q1 + 10); t++) { aI += L.I[t]; aF += L.aVF[t]; }
+    res.axis = Math.round(Math.atan2(aF, aI) * 180 / Math.PI);
+    res.q0 = q0; res.q1 = q1; res.tEnd = tEnd;
+    return res;
   }
 
   // ------------------------------------------------------------- public
   function create() {
     const A = buildAnatomy();
-    const Wt = buildWeights(A);
-    // Calibrate once on a normal heart at 75/min so lead II's QRS is about 1.1 mV.
-    // The same gain is then used for every condition, so changes are real.
-    const ref = simulate(A, Wt, { rate: 75, conduction: 'normal', infarct: 'none' });
-    let m = 0; const q0 = Math.round(ref.times.qrsStart), q1 = Math.round(ref.times.qrsEnd) + 10;
-    for (let t = q0; t <= q1; t++) { const L = leadsFromElectrodes(e => ref.ch[e][t]); m = Math.max(m, Math.abs(L.II)); }
-    const gain = 1.1 / m;
+    const gainRef = { gain: 1 };
+    // Calibrate once on a normal heart at 75/min so lead II's QRS is about
+    // 1.1 mV. The same gain is used for every rhythm, so changes are real.
+    const rec = recordLeads(A, gainRef, { rhythm: 'nsr', rate: 75 }, 2000, 1600);
+    const m = measure(rec, 2000, 1600);
+    let mx = 0; for (let t = m.q0; t <= m.q1 + 10; t++) mx = Math.max(mx, Math.abs(rec.leads.II[t]));
+    gainRef.gain = 1.1 / mx;
     return {
-      anatomy: A, weights: Wt, gain, ELECTRODES, LEADS, AX, RV,
-      simulate: opts => simulate(A, Wt, opts),
-      makeTrace: (beat, dur, off) => makeTrace(beat, gain, dur, off),
-      beatLeads: beat => beatLeads(beat, gain),
-      measure: beat => measure(beat, gain),
-      apShape,
+      anatomy: A, LEADS, ELECTRODES, RHYTHMS, AX, RV,
+      get gain() { return gainRef.gain; },
+      engine: sc => makeEngine(A, gainRef, sc),
+      record: (sc, warmMs, durMs) => recordLeads(A, gainRef, sc, warmMs, durMs),
+      measure,
     };
   }
 
-  const api = { create, LEADS, ELECTRODES };
+  const api = { create, LEADS, ELECTRODES, RHYTHMS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ECGLabModel = api;
 })(typeof window !== 'undefined' ? window : this);

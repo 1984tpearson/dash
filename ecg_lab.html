@@ -16,10 +16,12 @@
   .sub { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   .controls { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  @media (min-width: 700px) { .controls { grid-template-columns: 1.3fr 1fr 1fr; } }
+  @media (min-width: 700px) { .controls { grid-template-columns: 1.2fr 1.2fr 1fr 1fr; } }
   label { display:block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
   select, button { font: inherit; color: var(--text); background: #0e1626; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=range]:disabled { opacity: .35; }
+  .paperbusy { color:#555; font-size:13px; padding:10px; }
   .rate { display:flex; align-items:center; gap:10px; }
   .rate b { min-width: 74px; text-align:right; font-variant-numeric: tabular-nums; }
   .row { display:flex; gap:8px; flex-wrap: wrap; }
@@ -52,18 +54,21 @@
 <body>
 <main>
   <h1>ECG Lab <span style="font-size:13px;color:var(--muted);font-weight:500">prototype</span></h1>
-  <p class="sub">Nothing here is a drawn wave shape. A small 3D heart is activated cell block by cell block through the conduction system, and the ECG is what electrodes on the body measure from it, with the leads formed the way a machine forms them.</p>
+  <p class="sub">Nothing here is a drawn wave shape. A small 3D heart is activated cell by cell through its conduction system, and the ECG is what electrodes on the body measure from it, with the leads formed the way a machine forms them. Each rhythm is a change to the heart (a pacemaker, a block, a re-entry), not a change to the trace.</p>
 
   <section class="panel controls">
     <div>
-      <label for="rate">Heart rate</label>
-      <div class="rate"><input type="range" id="rate" min="40" max="180" step="5" value="75"><b id="rateOut">75 /min</b></div>
+      <label for="rhythm">Rhythm</label>
+      <select id="rhythm"></select>
     </div>
     <div>
-      <label for="cond">Conduction</label>
+      <label for="rate">Sinus rate</label>
+      <div class="rate"><input type="range" id="rate" min="30" max="180" step="5" value="75"><b id="rateOut">75 /min</b></div>
+    </div>
+    <div>
+      <label for="cond">Bundle branches</label>
       <select id="cond">
         <option value="normal">Normal</option>
-        <option value="avb1">1st degree AV block</option>
         <option value="lbbb">Left bundle branch block</option>
         <option value="rbbb">Right bundle branch block</option>
       </select>
@@ -111,27 +116,28 @@
         <select id="stripLead"></select>
       </div>
       <canvas id="strip"></canvas>
-      <p class="hint">Runs in step with the heart, at the same speed.</p>
+      <p class="hint">Runs in step with the heart, at the same speed. The heart keeps running, so irregular rhythms never repeat exactly.</p>
     </section>
   </div>
 
   <section class="panel">
     <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
     <div class="paperwrap"><canvas id="paper"></canvas></div>
-    <p class="hint">Scroll sideways on a phone. Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</p>
+    <p class="hint">Scroll sideways on a phone. A 10 second recording from the same heart. Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</p>
   </section>
 
   <section class="panel">
     <details>
       <summary>How this works, and what is simplified</summary>
       <ul>
-        <li>The heart is about 5,500 small cubes (3 mm). The SA node fires, the wave spreads through the atria, waits in the AV node, then runs down the His bundle, the bundle branches and a fast Purkinje layer on the inside of the ventricles, then through the muscle from inside to out.</li>
-        <li>A thin gap stands in for the fibrous ring between the atria and ventricles, so the wave can only cross at the AV node. The aorta, pulmonary arteries and veins and the venae cavae are drawn to help you find your way round; they carry no current.</li>
-        <li>Every cube has an action potential. Inside muscle recovers later than outside, and the apex sooner than the base, which is what turns the T wave upright.</li>
+        <li>The heart is about 15,000 small cubes (2 mm). Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts. The Purkinje network joins the muscle only at scattered points, so the ventricles fill in from many sites inside out, the septum first from the left.</li>
+        <li>Every cell follows a few rules. It fires when a wave reaches it after it has recovered. Its action potential is shorter if it has had little time to rest. A wave that arrives while it is still refractory stops there. The AV node slows more the sooner it is asked to conduct again.</li>
+        <li>Cells reached later in a wave recover a little sooner, because coupled cells pull each other's recovery together. That makes the spread of recovery small and gives an upright, modest T wave.</li>
         <li>Wherever two touching cubes are at different voltages, current flows between them. The ECG is the sum of the electrical field of all of those little currents at each electrode.</li>
-        <li>A bundle branch block cuts that branch, so its side is reached late, through the septum. An acute infarct lowers and shortens the action potential of the injured muscle, which makes the injury current behind ST elevation. An old infarct is dead scar that no longer conducts.</li>
-        <li>Simplified: the body is treated as an even conductor with no lungs or chest wall, so the limb electrodes sit at an "effective" distance. The cubes are coarse, muscle fibre direction is ignored, and some settings were hand tuned to normal values.</li>
-        <li>Known gaps: V1's first upward wave is taller than usual, and the inferior infarct shows ST depression across V1 to V6 that real ones usually show only in V1 to V3. LBBB shows a small upward spike at the start of V1.</li>
+        <li>Pacemakers: the SA node, a junctional escape pacemaker (about 40/min) and a ventricular one (about 30/min). The slower ones are reset by every wave that reaches them, so they only show when faster ones stop.</li>
+        <li><b>These come out of the rules on their own:</b> Wenckebach (the AV node takes longer each beat until one fails), the escape rhythm in complete heart block, the pause after a PVC, AV dissociation in VT, AV-nodal re-entry SVT (one early beat sets it circling through two AV-node pathways), the irregular ventricular rate in AF (the AV node filters the bombardment), and the re-entry in AF and VF.</li>
+        <li><b>These are partly set by hand:</b> Mobitz II is the His bundle failing every 4th beat by rule. VT is a single fast focus at 170/min. Atrial flutter is driven at 300/min from the low right atrium, because this heart is too small to hold the real circuit round the tricuspid valve, so its flutter waves are smaller than real ones. AF, SVT and VF are started by an early beat placed on purpose. The Wenckebach AV node's recovery time is set to suit the chosen rate.</li>
+        <li>Known gaps: V1's first upward wave is taller than usual and has a notch. RBBB comes out about 115 ms wide, a little narrow. VF is finer and more regular than coarse VF. The body is treated as an even conductor with no lungs or chest wall, and muscle fibre direction is ignored.</li>
         <li>Training prototype only. Not for clinical use.</li>
       </ul>
     </details>
@@ -147,83 +153,121 @@
   const busy = $('busy');
   busy.style.display = 'block';
 
-  let nHeart = 0, nVes = 0, drawPos = [], viewC = [0, 0, 0], viewR = 8;
-  let lab, A, surf, beat, bLeads, vecBeat, vecMax, meas;
-  let simT = 0, speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
-  let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
-  const trail = [];
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+  // rhythms where the slider sets the sinus rate
+  const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'chb'];
+  const PAPER_WARM = 3000, PAPER_MS = 10000, START_AT = 1500;
+
+  let nHeart = 0, nVes = 0, drawPos = [], viewC = [0, 0, 0], viewR = 8;
+  let lab, A, surf, eng = null, dispT = 0, vecMax = 1;
+  let speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
+  let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
+  let paperJob = 0;
+  const trail = [];
+  const tmp = {};
 
   // ---------- set-up
   function init() {
     lab = ECGLabModel.create();
     A = lab.anatomy;
-    // Surface cubes only: those missing a face neighbour. Inner ones are hidden anyway.
-    const key = p => Math.round(p[0] / 0.3) + ',' + Math.round(p[1] / 0.3) + ',' + Math.round(p[2] / 0.3);
-    const set = new Set(); for (let i = 0; i < A.N; i++) set.add(key(A.pos[i]));
+    // surface cubes only (those missing a face neighbour); inner ones are hidden anyway
+    const H = A.H || 0.2;
+    const key = (x, y, z) => x + ',' + y + ',' + z;
+    const g = i => A.pos[i].map(v => Math.round(v / H));
+    const set = new Set(); for (let i = 0; i < A.N; i++) { const q = g(i); set.add(key(q[0], q[1], q[2])); }
     const s = [];
     for (let i = 0; i < A.N; i++) {
-      const [x, y, z] = A.pos[i].map(v => Math.round(v / 0.3));
+      const [x, y, z] = g(i);
       let n = 0;
-      for (const d of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) if (set.has((x+d[0]) + ',' + (y+d[1]) + ',' + (z+d[2]))) n++;
+      for (const d of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) if (set.has(key(x + d[0], y + d[1], z + d[2]))) n++;
       if (n < 6) s.push(i);
     }
     surf = Int32Array.from(s);
-    // draw list: heart surface cubes first, then the great vessels (picture only)
     nHeart = surf.length; nVes = A.vessels.pos.length;
     drawPos = []; for (let k = 0; k < nHeart; k++) drawPos.push(A.pos[surf[k]]);
     for (let k = 0; k < nVes; k++) drawPos.push(A.vessels.pos[k]);
-    // centre and size of the whole picture, so it fits the box
     let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     drawPos.forEach(p => { for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], p[d]); hi[d] = Math.max(hi[d], p[d]); } });
     viewC = [0, 1, 2].map(d => (lo[d] + hi[d]) / 2);
     viewR = 0; drawPos.forEach(p => { viewR = Math.max(viewR, Math.hypot(p[0] - viewC[0], p[1] - viewC[1], p[2] - viewC[2])); });
     LEADS.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = 'Lead ' + l; if (l === 'II') o.selected = true; $('stripLead').appendChild(o); });
-    recompute();
+    Object.keys(lab.RHYTHMS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = lab.RHYTHMS[k].name; $('rhythm').appendChild(o); });
+    // calibrate the size of the heart-vector arrow on a normal beat
+    const e0 = lab.engine({ rhythm: 'nsr', rate: 75 }); e0.advance(1200 + e0.LAG);
+    let vm = 0; for (let t = 0; t < 1200; t++) { const v = e0.vecAt(t); vm = Math.max(vm, Math.hypot(v[0], v[1], v[2])); }
+    vecMax = vm || 1;
+    restart();
     busy.style.display = 'none';
     requestAnimationFrame(frame);
   }
 
   function opts() {
     const inf = $('inf').value.split('|');
-    return { rate: +$('rate').value, conduction: $('cond').value, infarct: inf[0], stage: inf[1] || 'acute' };
+    return { rhythm: $('rhythm').value, rate: +$('rate').value, conduction: $('cond').value, infarct: inf[0], stage: inf[1] || 'acute' };
   }
 
-  function recompute() {
-    beat = lab.simulate(opts());
-    bLeads = lab.beatLeads(beat);
-    vecBeat = beat.vec.map(c => Float32Array.from(c, v => v * lab.gain));
-    vecMax = 0;
-    for (let t = 0; t < beat.T; t++) vecMax = Math.max(vecMax, Math.hypot(vecBeat[0][t], vecBeat[1][t], vecBeat[2][t]));
-    meas = lab.measure(beat);
+  function updateRateControl() {
+    const r = $('rhythm').value, on = SINUS_DRIVEN.indexOf(r) >= 0;
+    $('rate').disabled = !on;
+    $('rateOut').textContent = on ? $('rate').value + ' /min' : 'set by rhythm';
+  }
+
+  // a fresh heart for the picture and monitor, and a fresh 10 s recording for the paper
+  function restart() {
+    const sc = opts();
+    eng = lab.engine(sc);
+    dispT = START_AT; eng.advance(dispT + eng.LAG + 2);
     trail.length = 0;
-    showMeasures();
-    drawPaper();
     resetStrip();
+    recordPaper(sc);
   }
 
   let pending = 0;
   function schedule() {
     clearTimeout(pending); busy.style.display = 'block';
-    pending = setTimeout(() => { recompute(); busy.style.display = 'none'; }, 30);
+    pending = setTimeout(() => { restart(); busy.style.display = 'none'; }, 30);
   }
 
-  // value of a beat-shaped signal at continuous time tt, adding overlapping beats
-  function cont(arr, tt) {
-    let v = 0; const RR = beat.RR, T = beat.T;
-    for (let k = Math.floor(tt / RR); k >= 0; k--) { const u = Math.round(tt - k * RR); if (u >= T) break; if (u >= 0) v += arr[u]; }
-    return v;
+  // ---------- 12-lead recording, done in slices so the page stays responsive
+  function recordPaper(sc) {
+    const job = ++paperJob;
+    $('meas').innerHTML = '<div><span>Measuring</span><b>…</b></div>';
+    drawPaper(null);
+    const E = lab.engine(sc), leads = {};
+    LEADS.forEach(l => { leads[l] = new Float32Array(PAPER_MS); });
+    let t = 0;
+    const end = PAPER_WARM + PAPER_MS;
+    const slice = () => {
+      if (job !== paperJob) return;
+      const t0 = performance.now();
+      while (t < end && performance.now() - t0 < 25) {
+        const tn = Math.min(t + 250, end);
+        E.advance(tn + E.LAG);
+        for (let u = Math.max(t, PAPER_WARM); u < tn; u++) { E.leadsAt(u, tmp); for (const l of LEADS) leads[l][u - PAPER_WARM] = tmp[l]; }
+        t = tn;
+      }
+      if (t < end) { setTimeout(slice, 0); return; }
+      const rec = { E, leads };
+      showMeasures(lab.measure(rec, PAPER_WARM, PAPER_MS), sc);
+      drawPaper(leads);
+    };
+    setTimeout(slice, 0);
   }
 
   // ---------- measurements
-  function showMeasures() {
-    const o = opts();
-    const items = [['Rate', o.rate + '/min'], ['PR', meas.PR + ' ms'], ['QRS', meas.QRS + ' ms'], ['QT', meas.QT + ' ms'], ['QTc', meas.QTc + ' ms'], ['Axis', (meas.axis > 0 ? '+' : '') + meas.axis + '°']];
+  function showMeasures(m, sc) {
+    const ms = v => (v === null || v === undefined) ? '—' : v + ' ms';
+    const items = [];
+    if (m.chaotic) items.push(['Ventricles', 'chaotic']);
+    else items.push(['Ventricular rate', m.vRate ? m.vRate + '/min' : 'none']);
+    const showA = m.aRate && (Math.abs(m.aRate - m.vRate) > 4 || ['af', 'aflut', 'chb', 'vt', 'wenck', 'mobitz2'].indexOf(sc.rhythm) >= 0);
+    items.push(['Atrial rate', sc.rhythm === 'af' ? 'chaotic' : (showA ? m.aRate + '/min' : (m.aRate ? m.aRate + '/min' : 'none'))]);
+    items.push(['PR', ms(m.PR)], ['QRS', ms(m.QRS)], ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '—'], ['Axis', m.axis === null ? '—' : (m.axis > 0 ? '+' : '') + m.axis + '°']);
     $('meas').innerHTML = items.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('');
   }
 
   // ---------- 12-lead paper
-  function drawPaper() {
+  function drawPaper(tr) {
     const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, H = rowH * 4 + 6 * mm;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
@@ -231,25 +275,23 @@
     g.fillStyle = '#fff8f6'; g.fillRect(0, 0, W, H);
     for (let x = 0; x <= W; x += mm) { g.strokeStyle = x % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = x % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }
     for (let y = 0; y <= H; y += mm) { g.strokeStyle = y % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = y % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
-    // 10 s of all leads, starting part way through a cycle so the first beat is not cut oddly
-    const off = Math.round(beat.RR * 6 - 250);
-    const tr = lab.makeTrace(beat, 10000, off).leads;
+    g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#111';
+    if (!tr) { g.fillStyle = '#666'; g.fillText('Recording 10 seconds…', 12 * mm, 14 * mm); return; }
     const cols = [['I', 'II', 'III'], ['aVR', 'aVL', 'aVF'], ['V1', 'V2', 'V3'], ['V4', 'V5', 'V6']];
     g.strokeStyle = '#111'; g.lineWidth = 1.1; g.lineJoin = 'round';
     const pxPerMs = 25 * mm / 1000, pxPerMv = 10 * mm;
+    const clamp = v => Math.max(-2.4, Math.min(2.4, v));
     const plot = (lead, t0, t1, x0, yMid) => {
       g.beginPath();
-      for (let t = t0; t < t1; t += 2) { const x = x0 + (t - t0) * pxPerMs, y = yMid - tr[lead][t] * pxPerMv; t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+      for (let t = t0; t < t1; t += 2) { const x = x0 + (t - t0) * pxPerMs, y = yMid - clamp(tr[lead][t]) * pxPerMv; t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); }
       g.stroke();
     };
-    g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#111';
     for (let r = 0; r < 3; r++) {
       const yMid = rowH * r + rowH * 0.6;
-      // 1 mV calibration pulse
       g.beginPath(); g.moveTo(2, yMid); g.lineTo(4, yMid); g.lineTo(4, yMid - pxPerMv); g.lineTo(4 + 5 * mm, yMid - pxPerMv); g.lineTo(4 + 5 * mm, yMid); g.lineTo(6 + 5 * mm, yMid); g.stroke();
       for (let col = 0; col < 4; col++) {
         const lead = cols[col][r], t0 = col * 2500, x0 = 8 * mm + col * 60 * mm;
-        plot(lead, t0, Math.min(10000, t0 + 2500 * 0.96), x0, yMid);
+        plot(lead, t0, Math.min(PAPER_MS, t0 + 2500 * 0.96), x0, yMid);
         g.fillText(lead, x0 + 2, yMid - 9 * mm);
         if (col > 0) { g.beginPath(); g.moveTo(x0 - 2, yMid - 3 * mm); g.lineTo(x0 - 2, yMid + 3 * mm); g.stroke(); }
       }
@@ -257,7 +299,7 @@
     const yR = rowH * 3 + rowH * 0.6;
     g.fillText('II', 8 * mm + 2, yR - 9 * mm);
     g.beginPath();
-    for (let t = 0; t < 10000 * 0.96; t += 2) { const x = 8 * mm + t * pxPerMs * 0.96, y = yR - tr.II[t] * pxPerMv; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    for (let t = 0; t < PAPER_MS * 0.96; t += 2) { const x = 8 * mm + t * pxPerMs * 0.96, y = yR - clamp(tr.II[t]) * pxPerMv; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
   }
 
@@ -268,38 +310,32 @@
     const w = c.clientWidth || 300, h = c.clientHeight || 150;
     c.width = w * dpr; c.height = h * dpr;
     strip.ctx = c.getContext('2d'); strip.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    strip.w = w; strip.h = h; strip.x = 0; strip.lastY = null; strip.lastT = simT;
-    strip.pxPerMs = w / 4000;                      // 4 seconds of sim time across the screen
+    strip.w = w; strip.h = h; strip.x = 0; strip.lastY = null; strip.lastT = Math.floor(dispT);
+    strip.pxPerMs = w / 4000;                      // 4 seconds across the screen
     strip.ctx.fillStyle = '#000'; strip.ctx.fillRect(0, 0, w, h);
   }
   function advanceStrip() {
-    const g = strip.ctx, lead = $('stripLead').value, h = strip.h, mid = h * 0.58, pxPerMv = h * 0.33;
+    const g = strip.ctx, lead = $('stripLead').value, h = strip.h, mid = h * 0.58, pxPerMv = h * 0.3;
     g.strokeStyle = '#39ff88'; g.lineWidth = 1.6; g.lineJoin = 'round';
-    for (let t = strip.lastT; t < simT; t += 2) {
-      const y = mid - cont(bLeads[lead], t) * pxPerMv;
+    const tEnd = Math.min(Math.floor(dispT), eng.outT - 1);
+    if (strip.lastT < tEnd - 3000) strip.lastT = tEnd - 3000;
+    for (let t = strip.lastT; t < tEnd; t += 2) {
+      eng.leadsAt(t, tmp);
+      const y = mid - Math.max(-2.5, Math.min(2.5, tmp[lead])) * pxPerMv;
       const x = strip.x;
       g.fillStyle = '#000'; g.fillRect(x, 0, 10, h);
       if (strip.lastY !== null) { g.beginPath(); g.moveTo(x - 2 * strip.pxPerMs, strip.lastY); g.lineTo(x, y); g.stroke(); }
       strip.lastY = y; strip.x += 2 * strip.pxPerMs;
       if (strip.x > strip.w) { strip.x = 0; strip.lastY = null; }
+      strip.lastT = t + 2;
     }
-    strip.lastT = simT;
   }
 
   // ---------- heart
-  function vmAt(i, tt) {
-    // membrane voltage (0 rest .. 1 plateau) at continuous time, including overlap from the previous beat
-    const ta = beat.tAct[i]; if (!isFinite(ta)) return -1;
-    const RR = beat.RR; let v = 0;
-    for (let k = Math.floor(tt / RR); k >= 0 && k >= Math.floor(tt / RR) - 1; k--) {
-      const u = tt - k * RR; if (u < ta - 15) continue;
-      v = Math.max(v, lab.apShape(u, ta, beat.tRep[i], A.comp[i]));
-    }
-    return v;
-  }
-  function sinceAct(i, tt) { const u = tt % beat.RR; return u - beat.tAct[i]; }
-
   const order = { idx: null, depth: null };
+  // colours from resting blue to depolarised orange, ventricles solid, atria a little see-through
+  const PAL = [1, 0.75].map(a => Array.from({ length: 33 }, (_, q) => { const f = q / 32;
+    return 'rgba(' + Math.round(43 + 212 * f) + ',' + Math.round(74 + 64 * f) + ',' + Math.round(122 - 61 * f) + ',' + a + ')'; }));
   function drawHeart() {
     const c = $('heart'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = c.clientWidth, h = c.clientHeight;
@@ -309,15 +345,21 @@
     const scale = (w * 0.47) / viewR, ox = w / 2, oy = h / 2;
     const n = drawPos.length;
     if (!order.idx || order.idx.length !== n) { order.idx = new Int32Array(n); order.depth = new Float32Array(n); order.sx = new Float32Array(n); order.sy = new Float32Array(n); }
-    const P = (p) => {          // rotate about the vertical axis, then tilt
+    const P = (p) => {
       const px = p[0] - viewC[0], py = p[1] - viewC[1], pz = p[2] - viewC[2];
       const x1 = px * cy + pz * sy, z1 = -px * sy + pz * cy;
       const y2 = py * cp - z1 * sp, z2 = py * sp + z1 * cp;
       return [ox + x1 * scale, oy - y2 * scale, z2];
     };
-    for (let k = 0; k < n; k++) { const q = P(drawPos[k]); order.sx[k] = q[0]; order.sy[k] = q[1]; order.depth[k] = q[2]; order.idx[k] = k; }
-    order.idx.sort((a, b) => order.depth[a] - order.depth[b]);
-    const sz = Math.max(2, scale * 0.34);
+    // re-project and re-sort only when the view has turned noticeably
+    if (order.yaw === undefined || Math.abs(order.yaw - yaw) > 0.004 || order.pitch !== pitch || order.w !== w) {
+      for (let k = 0; k < n; k++) { const q = P(drawPos[k]); order.sx[k] = q[0]; order.sy[k] = q[1]; order.depth[k] = q[2]; order.idx[k] = k; }
+      order.idx.sort((a, b) => order.depth[a] - order.depth[b]);
+      order.yaw = yaw; order.pitch = pitch; order.w = w;
+    }
+    const sz = Math.max(2, scale * 0.24);
+    const T = dispT;
+    let aFront = 0, vFront = 0, vUp = 0, vCount = 0;
     for (let j = 0; j < n; j++) {
       const k = order.idx[j];
       let col;
@@ -328,27 +370,26 @@
         continue;
       }
       const i = surf[k];
-      const v = vmAt(i, simT);
+      const v = eng.vmAt(i, T);
+      const isA = A.comp[i] === 1;
+      if (!isA) vCount++;
       if (v < 0) col = '#4a4a4a';
       else {
-        const since = sinceAct(i, simT);
-        if (since >= 0 && since < 8 && v > 0.2) col = '#fff3a0';
+        const since = eng.sinceAct(i, T);
+        if (since >= 0 && since < 8 && v > 0.15) { col = '#fff3a0'; if (isA) aFront++; else vFront++; }
         else {
-          const a = A.comp[i] === 1 ? 0.75 : 1, amp = beat.amp[i];
-          const f = Math.min(1, v * amp);
-          const r = Math.round(43 + (255 - 43) * f), gg = Math.round(74 + (138 - 74) * f), b = Math.round(122 + (61 - 122) * f);
-          col = 'rgba(' + r + ',' + gg + ',' + b + ',' + a + ')';
+          col = PAL[isA ? 1 : 0][Math.max(0, Math.min(32, Math.round(v * 32)))];
         }
+        if (!isA && v > 0.4) vUp++;
       }
-      // depth shading
       g.globalAlpha = 0.55 + 0.45 * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
       g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
     }
     g.globalAlpha = 1;
     // heart vector and its loop
-    const vx = cont(vecBeat[0], simT), vy = cont(vecBeat[1], simT), vz = cont(vecBeat[2], simT);
+    const vv = eng.vecAt(Math.min(Math.floor(T), eng.outT - 1));
     const L = 6.5 / (vecMax || 1);
-    const tip = [vx * L, vy * L, vz * L];
+    const tip = [vv[0] * L, vv[1] * L, vv[2] * L];
     trail.push(tip); if (trail.length > 140) trail.shift();
     const o0 = P([0, 0, 0]);
     g.strokeStyle = 'rgba(79,195,247,0.55)'; g.lineWidth = 1.5; g.beginPath();
@@ -361,32 +402,43 @@
       g.lineTo(q[0] - 10 * Math.cos(ang - 0.4), q[1] - 10 * Math.sin(ang - 0.4));
       g.lineTo(q[0] - 10 * Math.cos(ang + 0.4), q[1] - 10 * Math.sin(ang + 0.4)); g.fill();
     }
-    // labels for orientation
     g.fillStyle = 'rgba(230,236,245,0.6)'; g.font = '12px system-ui, sans-serif';
     const lbl = (p, t) => { const s = P(p); g.fillText(t, s[0] - 10, s[1]); };
     const c0 = viewC, R0 = viewR * 0.95;
     lbl([c0[0] - R0, c0[1], c0[2]], 'R'); lbl([c0[0] + R0, c0[1], c0[2]], 'L'); lbl([c0[0], c0[1] + R0, c0[2]], 'Head'); lbl([c0[0], c0[1] - R0, c0[2]], 'Feet');
-    // phase readout
-    const u = simT % beat.RR, tm = beat.times; let ph = 'Diastole';
-    if (u < tm.pEnd) ph = 'Atria activating (P wave)';
-    else if (u < tm.qrsStart) ph = 'AV node delay (PR segment)';
-    else if (u < tm.qrsEnd) ph = 'Ventricles activating (QRS)';
-    else if (u < tm.tEnd) ph = u < tm.qrsEnd + 80 ? 'Plateau (ST segment)' : 'Ventricles recovering (T wave)';
+    // what is happening now, read from the cells themselves
+    let ph;
+    if (vFront > 3) ph = 'Ventricles activating';
+    else if (vUp > 0.5 * vCount) ph = 'Ventricles depolarised (ST, then T as they recover)';
+    else if (aFront > 3) ph = 'Atria activating';
+    else if (vUp > 0.05 * vCount) ph = 'Ventricles recovering (T wave)';
+    else ph = 'Resting';
     g.fillStyle = '#e6ecf5'; g.font = '600 13px system-ui, sans-serif'; g.fillText(ph, 10, 20);
   }
 
   // ---------- loop
   function frame(now) {
     const dt = lastFrame ? Math.min(100, now - lastFrame) : 16; lastFrame = now;
-    if (speed > 0) simT += dt * speed;
+    if (speed > 0) {
+      dispT += dt * speed;
+      const t0 = performance.now();
+      eng.advance(dispT + eng.LAG + 2);
+      // if this device can't keep up, slow the clock rather than freeze
+      if (performance.now() - t0 > 45 && speed > 0.1) dispT -= dt * speed * 0.5;
+      advanceStrip();
+    }
     if (autoRot && !dragging) yaw += dt * 0.00012;
-    if (speed > 0) advanceStrip();
     drawHeart();
     requestAnimationFrame(frame);
   }
 
   // ---------- input
-  $('rate').addEventListener('input', () => { $('rateOut').textContent = $('rate').value + ' /min'; schedule(); });
+  $('rhythm').addEventListener('change', () => {
+    const R = lab.RHYTHMS[$('rhythm').value];
+    $('rate').value = R.rate || 75;
+    updateRateControl(); schedule();
+  });
+  $('rate').addEventListener('input', () => { updateRateControl(); schedule(); });
   $('cond').addEventListener('change', schedule);
   $('inf').addEventListener('change', schedule);
   $('stripLead').addEventListener('change', resetStrip);
@@ -395,7 +447,6 @@
     if (b.id === 'pause') { if (speed === 0) { speed = lastSpeed; b.textContent = 'Pause'; } else { lastSpeed = speed; speed = 0; b.textContent = 'Play'; } }
     else { speed = s; lastSpeed = s; $('pause').textContent = 'Pause'; }
     document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x.id !== 'pause' && +x.dataset.s === speed));
-    strip.lastT = simT;
   }));
   const hc = $('heart');
   hc.addEventListener('pointerdown', e => { dragging = true; autoRot = false; lastX = e.clientX; lastY = e.clientY; hc.setPointerCapture(e.pointerId); });
