@@ -1973,6 +1973,22 @@ so their docs can't be fetched from there. Paste the model's
   change is the opening presentation, e.g. "you are presented with a patient
   complaining of..." instead of "you arrive at a house...". Tim wants to
   solidify the current version first, so don't start on this until he says.
+- **Hospital and pre-hospital modes (Tim, 17 Dec 2026, idea only, don't
+  build until he says).** Same case library, but hospital mode sets the scene
+  in a hospital (ED or ward) instead of the field. Goes with the item above.
+  Notes from the discussion:
+  - Make the mode a per-account setting (hospital / pre-hospital) kept
+    separate from the access level (student / assessor / admin), rather than
+    multiplying levels. See "Access levels" near the top.
+  - Live Simulation mostly needs the AI patient brief told it's in hospital,
+    plus maybe hospital-flavoured quick buttons.
+  - Investigations: Tim's view is that bloods and imaging mostly won't come
+    back within a ~20 minute scenario; point-of-care results (e.g. VBG) might.
+    Decide how to show requests and results.
+  - The guideline packs are pre-hospital, so hospital mode needs its own or none.
+  - Field-only cases (entrapment, scene safety etc.) need a hospital version
+    or a flag to leave them out in hospital mode.
+  - Verbal Scenarios only need the setting and opening presentation changed.
 
 ## Gotchas
 
