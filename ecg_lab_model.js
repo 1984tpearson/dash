@@ -608,6 +608,8 @@
     const avD1 = new Float32Array(M), avTau = new Float32Array(M).fill(1), avExtra = new Float32Array(M);
     const erpX = new Float32Array(M);                 // extra refractory time after recovery
     const restA = new Float32Array(M).fill(1);        // scales how much a short rest shortens the next action potential
+    const tauF = new Float32Array(M).fill(1);         // scales how quickly that shortening wears off
+    let floorRel = false;                             // shortest action potential scales with the cell's own length
     A.AVN.concat(A.SP).forEach(v => { avD1[v] = 30; avTau[v] = 110; });
     // Most AV nodes conduct poorly backwards; an impulse coming up from the
     // ventricles only gets through to a node that has fully recovered
@@ -647,17 +649,24 @@
     // ---- substrate for re-entry
     const patch = (t, s) => { const g = A.gi[t]; return hash01(Math.floor(g[0] / s) * 977 + Math.floor(g[1] / s) * 131 + Math.floor(g[2] / s) * 7); };
     if (rhythm === 'af') {
-      // remodelled atria: short, uneven action potentials and slower conduction
-      for (let t = 0; t < N; t++) if (comp[t] === 1) { apdF[t] = 0.5 * (0.75 + 0.5 * patch(t, 3)); slow[t] = 1.6; }
+      // remodelled atria: short, patchy action potentials and slow conduction,
+      // so waves block in places, turn and collide
+      for (let t = 0; t < N; t++) if (comp[t] === 1) { apdF[t] = 0.5 * (0.6 + 0.8 * patch(t, 3)); slow[t] = 2.2; }
       A.AVN.forEach(v => { apdF[v] = 1.6; });   // the AV node is bombarded and filters most impulses
+      floorRel = true;
     }
     if (rhythm === 'aflut') {
       // diseased atria: somewhat slower conduction and shorter action potentials
       for (let t = 0; t < N; t++) if (comp[t] === 1) { slow[t] = 1.3; apdF[t] = 0.85; }
     }
     if (rhythm === 'vf') {
-      // ischaemic, unstable ventricles: short, patchy action potentials
-      for (let t = 0; t < N; t++) if (comp[t] === 2) { apdF[t] *= 0.55 * (0.7 + 0.6 * patch(t, 4)); slow[t] = 1.4; }
+      // ischaemic, unstable ventricles: patchy action potentials that shorten
+      // steeply when a cell gets little rest, so waves break up into wavelets
+      for (let t = 0; t < N; t++) if (comp[t] === 2) {
+        apdF[t] *= 0.9 * (0.7 + 0.6 * patch(t, 4)); slow[t] = 1.4;
+        restA[t] = 0.7 / KIND[K_VEN].a; tauF[t] = 0.5;
+      }
+      floorRel = true;
     }
 
     // ---- electrode weights (scar faces removed)
@@ -689,8 +698,13 @@
       addPM(f, 60000 / 170, { next: 400 });
     }
     if (rhythm === 'af') {
-      // a pulmonary vein sleeve firing rapidly and irregularly
-      addPM(A.pvVox, 150, { next: 300, jitter: 50 });
+      // several sites (the pulmonary veins, the left atrial appendage, the
+      // venae cavae) firing irregularly, so the waves start in a different
+      // place each time and collide. This heart's atria are too coarse to hold
+      // many self-sustaining wavelets on their own.
+      const near = pt => { let b = -1, bd = 1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], pt)); if (d < bd) { bd = d; b = t; } } return b; };
+      [LM.RSPV, LM.LIPV, LM.RIPV, LM.LAA, LM.SVC, add(LM.IVC, [0.5, 1.5, 0])]
+        .forEach((pt, k) => addPM(near(pt), 140 + 13 * k, { next: 320 + 37 * k, jitter: 70 }));
     }
     if (rhythm === 'aflut') {
       // Flutter is a wave circling the tricuspid valve ring at about 300/min.
@@ -746,14 +760,14 @@
       let DI = t - lastRep[i]; if (DI < 0) DI = 0;
       // Mobitz II: the diseased His bundle fails to conduct every fourth time
       if (rhythm === 'mobitz2' && i === A.HIS) { hisCount++; if (hisCount % 4 === 0) { refEnd[i] = t + 50; pend[i] = Infinity; return false; } }
-      let apd = P.apd * apdF[i] * (1 - P.a * restA[i] * Math.exp(-DI / P.tau));
+      let apd = P.apd * apdF[i] * (1 - P.a * restA[i] * Math.exp(-DI / (P.tau * tauF[i])));
       if (k === K_VEN) {
         if (t - lastVentFire > 120) waveStart = t;
         lastVentFire = t;
         apd -= ET_K * Math.min(ET_MAX, t - waveStart);
       }
       // no cell repolarises faster than about a third of its full duration
-      if (apd < 0.35 * P.apd) apd = 0.35 * P.apd;
+      { const fl = floorRel ? Math.max(60, 0.35 * P.apd * Math.min(1, apdF[i])) : 0.35 * P.apd; if (apd < fl) apd = fl; }
       { const k = (hIdx[i] + 1) % HN; hIdx[i] = k; hAct0[i * HN + k] = t; hRep0[i * HN + k] = t + apd; }
       if (i < N) {
         prevAct[i] = lastAct[i]; prevRep[i] = lastRep[i];
@@ -814,10 +828,11 @@
       if (kk.type === 'rotor' || kk.type === 'rotor2') {
         // a premature stimulus meeting the tail of the previous wave: half of
         // a region is still refractory, so the new wave curls round its edge
-        const c = kk.type === 'rotor' ? [1.5, -1.0, 1.2] : [-0.5, -2.0, -1.0];
-        for (let t = 0; t < N; t++) if (comp[t] === 2 && !dead[t]) {
-          const d = sub(A.pos[t], c); if (len(d) > 3.2) continue;
-          if (d[1] > 0) { if (d[0] > 0) fire(t, kk.t); } else refEnd[t] = kk.t + 120;
+        const c = kk.c || (kk.type === 'rotor' ? [1.5, -1.0, 1.2] : [-0.5, -2.0, -1.0]);
+        const kc = kk.comp || 2, kr = kk.r || 3.2;
+        for (let t = 0; t < N; t++) if (comp[t] === kc && !dead[t]) {
+          const d = sub(A.pos[t], c); if (len(d) > kr) continue;
+          if (d[1] > 0) { if (d[0] > 0) fire(t, kk.t); } else refEnd[t] = kk.t + (kk.hold || 120);
         }
       }
     }
