@@ -116,7 +116,12 @@ an admin's approval. Accounts that existed before keep their access.
   `presentationGroup()`), a Random case button that picks within those filters
   without showing which, or a pick from the library list (title and
   demographics only, never the subtitle). Marks its session
-  `sim_sessions.solo = true`.
+  `sim_sessions.solo = true`. A "2nd device" button shows the session code and a QR
+  (`sim_patient.html?code=`) so the student can add their own phone or
+  tablet as an extra patient view (Monitor Only / Avatar Only), the same way
+  extra devices join an assessor-run session. Solo runs stay out of the join
+  list and out of "Join Most Recent Session", so only someone shown the code
+  can join.
 - **End report:** with `?student=1`, `sim_control.html`'s `showDebrief()`
   adds "Full case details" (`renderFullCaseHtml`): dispatch, history,
   background, initial obs, primary and secondary survey, flags, priority

@@ -1606,7 +1606,8 @@ async function joinMostRecentSession() {
   const errEl = document.getElementById('gate-error');
   errEl.textContent = '';
   try {
-    const rows = await sbGet(`${SIM_TABLES.sessions}?select=session_code&order=created_at.desc&limit=1`);
+    // solo = a student's own self-test run (sim_selftest.html), never someone else's to join.
+    const rows = await sbGet(`${SIM_TABLES.sessions}?select=session_code&solo=is.false&order=created_at.desc&limit=1`);
     if (!rows.length) { errEl.textContent = 'No sessions found.'; return; }
     document.getElementById('gate-code-input').value = rows[0].session_code;
     connectSession(rows[0].session_code);

@@ -26,6 +26,17 @@
   .st-btn.danger { background: #b91c1c; }
   #st-status { font-size: 10px; color: rgba(255,255,255,0.75); }
   #st-status.error { color: #fca5a5; }
+  /* Second device: the student's own phone or tablet joins this run as a
+     plain patient view (sim_patient.html?code=), same as an assessor-run
+     session. Solo runs are left out of the public session list, so only
+     someone shown this code can join. */
+  #st-device { position: fixed; inset: 0; z-index: 80; background: rgba(20,30,45,0.85); display: none; align-items: center; justify-content: center; }
+  #st-device.open { display: flex; }
+  #st-device .card { background: #fff; color: #1e2a36; border-radius: 12px; padding: 20px; width: min(340px, 92vw); text-align: center; font-size: 13px; line-height: 1.5; }
+  #st-device h3 { font-size: 16px; margin: 0 0 8px; }
+  #st-device .code { font-family: 'Courier New', monospace; font-size: 26px; font-weight: 700; letter-spacing: 5px; color: #0369a1; margin: 6px 0; }
+  #st-device-qr { display: flex; justify-content: center; margin: 8px 0; }
+  #st-device .hint { font-size: 12px; color: #64748b; margin-top: 8px; }
 
   /* Mirrored patient-pane controls — hidden until there's a live session,
      same reasoning as sim_combo.html's #proxy-row: before that, none of
@@ -128,6 +139,7 @@
   body.show-debrief #control-frame { width: 100%; height: 100%; opacity: 1; pointer-events: auto; }
 </style>
 <script src="dev_notice.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
 </head>
 <body class="setup">
 
@@ -137,6 +149,7 @@
     <div id="st-setup">
       <button class="st-btn" id="st-start-btn" onclick="startScenario()" style="display:none;" title="Optional — the scenario also starts by itself the moment you do anything on the patient screen">Start</button>
       <button class="st-btn danger" id="st-end-btn" onclick="endScenario()" style="display:none;">End &amp; Debrief</button>
+      <button class="st-btn secondary" id="st-device-btn" onclick="openSecondDevice()" style="display:none;" title="Show the monitor or patient on your own phone or tablet as well">&#128241; 2nd device</button>
       <button class="st-btn secondary" id="st-new-btn" onclick="location.reload()" style="display:none;">New Case</button>
     </div>
     <div id="st-status">Starting up…</div>
@@ -184,6 +197,17 @@
       </div>
       <a id="st-back" href="student.html">&larr; Back</a>
     </div>
+  </div>
+</div>
+
+<div id="st-device" onclick="if (event.target === this) closeSecondDevice()">
+  <div class="card">
+    <h3>Use a second device</h3>
+    <div>Scan this on your other phone or tablet, or open DASH there, choose Join a session and type:</div>
+    <div class="code" id="st-device-code">------</div>
+    <div id="st-device-qr"></div>
+    <div class="hint">Each screen has a picker at the top: choose Monitor Only on one and Avatar Only on the other. The run and your end report stay on this device.</div>
+    <button class="st-btn" style="margin-top:12px;width:100%;padding:9px" onclick="closeSecondDevice()">Done</button>
   </div>
 </div>
 
@@ -483,6 +507,7 @@ async function loadCase(pickedId, isRandom) {
   document.body.classList.remove('setup'); // the bar (Start / End / New Case) is meaningful from here on
   document.getElementById('st-start-btn').style.display = '';
   document.getElementById('st-new-btn').style.display = '';
+  document.getElementById('st-device-btn').style.display = '';
   setStatus('Case ready — start assessing, or press Start.');
 }
 
@@ -501,6 +526,23 @@ async function markSessionSolo(code) {
       { method: 'PATCH', body: JSON.stringify({ solo: true }) });
   } catch (e) { /* the run still works; it would just show in that list */ }
 }
+
+function openSecondDevice() {
+  if (!_sessionCode) return;
+  document.getElementById('st-device-code').textContent = _sessionCode;
+  const box = document.getElementById('st-device-qr');
+  box.innerHTML = '';
+  const url = new URL('sim_patient.html?code=' + _sessionCode, location.href).href;
+  if (window.QRCode) {
+    const canvas = document.createElement('canvas');
+    box.appendChild(canvas);
+    QRCode.toCanvas(canvas, url, { width: 170, margin: 1, color: { dark: '#0369a1', light: '#ffffff' } }, err => {
+      if (err) box.innerHTML = '';
+    });
+  }
+  document.getElementById('st-device').classList.add('open');
+}
+function closeSecondDevice() { document.getElementById('st-device').classList.remove('open'); }
 
 async function readSessionCode() {
   for (let i = 0; i < 20; i++) {
@@ -638,6 +680,7 @@ function syncLiveState() {
     document.body.classList.toggle('show-debrief', open);
     if (open && _hasStarted) {
       document.getElementById('st-end-btn').style.display = 'none';
+      document.getElementById('st-device-btn').style.display = 'none';
       document.getElementById('st-new-btn').style.display = '';
       setStatus('Scenario ended — debrief shown. Close it to see the final screen.');
     }
