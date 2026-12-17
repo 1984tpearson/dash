@@ -1129,7 +1129,23 @@ async function generateAIScenario() {
   }
 }
 
+// One automatic retry when the reply can't be read as JSON (e.g. a garbled or
+// incomplete reply). Not for refusals, HTTP errors or the daily limit: those
+// would fail the same way again. If the retry itself fails, the FIRST error is
+// shown, since that's the one that describes what went wrong.
 async function generateWithAnthropic(systemPrompt, userPrompt, kqCount = 5) {
+  try {
+    return await _generateOnce(systemPrompt, userPrompt, kqCount);
+  } catch (e) {
+    if (!e || !e.retryable) throw e;
+    console.warn('Scenario reply could not be read, trying once more:', e.message);
+    document.querySelectorAll('.gen-progress-label').forEach(l => l.textContent = 'Reply came back incomplete, trying once more…');
+    try { return await _generateOnce(systemPrompt, userPrompt, kqCount); }
+    catch (e2) { throw e2 && e2.retryable ? new Error('The AI reply came back incomplete twice. Please try generating again.') : e; }
+  }
+}
+
+async function _generateOnce(systemPrompt, userPrompt, kqCount) {
   const _model = AVNav.MODEL_SONNET;
   const response = await DashAI.messages({
     method: 'POST',
@@ -1158,15 +1174,18 @@ async function generateWithAnthropic(systemPrompt, userPrompt, kqCount = 5) {
   let _usageIn = 0, _usageOut = 0;
   let _stopReason = null, _refusalCat = null;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const chunk = decoder.decode(value, { stream: true });
-    // SSE lines
-    for (const line of chunk.split('\n')) {
-      if (!line.startsWith('data:')) continue;
+  // A network read can end part-way through an SSE line, so keep the
+  // unfinished tail in `buffered` and only handle complete lines. Splitting
+  // each read on its own (as this used to) silently dropped any event that
+  // straddled two reads, losing a piece of the reply's text: since the calls
+  // started going through the Edge Function proxy, reads split differently,
+  // and a lost "}" showed up as "Unterminated JSON object in response".
+  let buffered = '';
+  const handleLine = (line) => {
+      line = line.replace(/\r$/, '');
+      if (!line.startsWith('data:')) return;
       const data = line.slice(5).trim();
-      if (data === '[DONE]') continue;
+      if (data === '[DONE]') return;
       try {
         const evt = JSON.parse(data);
         if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
@@ -1180,9 +1199,20 @@ async function generateWithAnthropic(systemPrompt, userPrompt, kqCount = 5) {
           if (evt.delta?.stop_reason) _stopReason = evt.delta.stop_reason;
           if (evt.delta?.stop_details) _refusalCat = evt.delta.stop_details.category;
         }
-      } catch(e) { /* ignore parse errors on partial lines */ }
+      } catch(e) { console.warn('Skipped unreadable stream event:', data.slice(0, 120)); }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffered += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffered.indexOf('\n')) !== -1) {
+      handleLine(buffered.slice(0, nl));
+      buffered = buffered.slice(nl + 1);
     }
   }
+  buffered += decoder.decode();
+  if (buffered) handleLine(buffered);
 
   if (window.AVNav && AVNav.logAIUsage) {
     AVNav.logAIUsage({ source:'generator', model:_model, input_tokens:_usageIn, output_tokens:_usageOut, label: userPrompt.slice(0, 80) });
@@ -1198,7 +1228,13 @@ async function generateWithAnthropic(systemPrompt, userPrompt, kqCount = 5) {
     const inner = card.closest('.gen-status-inner');
     _updateProgress(inner, accumulated, true); // snap to saving state
   }
-  const parsed = parseFirstJSON(accumulated);
+  if (_stopReason === 'max_tokens') {
+    const e = new Error('The scenario came out longer than the AI is allowed to write in one go, so it was cut off. Please try generating again.');
+    e.retryable = true; throw e;
+  }
+  let parsed;
+  try { parsed = parseFirstJSON(accumulated); }
+  catch (e) { e.retryable = true; throw e; }
   // Safety net: the AI is instructed to return exactly kqCount items (3 for the AV
   // pack, 5 for the generic pack — see _kqCount in generateAIScenario()), but trim
   // defensively in case that instruction ever gets missed (e.g. content-rich CPGs

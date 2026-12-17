@@ -245,10 +245,20 @@ function parseFirstJSON(raw) {
   // Find first { and matching }
   const start = s.indexOf('{');
   if (start === -1) throw new Error('No JSON object found in response');
-  let depth = 0, end = -1;
+  // Braces inside quoted strings (e.g. "{see notes}" in a history field)
+  // don't count, or an unmatched one would throw the count off.
+  let depth = 0, end = -1, inStr = false, esc = false;
   for (let i = start; i < s.length; i++) {
-    if (s[i] === '{') depth++;
-    else if (s[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}') { depth--; if (depth === 0) { end = i; break; } }
   }
   if (end === -1) throw new Error('Unterminated JSON object in response');
   let jsonStr = s.slice(start, end + 1);

@@ -50,10 +50,19 @@
     var s = raw.replace(/```json|```/g, '').trim();
     var start = s.indexOf('{');
     if (start === -1) throw new Error('No JSON object found in response');
-    var depth = 0, end = -1;
+    // Braces inside quoted strings don't count.
+    var depth = 0, end = -1, inStr = false, esc = false;
     for (var i = start; i < s.length; i++) {
-      if (s[i] === '{') depth++;
-      else if (s[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+      var c = s[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}') { depth--; if (depth === 0) { end = i; break; } }
     }
     if (end === -1) throw new Error('Unterminated JSON object in response');
     var jsonStr = s.slice(start, end + 1);
