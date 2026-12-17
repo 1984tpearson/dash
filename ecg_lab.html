@@ -100,6 +100,7 @@
         <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
         <span><i class="sw" style="background:#4fc3f7"></i>Heart vector</span>
         <span><i class="sw" style="background:#555"></i>Scar</span>
+        <span><i class="sw" style="background:#a04656"></i><i class="sw" style="background:#6a5fa8"></i>Great vessels (for looks only)</span>
       </div>
       <p class="hint">Drag to turn it. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws.</p>
     </section>
@@ -125,6 +126,7 @@
       <summary>How this works, and what is simplified</summary>
       <ul>
         <li>The heart is about 5,500 small cubes (3 mm). The SA node fires, the wave spreads through the atria, waits in the AV node, then runs down the His bundle, the bundle branches and a fast Purkinje layer on the inside of the ventricles, then through the muscle from inside to out.</li>
+        <li>A thin gap stands in for the fibrous ring between the atria and ventricles, so the wave can only cross at the AV node. The aorta, pulmonary arteries and veins and the venae cavae are drawn to help you find your way round; they carry no current.</li>
         <li>Every cube has an action potential. Inside muscle recovers later than outside, and the apex sooner than the base, which is what turns the T wave upright.</li>
         <li>Wherever two touching cubes are at different voltages, current flows between them. The ECG is the sum of the electrical field of all of those little currents at each electrode.</li>
         <li>A bundle branch block cuts that branch, so its side is reached late, through the septum. An acute infarct lowers and shortens the action potential of the injured muscle, which makes the injury current behind ST elevation. An old infarct is dead scar that no longer conducts.</li>
@@ -145,6 +147,7 @@
   const busy = $('busy');
   busy.style.display = 'block';
 
+  let nHeart = 0, nVes = 0, drawPos = [], viewC = [0, 0, 0], viewR = 8;
   let lab, A, surf, beat, bLeads, vecBeat, vecMax, meas;
   let simT = 0, speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
   let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
@@ -166,6 +169,15 @@
       if (n < 6) s.push(i);
     }
     surf = Int32Array.from(s);
+    // draw list: heart surface cubes first, then the great vessels (picture only)
+    nHeart = surf.length; nVes = A.vessels.pos.length;
+    drawPos = []; for (let k = 0; k < nHeart; k++) drawPos.push(A.pos[surf[k]]);
+    for (let k = 0; k < nVes; k++) drawPos.push(A.vessels.pos[k]);
+    // centre and size of the whole picture, so it fits the box
+    let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    drawPos.forEach(p => { for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], p[d]); hi[d] = Math.max(hi[d], p[d]); } });
+    viewC = [0, 1, 2].map(d => (lo[d] + hi[d]) / 2);
+    viewR = 0; drawPos.forEach(p => { viewR = Math.max(viewR, Math.hypot(p[0] - viewC[0], p[1] - viewC[1], p[2] - viewC[2])); });
     LEADS.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = 'Lead ' + l; if (l === 'II') o.selected = true; $('stripLead').appendChild(o); });
     recompute();
     busy.style.display = 'none';
@@ -294,20 +306,29 @@
     if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const scale = w / 17.5, ox = w / 2, oy = h * 0.56;
-    const n = surf.length;
+    const scale = (w * 0.47) / viewR, ox = w / 2, oy = h / 2;
+    const n = drawPos.length;
     if (!order.idx || order.idx.length !== n) { order.idx = new Int32Array(n); order.depth = new Float32Array(n); order.sx = new Float32Array(n); order.sy = new Float32Array(n); }
     const P = (p) => {          // rotate about the vertical axis, then tilt
-      const x1 = p[0] * cy + p[2] * sy, z1 = -p[0] * sy + p[2] * cy;
-      const y2 = p[1] * cp - z1 * sp, z2 = p[1] * sp + z1 * cp;
+      const px = p[0] - viewC[0], py = p[1] - viewC[1], pz = p[2] - viewC[2];
+      const x1 = px * cy + pz * sy, z1 = -px * sy + pz * cy;
+      const y2 = py * cp - z1 * sp, z2 = py * sp + z1 * cp;
       return [ox + x1 * scale, oy - y2 * scale, z2];
     };
-    for (let k = 0; k < n; k++) { const q = P(A.pos[surf[k]]); order.sx[k] = q[0]; order.sy[k] = q[1]; order.depth[k] = q[2]; order.idx[k] = k; }
+    for (let k = 0; k < n; k++) { const q = P(drawPos[k]); order.sx[k] = q[0]; order.sy[k] = q[1]; order.depth[k] = q[2]; order.idx[k] = k; }
     order.idx.sort((a, b) => order.depth[a] - order.depth[b]);
     const sz = Math.max(2, scale * 0.34);
     for (let j = 0; j < n; j++) {
-      const k = order.idx[j], i = surf[k];
-      const v = vmAt(i, simT); let col;
+      const k = order.idx[j];
+      let col;
+      if (k >= nHeart) {
+        col = A.vessels.kind[k - nHeart] === 0 ? '#a04656' : '#6a5fa8';
+        g.globalAlpha = 0.45 + 0.4 * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
+        g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
+        continue;
+      }
+      const i = surf[k];
+      const v = vmAt(i, simT);
       if (v < 0) col = '#4a4a4a';
       else {
         const since = sinceAct(i, simT);
@@ -320,7 +341,7 @@
         }
       }
       // depth shading
-      g.globalAlpha = 0.55 + 0.45 * Math.max(0, Math.min(1, (order.depth[k] + 6) / 12));
+      g.globalAlpha = 0.55 + 0.45 * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
       g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
     }
     g.globalAlpha = 1;
@@ -343,7 +364,8 @@
     // labels for orientation
     g.fillStyle = 'rgba(230,236,245,0.6)'; g.font = '12px system-ui, sans-serif';
     const lbl = (p, t) => { const s = P(p); g.fillText(t, s[0] - 10, s[1]); };
-    lbl([-6.5, 0, 0], 'R'); lbl([6.2, 0, 0], 'L'); lbl([0, 6.3, 0], 'Head'); lbl([0, -6.6, 0], 'Feet');
+    const c0 = viewC, R0 = viewR * 0.95;
+    lbl([c0[0] - R0, c0[1], c0[2]], 'R'); lbl([c0[0] + R0, c0[1], c0[2]], 'L'); lbl([c0[0], c0[1] + R0, c0[2]], 'Head'); lbl([c0[0], c0[1] - R0, c0[2]], 'Feet');
     // phase readout
     const u = simT % beat.RR, tm = beat.times; let ph = 'Diastole';
     if (u < tm.pEnd) ph = 'Atria activating (P wave)';

@@ -48,9 +48,18 @@
   const RV_OUT = { a: 4.1, bu: 3.0, bw: 3.5 };
   const RV_CAV = { a: 3.75, bu: 2.65, bw: 3.15 };
   const BASE_C = mul(AX, -2.1);                    // centre of the valve plane
-  const RA_C = add(BASE_C, [-1.7, 1.6, -0.6]);
-  const LA_C = add(BASE_C, [0.6, 1.2, -2.4]);
-  const ATR_R = 1.95, ATR_CAV = 1.5;
+  // Atria: the right atrium sits right of and behind the right ventricle,
+  // stretched up and down between the venae cavae; the left atrium is the
+  // most posterior chamber, wide from side to side. They overlap at the
+  // interatrial septum. Ellipsoid semi-axes (x, y, z) in cm.
+  const RA_C = add(BASE_C, [-2.1, 0.9, -1.5]), RA_AX = [1.8, 2.3, 1.8];
+  const LA_C = add(BASE_C, [0.9, 0.8, -3.2]), LA_AX = [2.3, 1.6, 1.6];
+  const ATR_WALL = 0.45;
+  const inBlob = (p, c, ax, shrink) => {
+    const d = sub(p, c); let q = 0;
+    for (let k = 0; k < 3; k++) { const a = ax[k] - shrink; q += (d[k] * d[k]) / (a * a); }
+    return q <= 1;
+  };
 
   // Electrode positions (cm). Limb electrodes sit where the limbs join the
   // torso; chest electrodes follow standard placement around the chest wall.
@@ -98,9 +107,8 @@
       return 0;
     }
     if (s < S_BASE - 0.35) {
-      const dRA = len(sub(p, RA_C)), dLA = len(sub(p, LA_C));
-      if (dRA < ATR_CAV || dLA < ATR_CAV) return 5; // atrial blood
-      if (dRA < ATR_R || dLA < ATR_R) return 1;   // atrial muscle
+      if (inBlob(p, RA_C, RA_AX, ATR_WALL) || inBlob(p, LA_C, LA_AX, ATR_WALL)) return 5; // atrial blood
+      if (inBlob(p, RA_C, RA_AX, 0) || inBlob(p, LA_C, LA_AX, 0)) return 1;               // atrial muscle
     }
     return 0;
   }
@@ -194,7 +202,58 @@
     for (let t = 0; t < N; t++) if (rvEndo[t]) { const h = heartCoords(pos[t]); const r = Math.sqrt(h.u * h.u + h.w * h.w); if (inEll(h.s, r, LV_OUT.a, LV_OUT.b + 0.2)) rvSeptal[t] = 1; }
     const rbEntry = nearest(add(add(mul(AX, 1.6), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] === 1 && !rvSeptal[t]);
     const sApex = Math.max(...S.filter((v, t) => comp[t] === 2));
-    return { N, pos, comp, nb, faceNb, lvEndo, rvEndo, rvSeptal, epi, lafEntry, lpfEntry, S, U: Ux, W: Wx, tf, sa, avNode, lbEntry, rbEntry, sApex };
+    // Great vessels, for the picture only: they carry no current.
+    const vessels = buildVessels(pos, comp, label, lo, n, idx);
+    return { vessels, N, pos, comp, nb, faceNb, lvEndo, rvEndo, rvSeptal, epi, lafEntry, lpfEntry, S, U: Ux, W: Wx, tf, sa, avNode, lbEntry, rbEntry, sApex };
+  }
+
+  // Tubes along polylines, kept as surface points outside the heart muscle.
+  // kind 0 = oxygenated (aorta, pulmonary veins), 1 = deoxygenated (venae
+  // cavae, pulmonary arteries).
+  function buildVessels(pos, comp, label, lo, n, idx) {
+    // pulmonary valve: the highest, most forward point of the right ventricle
+    let outlet = null, bs = -1e9;
+    for (let t = 0; t < pos.length; t++) {
+      if (comp[t] !== 2 || heartCoords(pos[t]).u < LV_OUT.b) continue;
+      const sc = pos[t][1] + 0.4 * pos[t][2]; if (sc > bs) { bs = sc; outlet = pos[t]; }
+    }
+    const B = BASE_C, P0 = add(outlet, [0.2, 0.4, -0.2]), P1 = add(P0, [1.0, 2.0, -1.3]);
+    const tubes = [
+      { kind: 0, r: 1.25, pts: [add(B, [0.3, 0.2, 0.4]), add(B, [-0.5, 2.6, 0.7]), add(B, [0.1, 4.3, -0.5]), add(B, [1.5, 4.2, -2.6]), add(B, [2.0, 2.0, -4.5]), add(B, [2.0, -5.5, -4.7])] },
+      { kind: 1, r: 1.1, pts: [P0, P1] },
+      { kind: 1, r: 0.8, pts: [P1, add(P1, [2.4, 0.2, -1.6])] },
+      { kind: 1, r: 0.8, pts: [P1, add(P1, [-1.2, -0.1, -1.8]), add(P1, [-4.3, -0.2, -2.0])] },
+      { kind: 1, r: 0.9, pts: [add(RA_C, [0.2, 1.6, 0.4]), add(RA_C, [0.2, 6.0, 0.6])] },
+      { kind: 1, r: 1.0, pts: [add(RA_C, [0.1, -1.6, -0.2]), add(RA_C, [0.3, -4.8, -0.6])] },
+    ];
+    for (const sx of [-1, 1]) for (const sy of [-0.6, 0.6]) {
+      const a = add(LA_C, [sx * 1.6, sy, -0.6]);
+      tubes.push({ kind: 0, r: 0.5, pts: [a, add(a, [sx * 1.6, sy * 0.6, -1.0])] });
+    }
+    const segDist = (p, a, b) => {
+      const ab = sub(b, a), ap = sub(p, a); const L2 = dot(ab, ab);
+      const u = Math.max(0, Math.min(1, dot(ap, ab) / L2));
+      return len(sub(p, add(a, mul(ab, u))));
+    };
+    const out = [], kinds = [];
+    const step = H;
+    for (const tb of tubes) {
+      for (let q = 0; q + 1 < tb.pts.length; q++) {
+        const a = tb.pts[q], b = tb.pts[q + 1];
+        const mn = [0, 1, 2].map(k => Math.min(a[k], b[k]) - tb.r), mx = [0, 1, 2].map(k => Math.max(a[k], b[k]) + tb.r);
+        for (let x = Math.ceil(mn[0] / step) * step; x <= mx[0]; x += step)
+          for (let y = Math.ceil(mn[1] / step) * step; y <= mx[1]; y += step)
+            for (let z = Math.ceil(mn[2] / step) * step; z <= mx[2]; z += step) {
+              const p = [x, y, z], d = segDist(p, a, b);
+              if (d > tb.r || d < tb.r - step) continue;
+              // inside the grid, skip anything that is heart (muscle or blood)
+              const i = Math.round((x - lo) / H), j = Math.round((y - lo) / H), k = Math.round((z - lo) / H);
+              if (i >= 0 && j >= 0 && k >= 0 && i < n && j < n && k < n && label[idx(i, j, k)] !== 0) continue;
+              out.push(p); kinds.push(tb.kind);
+            }
+      }
+    }
+    return { pos: out, kind: kinds };
   }
 
   // Multi-source Dijkstra. seed(t) -> start time or null; cost(t) -> ms per cm
