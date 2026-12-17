@@ -106,10 +106,15 @@
   const CV_ATRIA = 0.1, CV_LONG = 0.045, CV_TRANS = 0.018;
   // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
   // endocardium, so the wave spreads over the inner surface more slowly.
-  const CV_PK = 0.35;
-  const PMJ_FRACTION = 0.35;       // share of Purkinje sites that join the muscle
+  const CV_PK = 0.4;
+  const PMJ_FRACTION = 0.2;        // share of sites along the Purkinje branches that join the muscle (every fibre end does)
   const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 12, PMJ_RETRO_FRACTION = 0.35;
-  const RVS_PK = 0.3, RVOT_PK = -0.4, RB_D = [20, 24], LB_D = [4, 5, 5];
+  const RVS_PK = 0.3, RVOT_PK = -0.4;
+  const PK_SPACING = 0.6;          // cm between Purkinje fibre ends
+  const PK_CROSS = 0.6;            // share of touching branches that are linked (making a mesh)
+  // His bundle about 1.5 m/s, left bundle and fascicles 4 m/s, right bundle 2.5 m/s
+  const CV_HIS = 0.15, CV_BB = 0.4, CV_RB = 0.25;
+  const CABLE_STEP = 0.25;         // cm between nodes along the His bundle and bundle branches
   const PK_TOP = 0.05;             // Purkinje covers the inner wall below this fraction from base to apex
   // Atrial walls are about 2 mm thick (1.8 mm in the CT heart), thinner than
   // the 5 mm voxel shell built here, so their currents are scaled down.
@@ -283,47 +288,154 @@
     // flutter exit: the isthmus between the inferior vena cava and the tricuspid ring
     const ctiVox = nearest(mul(add(LM.TV, LM.IVC), 0.5), isRAt);
 
-    // ---- Purkinje network: one node per covered inner-wall voxel
-    const pkOf = new Int32Array(N).fill(-1); const pkVox = [];
+    // ---- Purkinje network, bundle branches and His bundle, laid out along
+    // the anatomy. Each is a chain of nodes a quarter of a centimetre apart,
+    // insulated from the muscle until the Purkinje fibres join it.
+    const sAt = f => S_BASE + f * (sApex - S_BASE);     // level, as a fraction from base to apex
+    const ps = (s, u, w) => add(add(mul(AX, s), mul(RV, u)), mul(QV, w));
+    // a point in the septum at level s and position w along it; side 0 is the
+    // left ventricular surface, 1 the right, 0.5 the middle
+    const sp = (s, w, side) => {
+      const rc = LV_CAV.b * Math.sqrt(Math.max(0, 1 - (s * s) / (LV_CAV.a * LV_CAV.a)));
+      const ro = LV_OUT.b * Math.sqrt(Math.max(0, 1 - (s * s) / (LV_OUT.a * LV_OUT.a)));
+      const r = rc + side * (ro - rc);
+      return ps(s, Math.sqrt(Math.max(0, r * r - w * w)), w);
+    };
+    // shortest route between control points over the cells allowed (so a
+    // branch follows the inner surface of the wall)
+    const route = (ctrl, ok) => {
+      const snap = ctrl.map(p => nearest(p, ok));
+      let path = [snap[0]];
+      for (let k = 1; k < snap.length; k++) {
+        const a = snap[k - 1], b = snap[k];
+        const dist = new Map([[a, 0]]), prev = new Map(), h = new Heap(); h.push(0, a);
+        while (h.size()) {
+          const t = h.pop(), dt = h.lastKey; if (dt > dist.get(t)) continue; if (t === b) break;
+          const L = nb[t];
+          for (let q = 0; q < L.length; q += 2) {
+            const m = L[q]; if (!ok(m)) continue;
+            const nd = dt + L[q + 1]; if (nd < (dist.has(m) ? dist.get(m) : Infinity)) { dist.set(m, nd); prev.set(m, t); h.push(nd, m); }
+          }
+        }
+        const seg = []; for (let t = b; t !== a && t !== undefined; t = prev.get(t)) seg.push(t);
+        path = path.concat(seg.reverse());
+      }
+      return path.map(t => pos[t]);
+    };
+    // smooth a polyline and resample it every `step` cm (the ends stay put)
+    const resample = (pts, step) => {
+      let sm = pts;
+      for (let it = 0; it < 3; it++) sm = sm.map((p, k) => (k === 0 || k === sm.length - 1) ? p : mul(add(add(sm[k - 1], sm[k + 1]), mul(p, 2)), 0.25));
+      const cum = [0]; for (let k = 1; k < sm.length; k++) cum.push(cum[k - 1] + len(sub(sm[k], sm[k - 1])));
+      const L = cum[cum.length - 1], n = Math.max(1, Math.round(L / step)), out = [];
+      for (let j = 0, k = 1; j <= n; j++) {
+        const d = L * j / n; while (k < sm.length - 1 && cum[k] < d) k++;
+        const f = cum[k] > cum[k - 1] ? (d - cum[k - 1]) / (cum[k] - cum[k - 1]) : 0;
+        out.push(add(sm[k - 1], mul(sub(sm[k], sm[k - 1]), Math.max(0, Math.min(1, f)))));
+      }
+      return out;
+    };
+    const line = (a, b) => [a, b];
+
+    // His bundle: from the AV node through the fibrous ring and along the
+    // crest of the muscular septum, under the membranous septum, to where it
+    // divides below the aortic valve
+    const hisPts = resample([pos[avVox], sp(S_BASE + 0.2, 1.0, 0.6), sp(S_BASE + 0.35, 0.3, 0.55), sp(S_BASE + 0.45, -0.4, 0.5)], CABLE_STEP);
+    const bif = hisPts[hisPts.length - 1];
+    // Left bundle: comes out on the left side of the septum just below the
+    // aortic valve as a broad band, then fans into septal fibres and the
+    // anterior and posterior fascicles, which run to the bases of the two
+    // papillary muscles
+    const lvOK = t => lvEndo[t];
+    const lbTrunk = resample([bif].concat(route([sp(S_BASE + 0.6, -0.4, 0), sp(S_BASE + 1.3, -0.1, 0)], lvOK)), CABLE_STEP);
+    const fan = lbTrunk[lbTrunk.length - 1];
+    const pmAnt = ps(sAt(0.55), -0.7 * LV_CAV.b, -0.72 * LV_CAV.b);   // anterolateral papillary muscle
+    const pmPost = ps(sAt(0.55), 0.3 * LV_CAV.b, 0.95 * LV_CAV.b);    // posteromedial papillary muscle
+    const lbSeptPts = resample([fan].concat(route([fan, sp(sAt(0.45), 0.2, 0)], lvOK)), CABLE_STEP);
+    const lbAntPts = resample([fan].concat(route([fan, pmAnt], lvOK)), CABLE_STEP);
+    const lbPostPts = resample([fan].concat(route([fan, pmPost], lvOK)), CABLE_STEP);
+    // Right bundle: a thin cord down the right side of the septum with no
+    // branches, then across the cavity in the moderator band to the base of
+    // the anterior papillary muscle on the free wall
+    const rbPts = resample([bif].concat(route([sp(S_BASE + 0.6, -0.3, 1), sp(sAt(0.55), -0.5, 1)], t => rvSeptal[t])), CABLE_STEP);
+    const modA = rbPts[rbPts.length - 1];
+    const modBv = nearest(ps(sAt(0.6), RV_C + RV_CAV.bu, -0.8), t => rvEndo[t] && !rvSeptal[t]);
+    const modPts = resample(line(modA, pos[modBv]), CABLE_STEP);
+
+    // Purkinje fibres: a branching network under the inner surface of both
+    // ventricles, grown out from the ends of the bundle branches. It spares
+    // the base and the upper right side of the septum.
+    const pkCand = new Uint8Array(N);
     for (let t = 0; t < N; t++) {
       if (sN[t] < PK_TOP && !(rvEndo[t] && sN[t] >= RVOT_PK)) continue;
-      if (lvEndo[t] || (rvEndo[t] && (!rvSeptal[t] || sN[t] > RVS_PK))) { pkOf[t] = N + pkVox.length; pkVox.push(t); }
+      if (lvEndo[t] || (rvEndo[t] && (!rvSeptal[t] || sN[t] > RVS_PK))) pkCand[t] = 1;
     }
+    const candOf = p => nearest(p, t => pkCand[t]);
+    const pkRoots = [lbSeptPts, lbAntPts, lbPostPts, rbPts, modPts].map(c => candOf(c[c.length - 1]));
+    // branches take the shortest route over a slightly uneven surface, so they wander
+    const pkPar = new Int32Array(N).fill(-1), pkD = new Float64Array(N).fill(Infinity);
+    { const h = new Heap(); pkRoots.forEach(r => { pkD[r] = 0; h.push(0, r); });
+      while (h.size()) {
+        const t = h.pop(), dt = h.lastKey; if (dt > pkD[t]) continue;
+        const L = nb[t];
+        for (let q = 0; q < L.length; q += 2) {
+          const m = L[q]; if (!pkCand[m]) continue;
+          const nd = dt + L[q + 1] * (0.6 + 0.8 * hash01(Math.min(t, m) * 7919 + Math.max(t, m)));
+          if (nd < pkD[m]) { pkD[m] = nd; pkPar[m] = t; h.push(nd, m); }
+        }
+      } }
+    // fibre ends spread over the wall about PK_SPACING apart; the network is
+    // every branch from an end back to its bundle
+    const order = []; for (let t = 0; t < N; t++) if (pkCand[t] && isFinite(pkD[t])) order.push(t);
+    order.sort((a, b) => hash01(a * 31 + 9) - hash01(b * 31 + 9));
+    const ends = [];
+    for (const t of order) { const p = pos[t]; if (ends.every(e => len(sub(pos[e], p)) >= PK_SPACING)) ends.push(t); }
+    const inTree = new Uint8Array(N), isEnd = new Uint8Array(N);
+    for (const e of ends) { isEnd[e] = 1; for (let t = e; t >= 0 && !inTree[t]; t = pkPar[t]) inTree[t] = 1; }
+    pkRoots.forEach(r => { inTree[r] = 1; });
+    const pkOf = new Int32Array(N).fill(-1); const pkVox = [];
+    for (let t = 0; t < N; t++) if (inTree[t]) { pkOf[t] = N + pkVox.length; pkVox.push(t); }
     const NPK = pkVox.length;
+    // network links: each branch to its parent, plus some cross links where
+    // neighbouring branches touch, which turns the tree into a mesh
+    const pkEdges = [];
+    for (const t of pkVox) {
+      if (pkPar[t] >= 0) pkEdges.push(pkOf[t], pkOf[pkPar[t]], len(sub(pos[t], pos[pkPar[t]])));
+      const L = nb[t];
+      for (let q = 0; q < L.length; q += 2) {
+        const m = L[q]; if (m <= t || !inTree[m] || pkPar[t] === m || pkPar[m] === t) continue;
+        if (hash01(t * 104729 + m) < PK_CROSS) pkEdges.push(pkOf[t], pkOf[m], L[q + 1]);
+      }
+    }
+
     // special nodes after the Purkinje nodes
     let next = N + NPK;
     const AVN = [next, next + 1, next + 2]; next += 3;          // AV node, fast route (3 nodes in series)
     const SP = [next, next + 1]; next += 2;                       // slow pathway (only in dual-pathway hearts)
-    const HIS = next++, LB = next++, RB = next++;
+    const chain = pts => { const ids = pts.map(() => next++); return { ids, pts }; };
+    const hisC = chain(hisPts);
+    const HIS = hisC.ids[hisC.ids.length - 1];                    // where the His bundle divides
+    // the other chains start at the node they branch from
+    const sub1 = (pts, from) => { const c = chain(pts.slice(1)); return { ids: [from].concat(c.ids), pts }; };
+    const lbTC = sub1(lbTrunk, HIS), fanId = lbTC.ids[lbTC.ids.length - 1];
+    const lbSC = sub1(lbSeptPts, fanId), lbAC = sub1(lbAntPts, fanId), lbPC = sub1(lbPostPts, fanId);
+    const rbC = sub1(rbPts, HIS), modC = sub1(modPts, rbC.ids[rbC.ids.length - 1]);
+    const LB = lbTC.ids[1], RB = rbC.ids[1];
     const M = next;
     const kind = new Uint8Array(M);
     for (let t = 0; t < N; t++) kind[t] = comp[t] === 1 ? K_ATR : K_VEN;
     for (let q = 0; q < NPK; q++) kind[N + q] = K_PK;
     AVN.concat(SP).forEach(v => { kind[v] = K_AVN; });
-    [HIS, LB, RB].forEach(v => { kind[v] = K_HIS; });
-
-    // entry sites of the bundle branches into the Purkinje network
-    const pkNear = (pt, pred) => { const v = nearest(pt, t => pkOf[t] >= 0 && pred(t)); return v >= 0 ? pkOf[v] : -1; };
-    const sAt = f => S_BASE + f * (sApex - S_BASE);     // level, as a fraction from base to apex
-    const lbSeptal = pkNear(add(mul(AX, sAt(0.3)), mul(RV, LV_CAV.b)), t => lvEndo[t]);
-    const lbAnt = pkNear(add(mul(AX, sAt(0.48)), mul(perpTo([0, 0.3, 1], AX), LV_CAV.b)), t => lvEndo[t]);
-    const lbPost = pkNear(add(mul(AX, sAt(0.48)), mul(perpTo([0, -1, -0.6], AX), LV_CAV.b)), t => lvEndo[t]);
-    const rbMod = pkNear(add(add(mul(AX, sAt(0.55)), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] && !rvSeptal[t]);
-    const rbSept = pkNear(add(mul(AX, sAt(0.55)), mul(RV, LV_OUT.b + 0.1)), t => rvEndo[t]);
-
-    // ---- where the conduction system sits, for drawing only (the model
-    // itself treats the AV node, His bundle and bundle branches as nodes)
-    const pkP = id => pos[pkVox[id - N]];
-    const sepMid = (LV_CAV.b + LV_OUT.b) / 2;
-    const hisPt = add(mul(AX, S_BASE + 0.35), mul(RV, sepMid));
-    const lbStart = add(mul(AX, S_BASE + 1.0), mul(RV, LV_CAV.b + 0.2));
-    const rbStart = add(mul(AX, S_BASE + 1.0), mul(RV, LV_OUT.b + 0.15));
+    for (let v = SP[1] + 1; v < M; v++) kind[v] = K_HIS;
+    const cables = { his: hisC, lb: lbTC, lbSept: lbSC, lbAnt: lbAC, lbPost: lbPC, rb: rbC, mod: modC };
+    // positions of the cable nodes (for drawing)
+    const nodePos = new Map();
+    Object.values(cables).forEach(c => c.ids.forEach((id, k) => { if (!nodePos.has(id)) nodePos.set(id, c.pts[k]); }));
     const conduction = {
-      sa, avPt: pos[avVox], spPt: pos[spVox], hisPt, lbStart, rbStart,
-      lb: [lbSeptal, lbAnt, lbPost].filter(v => v >= 0).map(v => ({ id: v, p: pkP(v) })),
-      rbSept: rbSept >= 0 ? { id: rbSept, p: pkP(rbSept) } : null,
-      rbMod: rbMod >= 0 ? { id: rbMod, p: pkP(rbMod) } : null,
-      delays: { av: 70, his: 6, lb: LB_D, rb: RB_D },
+      sa, avPt: pos[avVox], spPt: pos[spVox], hisPt: bif,
+      cables: Object.fromEntries(Object.entries(cables).map(([k, c]) => [k, { ids: c.ids, pts: c.pts }])),
+      pkEdges: pkEdges.filter((x, k) => k % 3 !== 2), pkEnds: ends.map(t => pkOf[t]),
+      delays: { av: 70 },
     };
 
     // ---- fibre direction of each ventricular cell (unit vector)
@@ -360,12 +472,13 @@
         link(t, m, d * Math.sqrt(c2 / (CV_LONG * CV_LONG) + (1 - c2) / (CV_TRANS * CV_TRANS)));
       }
     }
+    // Purkinje network: fast links along the branches
+    for (let k = 0; k < pkEdges.length; k += 3) { const a = pkEdges[k], b = pkEdges[k + 1], d = pkEdges[k + 2] / CV_PK; link(a, b, d); link(b, a, d); }
     for (let q = 0; q < NPK; q++) {
-      const t = pkVox[q], a = N + q, L = nb[t];
-      for (let r = 0; r < L.length; r += 2) { const m = pkOf[L[r]]; if (m >= 0) link(a, m, L[r + 1] / CV_PK); }
-      // junction with the muscle at this site (only some sites join, and fewer
-      // still conduct from muscle back into the Purkinje fibre)
-      if (hash01(t * 7 + 1) < PMJ_FRACTION) {
+      const t = pkVox[q], a = N + q;
+      // junctions with the muscle: at every fibre end and at some sites along
+      // the branches (fewer conduct from muscle back into the fibre)
+      if (isEnd[t] || hash01(t * 7 + 1) < PMJ_FRACTION) {
         link(a, t, PMJ_DELAY, 1);
         if (hash01(t * 13 + 5) < PMJ_RETRO_FRACTION) link(t, a, PMJ_RETRO_DELAY, 2);
       }
@@ -375,17 +488,25 @@
     link(avVox, AVN[0], 4); link(AVN[0], avVox, 4, 3);
     link(AVN[0], AVN[1], 24); link(AVN[1], AVN[0], 24, 3);
     link(AVN[1], AVN[2], 24); link(AVN[2], AVN[1], 24, 3);
-    link(AVN[2], HIS, 18); link(HIS, AVN[2], 18, 3);
+    link(AVN[2], hisC.ids[0], 4); link(hisC.ids[0], AVN[2], 4, 3);
     link(spVox, SP[0], 4); link(SP[0], spVox, 4, 3);
     link(SP[0], SP[1], 150); link(SP[1], SP[0], 150, 3);
     link(SP[1], AVN[2], 60); link(AVN[2], SP[1], 60, 3);
-    // His -> bundle branches -> Purkinje entry sites
-    link(HIS, LB, 6); link(LB, HIS, 6);
-    link(HIS, RB, 6); link(RB, HIS, 6);
-    const lbHop = (to, d) => { if (to >= 0) { link(LB, to, d); link(to, LB, d); } };
-    lbHop(lbSeptal, LB_D[0]); lbHop(lbAnt, LB_D[1]); lbHop(lbPost, LB_D[2]);
-    const rbHop = (to, d) => { if (to >= 0) { link(RB, to, d); link(to, RB, d); } };
-    rbHop(rbSept, RB_D[0]); rbHop(rbMod, RB_D[1]);
+    // His bundle and bundle branches: delay from the length of each step
+    const cvOf = { his: CV_HIS, lb: CV_BB, lbSept: CV_BB, lbAnt: CV_BB, lbPost: CV_BB, rb: CV_RB, mod: CV_RB };
+    for (const [k, c] of Object.entries(cables)) for (let j = 1; j < c.ids.length; j++) {
+      const d = len(sub(c.pts[j], c.pts[j - 1])) / cvOf[k]; link(c.ids[j - 1], c.ids[j], d); link(c.ids[j], c.ids[j - 1], d);
+    }
+    // the ends of the fascicles and of the right bundle join the Purkinje network
+    [lbSC, lbAC, lbPC, rbC, modC].forEach((c, k) => { const e = c.ids[c.ids.length - 1], r = pkOf[pkRoots[k]]; link(e, r, 1); link(r, e, 1); });
+    // the left fascicles also give off branches into the network along their
+    // lower half, so they fan out rather than ending at a single point
+    [lbSC, lbAC, lbPC].forEach(c => {
+      for (let j = Math.floor(c.ids.length / 2); j < c.ids.length - 1; j += 2) {
+        const v = nearest(c.pts[j], t => inTree[t]);
+        if (v >= 0 && len(sub(pos[v], c.pts[j])) < 0.5) { link(c.ids[j], pkOf[v], 1); link(pkOf[v], c.ids[j], 1); }
+      }
+    });
 
     // CSR form for speed
     const eStart = new Int32Array(M + 1); let ne = 0;
@@ -642,8 +763,9 @@
         if (stage === 'old') { if (z === 2) dead[t] = 1; else slow[t] = 1.25; }
         else { amp[t] = z === 2 ? 0.5 : 0.75; apdF[t] *= z === 2 ? 0.8 : 0.9; slow[t] = z === 2 ? 1.35 : 1.1; }
       }
-      // Purkinje over dead muscle is dead too
-      for (let q = 0; q < A.NPK; q++) if (dead[A.pkVox[q]]) dead[N + q] = 1;
+      // Purkinje fibres under the inner wall survive over the scar (they live
+      // on the blood in the cavity), so the network still carries the wave
+      // past it; they just have no muscle there to hand it to
     }
 
     // ---- substrate for re-entry
@@ -683,7 +805,10 @@
     // reset comes later than its steady rate.
     if (rhythm !== 'asys') {
       addPM(A.HIS, 60000 / 42, { next: 60000 / 42, reset: true, suppress: 1.35 });
-      if (A.NPK) addPM(N + Math.floor(A.NPK * 0.6), 60000 / 30, { next: 60000 / 30, reset: true, suppress: 1.35 });
+      // ventricular escape from the end of the left posterior fascicle, where
+      // it joins the Purkinje network
+      const lpf = A.conduction.cables.lbPost.ids;
+      addPM(lpf[lpf.length - 1], 60000 / 30, { next: 60000 / 30, reset: true, suppress: 1.35 });
     }
     // focal sites in the ventricles
     const focus = (score) => { let best = -1, bs = -1e9; for (let t = 0; t < N; t++) { if (comp[t] !== 2 || dead[t]) continue; const s = score(t); if (s > bs) { bs = s; best = t; } } return best; };

@@ -110,7 +110,7 @@
         <span><i class="sw" style="background:#555"></i>Scar</span>
         <span><i class="sw" style="background:#a04656"></i><i class="sw" style="background:#6a5fa8"></i>Great vessels (for looks only)</span>
       </div>
-      <p class="hint">Drag to turn it. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches and Purkinje fibres light up as each beat passes through them.</p>
+      <p class="hint">Drag to turn it. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches, fascicles and Purkinje fibres light up as each beat passes along them.</p>
     </section>
 
     <section class="panel">
@@ -134,7 +134,7 @@
       <summary>How this works, and what is simplified</summary>
       <ul>
         <li>The heart's shape comes from a CT scan of a real healthy adult heart. Its chamber sizes, wall thickness, valve positions and the angle it sits at in the chest were measured and fitted with simple shapes, then built from about 21,000 small cubes (2.5 mm). The right ventricle's outflow tract rises to the pulmonary valve as it does in a real heart.</li>
-        <li>Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts. The Purkinje network joins the muscle only at scattered points, so the ventricles fill in from many sites inside out, the septum first from the left.</li>
+        <li>Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts, laid out where they sit in a real heart. The His bundle runs along the top of the septum. The right bundle is a thin cord down the right side of the septum that crosses to the free wall in the moderator band. The left bundle fans out over the left side of the septum into septal fibres and anterior and posterior fascicles, which run to the bases of the papillary muscles. The Purkinje fibres branch out from there as a mesh under the inner walls and join the muscle at their ends and at scattered points along the way, so the ventricles fill in from many sites inside out, the septum first from the left. Each part is insulated from the muscle until it reaches those junctions, and its speed comes from its length.</li>
         <li>Ventricular muscle fibres wind round the heart in a spiral that turns through the wall, and a wave runs about 2.5 times faster along them than across them.</li>
         <li>Every cell follows a few rules. It fires when a wave reaches it after it has recovered. Its action potential is shorter if it has had little time to rest. A wave that arrives while it is still refractory stops there. The AV node slows more the sooner it is asked to conduct again.</li>
         <li>Cells reached later in a wave recover a little sooner, because coupled cells pull each other's recovery together. That makes the spread of recovery small and gives an upright, modest T wave.</li>
@@ -152,7 +152,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=5"></script>
+<script src="ecg_lab_model.js?v=6"></script>
 <script>
 (function () {
   'use strict';
@@ -170,7 +170,7 @@
   let speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
   let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
   let paperJob = 0;
-  let showCS = false, csSegs = [];
+  let showCS = false, csSegs = null;
   const trail = [];
   const tmp = {};
 
@@ -198,18 +198,22 @@
     drawPos.forEach(p => { for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], p[d]); hi[d] = Math.max(hi[d], p[d]); } });
     viewC = [0, 1, 2].map(d => (lo[d] + hi[d]) / 2);
     viewR = 0; drawPos.forEach(p => { viewR = Math.max(viewR, Math.hypot(p[0] - viewC[0], p[1] - viewC[1], p[2] - viewC[2])); });
-    // conduction system drawing: lines from the AV node down the bundles,
-    // each lighting up along its length as the wave travels down it
-    const C = A.conduction, D = C.delays;
-    csSegs = [
-      { a: C.avPt, b: C.hisPt, node: A.AVN[0], off: 0, del: D.av },
-      { a: C.hisPt, b: C.lbStart, node: A.HIS, off: 0, del: D.his },
-      { a: C.hisPt, b: C.rbStart, node: A.HIS, off: 0, del: D.his },
-    ];
-    C.lb.forEach((e, k) => csSegs.push({ a: C.lbStart, b: e.p, node: A.LB, off: 0, del: D.lb[k] }));
-    if (C.rbSept) csSegs.push({ a: C.rbStart, b: C.rbSept.p, node: A.RB, off: 0, del: D.rb[0] });
-    if (C.rbSept && C.rbMod) csSegs.push({ a: C.rbSept.p, b: C.rbMod.p, node: A.RB, off: D.rb[0], del: Math.max(2, D.rb[1] - D.rb[0]) });
-    { let best = -1, bs = -1e9; A.pkVox.forEach(t => { if (A.sN[t] > bs) { bs = A.sN[t]; best = t; } }); csSegs.pkLabel = A.pos[best]; }
+    // conduction system drawing: the His bundle and bundle branches are
+    // chains of nodes, each step drawn in the colour of the node it reaches;
+    // the Purkinje network is drawn branch by branch
+    const C = A.conduction;
+    csSegs = { cab: [], pk: [], lab: {} };
+    for (const k in C.cables) {
+      const c = C.cables[k];
+      for (let j = 1; j < c.ids.length; j++) csSegs.cab.push({ a: c.pts[j - 1], b: c.pts[j], id: c.ids[j] });
+    }
+    for (let k = 0; k < C.pkEdges.length; k += 2) csSegs.pk.push(C.pkEdges[k] - A.N, C.pkEdges[k + 1] - A.N);
+    const midOf = pts => pts[Math.floor(pts.length / 2)], endOf = pts => pts[pts.length - 1];
+    csSegs.lab = {
+      his: midOf(C.cables.his.pts), lb: endOf(C.cables.lb.pts), rb: midOf(C.cables.rb.pts),
+      ant: endOf(C.cables.lbAnt.pts), post: endOf(C.cables.lbPost.pts), mod: midOf(C.cables.mod.pts),
+    };
+    { let best = -1, bs = -1e9; A.pkVox.forEach(t => { if (A.sN[t] > bs) { bs = A.sN[t]; best = t; } }); csSegs.lab.pk = A.pos[best]; }
     csSegs.slow = { a: C.spPt, b: C.avPt, node: A.SP[0], off: 0, del: 210 };
     LEADS.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = 'Lead ' + l; if (l === 'II') o.selected = true; $('stripLead').appendChild(o); });
     Object.keys(lab.RHYTHMS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = lab.RHYTHMS[k].name; $('rhythm').appendChild(o); });
@@ -446,32 +450,50 @@
     return eng.sinceAct(i, T) < 10 ? 2 : 1;              // 2 = wave arriving, 1 = depolarised
   }
   function drawCS(g, P, T) {
-    // Purkinje network: a dot for each site, grouped by colour
-    const groups = [[], [], []];
-    for (let q = 0; q < A.NPK; q++) {
-      const st = nodeState(A.N + q, T); if (st < 0) continue;
-      groups[st].push(P(A.pos[A.pkVox[q]]));
+    const COLS = [CS_REST, CS_ON, CS_FRONT];
+    // Purkinje network: each branch in the colour of the cell at its far end
+    const npk = A.NPK, sx = new Float32Array(npk), sy = new Float32Array(npk), st = new Int8Array(npk);
+    for (let q = 0; q < npk; q++) { const s = P(A.pos[A.pkVox[q]]); sx[q] = s[0]; sy[q] = s[1]; st[q] = nodeState(A.N + q, T); }
+    g.lineCap = 'round'; g.lineWidth = 1.6;
+    for (let c = 0; c < 3; c++) {
+      g.strokeStyle = COLS[c]; g.globalAlpha = c ? 0.95 : 0.6; g.beginPath();
+      const E = csSegs.pk;
+      for (let k = 0; k < E.length; k += 2) {
+        const a = E[k], b = E[k + 1]; if (st[a] < 0 || st[b] < 0) continue;
+        if (Math.max(st[a], st[b]) !== c) continue;
+        g.moveTo(sx[a], sy[a]); g.lineTo(sx[b], sy[b]);
+      }
+      g.stroke();
     }
-    [CS_REST, CS_ON, CS_FRONT].forEach((c, st) => {
-      g.fillStyle = c; g.globalAlpha = st ? 0.95 : 0.55; g.beginPath();
-      for (const q of groups[st]) g.rect(q[0] - 1.3, q[1] - 1.3, 2.6, 2.6);
-      g.fill();
+    g.globalAlpha = 1;
+    // slow pathway (only in the dual-pathway heart): lights up along its length
+    if (!eng.dead[A.SP[0]]) {
+      const sg = csSegs.slow, a = P(sg.a), b = P(sg.b);
+      g.strokeStyle = CS_REST; g.lineWidth = 3.5;
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      if (eng.vmAt(sg.node, T) > 0.1) {
+        const since = eng.sinceAct(sg.node, T);
+        if (since >= 0) {
+          const f = Math.min(1, since / sg.del);
+          g.strokeStyle = since < sg.del + 12 ? CS_FRONT : CS_ON; g.lineWidth = 4.5;
+          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); g.stroke();
+        }
+      }
+    }
+    // His bundle and bundle branches, step by step (grey dashes where blocked)
+    const groups = [[], [], [], []];
+    for (const sg of csSegs.cab) {
+      const c = eng.dead[sg.id] ? 3 : Math.max(0, nodeState(sg.id, T));
+      groups[c].push(P(sg.a), P(sg.b));
+    }
+    [CS_REST, CS_ON, CS_FRONT, '#666'].forEach((col, c) => {
+      if (!groups[c].length) return;
+      g.strokeStyle = col; g.lineWidth = c ? 4.5 : 3.5;
+      if (c === 3) g.setLineDash([4, 4]);
+      g.beginPath();
+      for (let k = 0; k < groups[c].length; k += 2) { g.moveTo(groups[c][k][0], groups[c][k][1]); g.lineTo(groups[c][k + 1][0], groups[c][k + 1][1]); }
+      g.stroke(); g.setLineDash([]);
     });
-    g.globalAlpha = 1; g.lineCap = 'round';
-    const segs = csSegs.slice(); if (!eng.dead[A.SP[0]]) segs.push(csSegs.slow);
-    for (const sg of segs) {
-      const a = P(sg.a), b = P(sg.b);
-      const blocked = eng.dead[sg.node];
-      g.strokeStyle = blocked ? '#666' : CS_REST; g.lineWidth = 3.5;
-      if (blocked) g.setLineDash([4, 4]);
-      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]);
-      if (blocked || eng.vmAt(sg.node, T) <= 0.1) continue;
-      const since = eng.sinceAct(sg.node, T) - sg.off;
-      if (since < 0) continue;
-      const f = Math.min(1, since / sg.del);
-      g.strokeStyle = since < sg.del + 12 ? CS_FRONT : CS_ON; g.lineWidth = 4.5;
-      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); g.stroke();
-    }
     // nodes
     const dot = (p, i, r) => {
       const q = P(p), st = nodeState(i, T);
@@ -479,7 +501,7 @@
       g.beginPath(); g.arc(q[0], q[1], r, 0, 2 * Math.PI); g.fill();
       g.strokeStyle = '#0b1220'; g.lineWidth = 1.5; g.stroke();
     };
-    const C = A.conduction;
+    const C = A.conduction, Lb = csSegs.lab;
     dot(A.pos[C.sa], C.sa, 7); dot(C.avPt, A.AVN[1], 6); dot(C.hisPt, A.HIS, 4.5);
     // labels
     g.font = '600 12px system-ui, sans-serif'; g.lineJoin = 'round';
@@ -489,12 +511,14 @@
     };
     lab(A.pos[C.sa], 'SA node', 10, -6);
     lab(C.avPt, 'AV node', -62, 16);
-    lab(C.hisPt, 'His bundle', 8, -8);
-    const mid = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-    if (C.lb.length) lab(mid(C.lbStart, C.lb[C.lb.length - 1].p, 0.5), 'Left bundle', 10, 0);
-    if (C.rbSept) lab(mid(C.rbStart, C.rbSept.p, 0.5), 'Right bundle', -86, 4);
+    lab(Lb.his, 'His bundle', 8, -8);
+    lab(Lb.lb, 'Left bundle', 8, 0);
+    lab(Lb.rb, 'Right bundle', -86, 4);
+    lab(Lb.ant, 'Anterior fascicle', 8, 4);
+    lab(Lb.post, 'Posterior fascicle', 8, 4);
+    lab(Lb.mod, 'Moderator band', -100, 4);
     if (!eng.dead[A.SP[0]]) lab(C.spPt, 'Slow pathway', -88, 4);
-    lab(csSegs.pkLabel, 'Purkinje fibres', -40, 22);
+    lab(Lb.pk, 'Purkinje fibres', -40, 22);
   }
 
   // ---------- loop
