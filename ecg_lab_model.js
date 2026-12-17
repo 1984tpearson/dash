@@ -311,6 +311,21 @@
     const rbMod = pkNear(add(add(mul(AX, sAt(0.55)), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] && !rvSeptal[t]);
     const rbSept = pkNear(add(mul(AX, sAt(0.55)), mul(RV, LV_OUT.b + 0.1)), t => rvEndo[t]);
 
+    // ---- where the conduction system sits, for drawing only (the model
+    // itself treats the AV node, His bundle and bundle branches as nodes)
+    const pkP = id => pos[pkVox[id - N]];
+    const sepMid = (LV_CAV.b + LV_OUT.b) / 2;
+    const hisPt = add(mul(AX, S_BASE + 0.35), mul(RV, sepMid));
+    const lbStart = add(mul(AX, S_BASE + 1.0), mul(RV, LV_CAV.b + 0.2));
+    const rbStart = add(mul(AX, S_BASE + 1.0), mul(RV, LV_OUT.b + 0.15));
+    const conduction = {
+      sa, avPt: pos[avVox], spPt: pos[spVox], hisPt, lbStart, rbStart,
+      lb: [lbSeptal, lbAnt, lbPost].filter(v => v >= 0).map(v => ({ id: v, p: pkP(v) })),
+      rbSept: rbSept >= 0 ? { id: rbSept, p: pkP(rbSept) } : null,
+      rbMod: rbMod >= 0 ? { id: rbMod, p: pkP(rbMod) } : null,
+      delays: { av: 70, his: 6, lb: LB_D, rb: RB_D },
+    };
+
     // ---- fibre direction of each ventricular cell (unit vector)
     const fib = new Float32Array(3 * N);
     for (let t = 0; t < N; t++) {
@@ -401,7 +416,7 @@
     const atrialRim = []; for (let t = 0; t < N; t++) if (comp[t] === 1 && S[t] > sMaxA - 0.25) atrialRim.push(t);
     const vessels = buildVessels(pos, comp, label, lo, inside, idx);
     return { N, NPK, M, pos, comp, kind, faceNb, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex,
-      sa, avVox, spVox, pvVox, ctiVox, fib, pkOf, pkVox, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim, elec: placeElectrodes(pos, comp) };
+      sa, avVox, spVox, pvVox, ctiVox, fib, pkOf, pkVox, conduction, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim, elec: placeElectrodes(pos, comp) };
   }
 
   // Great vessels, for the picture only: tubes kept as surface points outside
@@ -563,7 +578,7 @@
     const prevAct = new Float64Array(N).fill(-1e9), prevRep = new Float64Array(N).fill(-1e9);
     // the last few activations of each muscle cell, so the picture can be drawn
     // a little behind the simulation (in step with the ECG, which lags it)
-    const HN = 4, hAct0 = new Float64Array(N * HN).fill(-1e9), hRep0 = new Float64Array(N * HN).fill(-1e9), hIdx = new Uint8Array(N);
+    const HN = 4, hAct0 = new Float64Array(M * HN).fill(-1e9), hRep0 = new Float64Array(M * HN).fill(-1e9), hIdx = new Uint8Array(M);   // recent beats of every node (for display)
     const hAct = new Float32Array(N);                 // upstroke height of the latest firing
     const apdF = new Float32Array(M).fill(1);         // local APD factor
     const slow = new Float32Array(M).fill(1);         // local conduction slowing (1 = normal)
@@ -739,9 +754,9 @@
       }
       // no cell repolarises faster than about a third of its full duration
       if (apd < 0.35 * P.apd) apd = 0.35 * P.apd;
+      { const k = (hIdx[i] + 1) % HN; hIdx[i] = k; hAct0[i * HN + k] = t; hRep0[i * HN + k] = t + apd; }
       if (i < N) {
         prevAct[i] = lastAct[i]; prevRep[i] = lastRep[i];
-        { const k = (hIdx[i] + 1) % HN; hIdx[i] = k; hAct0[i * HN + k] = t; hRep0[i * HN + k] = t + apd; }
         // upstroke height: from wherever the cell had recovered to, up to the plateau
         const res = lastRep[i] > -1e8 ? 1 / (1 + Math.exp((t - lastRep[i]) / DOWN_TAU[k])) : 0;
         const h = 1 - res; hAct[i] = h;
@@ -885,7 +900,7 @@
       const ta = hAct0[i * HN + k], tr = hRep0[i * HN + k];
       if (ta < -1e8) return 0;
       const up = 1 / (1 + Math.exp(-(t - ta) / UP_S)), dn = 1 / (1 + Math.exp((t - tr) / DOWN_TAU[kind[i]]));
-      return up * dn * amp[i];
+      return up * dn * (i < N ? amp[i] : 1);
     }
     function sinceAct(i, t) { const k = slotAt(i, t); return k < 0 ? 1e9 : t - hAct0[i * HN + k]; }
 

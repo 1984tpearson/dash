@@ -100,7 +100,9 @@
         </div>
       </div>
       <canvas id="heart"></canvas>
+      <div class="seg" style="margin-top:8px"><button id="csBtn">Show conduction system</button></div>
       <div class="legend">
+        <span class="cs-only" hidden><i class="sw" style="background:#2ec4a6"></i>Conduction system</span>
         <span><i class="sw" style="background:#2b4a7a"></i>Resting</span>
         <span><i class="sw" style="background:#fff3a0"></i>Wave arriving</span>
         <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
@@ -108,7 +110,7 @@
         <span><i class="sw" style="background:#555"></i>Scar</span>
         <span><i class="sw" style="background:#a04656"></i><i class="sw" style="background:#6a5fa8"></i>Great vessels (for looks only)</span>
       </div>
-      <p class="hint">Drag to turn it. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws.</p>
+      <p class="hint">Drag to turn it. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches and Purkinje fibres light up as each beat passes through them.</p>
     </section>
 
     <section class="panel">
@@ -150,7 +152,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=3"></script>
+<script src="ecg_lab_model.js?v=4"></script>
 <script>
 (function () {
   'use strict';
@@ -168,6 +170,7 @@
   let speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
   let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
   let paperJob = 0;
+  let showCS = false, csSegs = [];
   const trail = [];
   const tmp = {};
 
@@ -195,6 +198,19 @@
     drawPos.forEach(p => { for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], p[d]); hi[d] = Math.max(hi[d], p[d]); } });
     viewC = [0, 1, 2].map(d => (lo[d] + hi[d]) / 2);
     viewR = 0; drawPos.forEach(p => { viewR = Math.max(viewR, Math.hypot(p[0] - viewC[0], p[1] - viewC[1], p[2] - viewC[2])); });
+    // conduction system drawing: lines from the AV node down the bundles,
+    // each lighting up along its length as the wave travels down it
+    const C = A.conduction, D = C.delays;
+    csSegs = [
+      { a: C.avPt, b: C.hisPt, node: A.AVN[0], off: 0, del: D.av },
+      { a: C.hisPt, b: C.lbStart, node: A.HIS, off: 0, del: D.his },
+      { a: C.hisPt, b: C.rbStart, node: A.HIS, off: 0, del: D.his },
+    ];
+    C.lb.forEach((e, k) => csSegs.push({ a: C.lbStart, b: e.p, node: A.LB, off: 0, del: D.lb[k] }));
+    if (C.rbSept) csSegs.push({ a: C.rbStart, b: C.rbSept.p, node: A.RB, off: 0, del: D.rb[0] });
+    if (C.rbSept && C.rbMod) csSegs.push({ a: C.rbSept.p, b: C.rbMod.p, node: A.RB, off: D.rb[0], del: Math.max(2, D.rb[1] - D.rb[0]) });
+    { let best = -1, bs = -1e9; A.pkVox.forEach(t => { if (A.sN[t] > bs) { bs = A.sN[t]; best = t; } }); csSegs.pkLabel = A.pos[best]; }
+    csSegs.slow = { a: C.spPt, b: C.avPt, node: A.SP[0], off: 0, del: 210 };
     LEADS.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = 'Lead ' + l; if (l === 'II') o.selected = true; $('stripLead').appendChild(o); });
     Object.keys(lab.RHYTHMS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = lab.RHYTHMS[k].name; $('rhythm').appendChild(o); });
     // calibrate the size of the heart-vector arrow on a normal beat
@@ -370,7 +386,7 @@
       let col;
       if (k >= nHeart) {
         col = A.vessels.kind[k - nHeart] === 0 ? '#a04656' : '#6a5fa8';
-        g.globalAlpha = 0.45 + 0.4 * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
+        g.globalAlpha = (showCS ? 0.12 : 0.45) + (showCS ? 0.08 : 0.4) * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
         g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
         continue;
       }
@@ -387,10 +403,11 @@
         }
         if (!isA && v > 0.4) vUp++;
       }
-      g.globalAlpha = 0.55 + 0.45 * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
+      g.globalAlpha = (showCS ? 0.13 : 0.55) + (showCS ? 0.1 : 0.45) * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
       g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
     }
     g.globalAlpha = 1;
+    if (showCS) drawCS(g, P, T);
     // heart vector and its loop
     const vv = eng.vecAt(Math.min(Math.floor(T), eng.outT - 1));
     const L = 6.5 / (vecMax || 1);
@@ -419,6 +436,64 @@
     else if (vUp > 0.05 * vCount) ph = 'Ventricles recovering (T wave)';
     else ph = 'Resting';
     g.fillStyle = '#e6ecf5'; g.font = '600 13px system-ui, sans-serif'; g.fillText(ph, 10, 20);
+  }
+
+  // ---------- conduction system overlay
+  const CS_REST = '#2ec4a6', CS_FRONT = '#fff3a0', CS_ON = '#ff8a3d';
+  function nodeState(i, T) {
+    const v = eng.vmAt(i, T); if (v < 0) return -1;      // blocked or cut
+    if (v <= 0.15) return 0;
+    return eng.sinceAct(i, T) < 10 ? 2 : 1;              // 2 = wave arriving, 1 = depolarised
+  }
+  function drawCS(g, P, T) {
+    // Purkinje network: a dot for each site, grouped by colour
+    const groups = [[], [], []];
+    for (let q = 0; q < A.NPK; q++) {
+      const st = nodeState(A.N + q, T); if (st < 0) continue;
+      groups[st].push(P(A.pos[A.pkVox[q]]));
+    }
+    [CS_REST, CS_ON, CS_FRONT].forEach((c, st) => {
+      g.fillStyle = c; g.globalAlpha = st ? 0.95 : 0.55; g.beginPath();
+      for (const q of groups[st]) g.rect(q[0] - 1.3, q[1] - 1.3, 2.6, 2.6);
+      g.fill();
+    });
+    g.globalAlpha = 1; g.lineCap = 'round';
+    const segs = csSegs.slice(); if (!eng.dead[A.SP[0]]) segs.push(csSegs.slow);
+    for (const sg of segs) {
+      const a = P(sg.a), b = P(sg.b);
+      const blocked = eng.dead[sg.node];
+      g.strokeStyle = blocked ? '#666' : CS_REST; g.lineWidth = 3.5;
+      if (blocked) g.setLineDash([4, 4]);
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]);
+      if (blocked || eng.vmAt(sg.node, T) <= 0.1) continue;
+      const since = eng.sinceAct(sg.node, T) - sg.off;
+      if (since < 0) continue;
+      const f = Math.min(1, since / sg.del);
+      g.strokeStyle = since < sg.del + 12 ? CS_FRONT : CS_ON; g.lineWidth = 4.5;
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); g.stroke();
+    }
+    // nodes
+    const dot = (p, i, r) => {
+      const q = P(p), st = nodeState(i, T);
+      g.fillStyle = st === 2 ? CS_FRONT : st === 1 ? CS_ON : st < 0 ? '#666' : CS_REST;
+      g.beginPath(); g.arc(q[0], q[1], r, 0, 2 * Math.PI); g.fill();
+      g.strokeStyle = '#0b1220'; g.lineWidth = 1.5; g.stroke();
+    };
+    const C = A.conduction;
+    dot(A.pos[C.sa], C.sa, 7); dot(C.avPt, A.AVN[1], 6); dot(C.hisPt, A.HIS, 4.5);
+    // labels
+    g.font = '600 12px system-ui, sans-serif'; g.lineJoin = 'round';
+    const lab = (p, t, dx, dy) => {
+      const q = P(p); g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 3.5;
+      g.strokeText(t, q[0] + dx, q[1] + dy); g.fillStyle = '#e6ecf5'; g.fillText(t, q[0] + dx, q[1] + dy);
+    };
+    lab(A.pos[C.sa], 'SA node', 10, -6);
+    lab(C.avPt, 'AV node', -62, 16);
+    lab(C.hisPt, 'His bundle', 8, -8);
+    if (C.lb.length) lab(C.lb[C.lb.length - 1].p, 'Left bundle', 8, 4);
+    if (C.rbMod) lab(C.rbMod.p, 'Right bundle', -40, 18);
+    if (!eng.dead[A.SP[0]]) lab(C.spPt, 'Slow pathway', -88, 4);
+    lab(csSegs.pkLabel, 'Purkinje fibres', -40, 22);
   }
 
   // ---------- loop
@@ -453,6 +528,12 @@
     else { speed = s; lastSpeed = s; $('pause').textContent = 'Pause'; }
     document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x.id !== 'pause' && +x.dataset.s === speed));
   }));
+  $('csBtn').addEventListener('click', () => {
+    showCS = !showCS;
+    $('csBtn').classList.toggle('on', showCS);
+    $('csBtn').textContent = showCS ? 'Hide conduction system' : 'Show conduction system';
+    document.querySelectorAll('.cs-only').forEach(e => { e.hidden = !showCS; });
+  });
   const hc = $('heart');
   hc.addEventListener('pointerdown', e => { dragging = true; autoRot = false; lastX = e.clientX; lastY = e.clientY; hc.setPointerCapture(e.pointerId); });
   hc.addEventListener('pointermove', e => { if (!dragging) return; yaw += (e.clientX - lastX) * 0.01; pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - lastY) * 0.01)); lastX = e.clientX; lastY = e.clientY; });
