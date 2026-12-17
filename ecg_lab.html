@@ -9,6 +9,7 @@
 <style>
   :root { --bg:#0b1220; --panel:#131c2e; --line:#24314a; --text:#e6ecf5; --muted:#8fa0bb; --accent:#4fc3f7; --mon:#39ff88; }
   * { box-sizing: border-box; }
+  a { color: var(--accent); }
   html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 1100px; margin: 0 auto; padding: 14px 12px 40px; }
   h1 { font-size: 20px; margin: 4px 0 2px; }
@@ -130,14 +131,18 @@
     <details>
       <summary>How this works, and what is simplified</summary>
       <ul>
-        <li>The heart is about 15,000 small cubes (2 mm). Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts. The Purkinje network joins the muscle only at scattered points, so the ventricles fill in from many sites inside out, the septum first from the left.</li>
+        <li>The heart's shape comes from a CT scan of a real healthy adult heart. Its chamber sizes, wall thickness, valve positions and the angle it sits at in the chest were measured and fitted with simple shapes, then built from about 21,000 small cubes (2.5 mm). The right ventricle's outflow tract rises to the pulmonary valve as it does in a real heart.</li>
+        <li>Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts. The Purkinje network joins the muscle only at scattered points, so the ventricles fill in from many sites inside out, the septum first from the left.</li>
+        <li>Ventricular muscle fibres wind round the heart in a spiral that turns through the wall, and a wave runs about 2.5 times faster along them than across them.</li>
         <li>Every cell follows a few rules. It fires when a wave reaches it after it has recovered. Its action potential is shorter if it has had little time to rest. A wave that arrives while it is still refractory stops there. The AV node slows more the sooner it is asked to conduct again.</li>
         <li>Cells reached later in a wave recover a little sooner, because coupled cells pull each other's recovery together. That makes the spread of recovery small and gives an upright, modest T wave.</li>
         <li>Wherever two touching cubes are at different voltages, current flows between them. The ECG is the sum of the electrical field of all of those little currents at each electrode.</li>
         <li>Pacemakers: the SA node, a junctional escape pacemaker (about 40/min) and a ventricular one (about 30/min). The slower ones are reset by every wave that reaches them, so they only show when faster ones stop.</li>
         <li><b>These come out of the rules on their own:</b> Wenckebach (the AV node takes longer each beat until one fails), the escape rhythm in complete heart block, the pause after a PVC, AV dissociation in VT, AV-nodal re-entry SVT (one early beat sets it circling through two AV-node pathways), the irregular ventricular rate in AF (the AV node filters the bombardment), and the re-entry in AF and VF.</li>
-        <li><b>These are partly set by hand:</b> Mobitz II is the His bundle failing every 4th beat by rule. VT is a single fast focus at 170/min. Atrial flutter is driven at 300/min from the low right atrium, because this heart is too small to hold the real circuit round the tricuspid valve, so its flutter waves are smaller than real ones. AF, SVT and VF are started by an early beat placed on purpose. The Wenckebach AV node's recovery time is set to suit the chosen rate.</li>
-        <li>Known gaps: V1's first upward wave is taller than usual and has a notch. RBBB comes out about 115 ms wide, a little narrow. VF is finer and more regular than coarse VF. The body is treated as an even conductor with no lungs or chest wall, and muscle fibre direction is ignored.</li>
+        <li><b>These are partly set by hand:</b> Mobitz II is the His bundle failing every 4th beat by rule. VT is a single fast focus at 170/min. Atrial flutter is driven at 300/min from the low right atrium rather than circling the tricuspid valve, so its flutter waves are smaller than real ones. AF, SVT and VF are started by an early beat placed on purpose. The Wenckebach AV node's recovery time is set to suit the chosen rate.</li>
+        <li>The electrodes sit on a chest of typical adult size built around the heart: V1 and V2 either side of the breastbone in the 4th space, V4 to V6 level with the apex, and the limb leads far away on the arms and leg.</li>
+        <li>Known gaps: V1's first upward wave is taller than usual. The axis sits a little to the left (lead I taller than II). Flutter waves are small. VF still shows an atrial rate because waves spread back into the atria. RBBB comes out about 115 ms wide, a little narrow. The body is treated as an even conductor with no lungs or chest wall.</li>
+        <li>Heart shape adapted from Rodero et al. 2021, "Linking statistical shape models and simulated function in the healthy adult human heart", PLoS Comput Biol (<a href="https://doi.org/10.1371/journal.pcbi.1008851">doi 10.1371/journal.pcbi.1008851</a>). Data: <a href="https://doi.org/10.5281/zenodo.4590294">zenodo 4590294</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changes made: one heart was measured and its chambers refitted as simple shapes at a coarser size; no mesh is copied.</li>
         <li>Training prototype only. Not for clinical use.</li>
       </ul>
     </details>
@@ -145,7 +150,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=2"></script>
+<script src="ecg_lab_model.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -357,7 +362,7 @@
       order.idx.sort((a, b) => order.depth[a] - order.depth[b]);
       order.yaw = yaw; order.pitch = pitch; order.w = w;
     }
-    const sz = Math.max(2, scale * 0.24);
+    const sz = Math.max(2, scale * (A.H || 0.2) * 1.2);
     const T = dispT;
     let aFront = 0, vFront = 0, vUp = 0, vCount = 0;
     for (let j = 0; j < n; j++) {

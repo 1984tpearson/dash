@@ -47,53 +47,73 @@
   const hash01 = n => { let x = (n | 0) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
   // ------------------------------------------------------------- anatomy
-  const H = 0.2;                                   // voxel size, cm
-  const AX = norm([0.45, -0.80, 0.25]);           // long axis, base -> apex
-  const RV = perpTo([-1, 0, 1.1], AX);            // towards the right ventricle (right + forwards)
+  const H = 0.25;                                  // voxel size, cm
+  // The shapes below were fitted to heart 01 of the healthy four-chamber CT
+  // meshes of Rodero et al. 2021 (doi 10.5281/zenodo.4590294, CC BY 4.0):
+  // simple ellipsoids placed, sized and angled to overlap that heart's
+  // chambers as closely as they can. Frame: x = patient's left, y = up,
+  // z = forwards, origin at the centre of the left ventricle, cm.
+  const AX = norm([0.5245, -0.6033, 0.6008]);     // long axis, base -> apex (mitral valve to apex in the CT heart)
+  const RV = norm([-0.756, -0.0054, 0.6546]);     // towards the right ventricle (right + forwards)
   const QV = cross(AX, RV);                        // third axis of the heart frame
-  const S_BASE = -1.8;                             // valve plane (s measured along AX)
-  const LV_OUT = { a: 4.8, b: 3.0 };
-  const LV_CAV = { a: 3.7, b: 1.8 };
-  const RV_C = 2.0, RV_S = -0.5;                   // RV centre offset (along RV, along AX)
-  const RV_OUT = { a: 4.1, bu: 3.0, bw: 3.5 };
-  const RV_CAV = { a: 3.65, bu: 2.55, bw: 3.05 };  // RV free wall about 4-5 mm
-  const BASE_C = mul(AX, -2.1);                    // centre of the valve plane
-  // Atria: ellipsoid shells behind and above the ventricles, left atrium most
-  // posterior. Semi-axes (x, y, z) in cm.
-  const RA_C = add(BASE_C, [-2.1, 0.9, -1.5]), RA_AX = [1.8, 2.3, 1.8];
-  const LA_C = add(BASE_C, [0.9, 0.8, -3.2]), LA_AX = [2.3, 1.6, 1.6];
-  const ATR_WALL = 0.4;
+  const S_BASE = -3.02;                            // valve plane (s measured along AX)
+  const LV_OUT = { a: 6.0, b: 3.76 };
+  const LV_CAV = { a: 4.9, b: 2.8 };
+  const RV_C = 4.2, RV_S = -1.33;                  // RV centre offset (along RV, along AX)
+  const RV_OUT = { a: 5.42, bu: 4.15, bw: 4.41 };
+  const RV_CAV = { a: 4.97, bu: 3.70, bw: 3.96 };  // RV free wall about 4.5 mm
+  // Landmarks measured on the CT heart (centres of the valve rings and of the
+  // veins where they join the atria)
+  const LM = {
+    MV: [-1.93, 1.89, -1.66], TV: [-5.64, 0.12, 1.43], AV: [-3.35, 3.57, 0.04], PV: [-2.49, 6.3, 2.02],
+    LAA: [-1.79, 5.61, -2.01], LSPV: [-3.32, 7.17, -2.45], LIPV: [-2.9, 4.84, -3.67],
+    RIPV: [-7.81, 4.03, -3.48], RSPV: [-7.83, 5.84, -2.02], SVC: [-8.09, 5.38, -0.11], IVC: [-8.41, -1.9, 0.94],
+  };
+  // Atria: ellipsoid shells above and behind the valve plane, left atrium
+  // most posterior. Semi-axes (x, y, z) in cm. (The right atrium's height is
+  // trimmed a little: the fit also took in the stumps of the caval veins.)
+  const RA_C = [-7.34, 1.2, 0.59], RA_AX = [2.63, 4.0, 3.65];
+  const LA_C = [-4.66, 4.29, -2.45], LA_AX = [4.09, 3.47, 1.66];
+  const ATR_WALL = 0.5;
   const inBlob = (p, c, ax, shrink) => {
     const d = sub(p, c); let q = 0;
     for (let k = 0; k < 3; k++) { const a = ax[k] - shrink; q += (d[k] * d[k]) / (a * a); }
     return q <= 1;
   };
+  // Right ventricular outflow tract: the muscular funnel from the right
+  // ventricle up to the pulmonary valve, which sits above the valve plane.
+  const RVOT_A = add(LM.PV, [-0.9, -3.4, 0.6]), RVOT_B = LM.PV, RVOT_R = 1.35, RVOT_WALL = 0.45;
+  const segT = (p, a, b) => { const ab = sub(b, a); return Math.max(0, Math.min(1, dot(sub(p, a), ab) / dot(ab, ab))); };
+  const segD = (p, a, b) => len(sub(p, add(a, mul(sub(b, a), segT(p, a, b)))));
 
-  // Electrode positions (cm). With no torso boundary in this model the limb
-  // electrodes sit at an "effective" distance where the limbs join the trunk.
-  const ELECTRODES = {
-    RA: [-11, 7, -1], LA: [10, 7, -1], LL: [2, -11, 0],
-    V1: [-6.0, -1.5, 8.5], V2: [-0.5, -1.5, 9.0], V3: [3.2, -3.0, 8.8],
-    V4: [7.0, -4.5, 7.6], V5: [11.5, -4.5, 3.5], V6: [13.5, -4.5, -1.5],
-  };
-  const CHEST_SCALE = 0.8;
-  const epos = e => e[0] === 'V' ? ELECTRODES[e].map(v => v * CHEST_SCALE) : ELECTRODES[e];
+  // Fibre direction in the ventricular wall: the fibres wind as a helix whose
+  // angle turns from about +80 degrees at the inner wall to -60 at the outer
+  // wall (rule checked against the fibre field that comes with the CT heart).
+  const HELIX_ENDO = 80, HELIX_SPAN = 140;
+
+  // Electrodes are placed on a chest of typical adult size built around the
+  // heart (see placeElectrodes): the midline sits 5 cm to the right of the
+  // left ventricle's centre, the left atrium lying just in front of the spine.
+  const MID_X = -5.0;
+  const CHEST_GAP = 5, LIMB_R = 20, CHEST_W = 17;
   const ENAMES = ['RA', 'LA', 'LL', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   const NCH = 12;                                  // 9 electrodes + 3 heart-vector components
 
   // ------------------------------------------------------------ physiology
-  // Speeds in cm/ms. Ventricular muscle is about 0.5 m/s along fibres and
-  // 0.2 m/s across them; with fibre direction left out, one in-between speed.
-  const CV_ATRIA = 0.085, CV_MYO = 0.027;
+  // Speeds in cm/ms. Ventricular muscle conducts about 2.5 times faster
+  // along its fibres than across them.
+  const CV_ATRIA = 0.1, CV_LONG = 0.045, CV_TRANS = 0.018;
   // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
   // endocardium, so the wave spreads over the inner surface more slowly.
-  const CV_PK = 0.25;
+  const CV_PK = 0.35;
   const PMJ_FRACTION = 0.35;       // share of Purkinje sites that join the muscle
   const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 12, PMJ_RETRO_FRACTION = 0.35;
+  const RVS_PK = 0.3, RVOT_PK = -0.4, RB_D = [20, 24], LB_D = [4, 5, 5];
   const PK_TOP = 0.05;             // Purkinje covers the inner wall below this fraction from base to apex
-  // Atrial walls are 2-3 mm thick, thinner than the voxel shell built here.
-  const ATRIAL_WALL_FRACTION = 0.6;
+  // Atrial walls are about 2 mm thick (1.8 mm in the CT heart), thinner than
+  // the 5 mm voxel shell built here, so their currents are scaled down.
+  const ATRIAL_WALL_FRACTION = 0.36;
 
   // node kinds
   const K_ATR = 0, K_VEN = 1, K_PK = 2, K_AVN = 3, K_HIS = 4;
@@ -132,13 +152,16 @@
     const rs = s - RV_S, ru = u - RV_C;
     const rvOut = inEll3(rs, ru, w, RV_OUT.a, RV_OUT.bu, RV_OUT.bw);
     const rvCav = inEll3(rs, ru, w, RV_CAV.a, RV_CAV.bu, RV_CAV.bw);
+    const ot = segT(p, RVOT_A, RVOT_B), od = ot < 0.999 ? segD(p, RVOT_A, RVOT_B) : 1e9;
     if (s >= S_BASE) {
       if (lvCav) return 3;                        // LV blood
       if (lvOut) return 2;                        // LV muscle (incl. septum)
-      if (rvCav) return 4;                        // RV blood
-      if (rvOut) return 2;                        // RV muscle
+      if (rvCav || od <= RVOT_R - RVOT_WALL) return 4;   // RV blood
+      if (rvOut || od <= RVOT_R) return 2;        // RV muscle
       return 0;
     }
+    if (od <= RVOT_R - RVOT_WALL) return 4;       // outflow tract above the valve plane
+    if (od <= RVOT_R) return 2;
     // a thin insulating gap (the fibrous ring) separates atria from ventricles
     if (s < S_BASE - 0.35) {
       if (inBlob(p, RA_C, RA_AX, ATR_WALL) || inBlob(p, LA_C, LA_AX, ATR_WALL)) return 5; // atrial blood
@@ -185,18 +208,23 @@
 
   // ------------------------------------------------------------ build heart
   function buildAnatomy() {
-    const lo = -9, hi = 9, n = Math.round((hi - lo) / H) + 1;
-    const idx = (i, j, k) => (i * n + j) * n + k;
-    const label = new Uint8Array(n * n * n);
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
-      label[idx(i, j, k)] = classify([lo + i * H, lo + j * H, lo + k * H]);
+    // grid box around the heart (cm; corners on multiples of the voxel size)
+    const lo = [-11, -5.75, -5.25], nn = [68, 63, 57];
+    const idx = (i, j, k) => (i * nn[1] + j) * nn[2] + k;
+    const inside = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nn[0] && j < nn[1] && k < nn[2];
+    const at = (i, j, k) => [+(lo[0] + i * H).toFixed(2), +(lo[1] + j * H).toFixed(2), +(lo[2] + k * H).toFixed(2)];
+    const label = new Uint8Array(nn[0] * nn[1] * nn[2]);
+    for (let i = 0; i < nn[0]; i++) for (let j = 0; j < nn[1]; j++) for (let k = 0; k < nn[2]; k++) {
+      label[idx(i, j, k)] = classify(at(i, j, k));
     }
-    const map = new Int32Array(n * n * n).fill(-1);
+    const map = new Int32Array(label.length).fill(-1);
     const pos = [], comp = [], gi = [];
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+    for (let i = 0; i < nn[0]; i++) for (let j = 0; j < nn[1]; j++) for (let k = 0; k < nn[2]; k++) {
       const L = label[idx(i, j, k)];
-      if (L === 1 || L === 2) { map[idx(i, j, k)] = pos.length; pos.push([lo + i * H, lo + j * H, lo + k * H]); comp.push(L); gi.push([i, j, k]); }
+      if (L === 1 || L === 2) { map[idx(i, j, k)] = pos.length; pos.push(at(i, j, k)); comp.push(L); gi.push([i, j, k]); }
     }
+    // the box must hold the whole heart with a free layer all round
+    for (const [i, j, k] of gi) if (i < 1 || j < 1 || k < 1 || i > nn[0] - 2 || j > nn[1] - 2 || k > nn[2] - 2) throw new Error('heart touches the edge of the grid');
     const N = pos.length;                          // muscle voxels: nodes 0 .. N-1
     const nb = new Array(N), faceNb = new Array(N);
     const lvEndo = new Uint8Array(N), rvEndo = new Uint8Array(N), epi = new Uint8Array(N);
@@ -205,7 +233,7 @@
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) {
         if (!di && !dj && !dk) continue;
         const ii = i + di, jj = j + dj, kk = k + dk;
-        if (ii < 0 || jj < 0 || kk < 0 || ii >= n || jj >= n || kk >= n) continue;
+        if (!inside(ii, jj, kk)) continue;
         const g = idx(ii, jj, kk); const m = map[g];
         const face = Math.abs(di) + Math.abs(dj) + Math.abs(dk) === 1;
         if (m >= 0 && comp[m] === comp[t]) list.push(m, H * Math.sqrt(di * di + dj * dj + dk * dk));
@@ -241,19 +269,25 @@
     // ---- landmarks
     const nearest = (pt, pred) => { let best = -1, bd = 1e9; for (let t = 0; t < N; t++) { if (!pred(t)) continue; const d = len(sub(pos[t], pt)); if (d < bd) { bd = d; best = t; } } return best; };
     const isRAt = t => comp[t] === 1 && inBlob(pos[t], RA_C, RA_AX, 0) && !inBlob(pos[t], LA_C, LA_AX, 0);
-    let sa = -1, best = -1e9;
-    for (let t = 0; t < N; t++) if (isRAt(t)) { const sc = pos[t][1] - 0.5 * pos[t][0] - 0.2 * pos[t][2]; if (sc > best) { best = sc; sa = t; } }
-    const avVox = nearest(add(BASE_C, [-0.7, 0.35, -0.3]), t => comp[t] === 1);
-    // atrial site near the slow pathway (low septum, near the coronary sinus)
-    const spVox = nearest(add(BASE_C, [-1.1, -0.1, -0.9]), t => comp[t] === 1);
+    // sinus node: where the superior vena cava joins the right atrium
+    const sa = nearest(LM.SVC, isRAt);
+    // AV node: low in the atrial septum, at the apex of the triangle of Koch,
+    // between the tricuspid and mitral rings
+    const avPt = add(LM.TV, mul(sub(LM.MV, LM.TV), 0.3));
+    const avVox = nearest(avPt, t => comp[t] === 1);
+    // atrial site of the slow pathway: 1.2 cm from the AV node towards the
+    // inferior vena cava, by the coronary sinus
+    const spVox = nearest(add(avPt, mul(norm(sub(LM.IVC, avPt)), 1.2)), t => comp[t] === 1);
     // a pulmonary vein sleeve site, left upper vein (drives AF)
-    const pvVox = nearest(add(LA_C, [1.6, 0.8, -1.2]), t => comp[t] === 1);
+    const pvVox = nearest(LM.LSPV, t => comp[t] === 1 && !isRAt(t));
+    // flutter exit: the isthmus between the inferior vena cava and the tricuspid ring
+    const ctiVox = nearest(mul(add(LM.TV, LM.IVC), 0.5), isRAt);
 
     // ---- Purkinje network: one node per covered inner-wall voxel
     const pkOf = new Int32Array(N).fill(-1); const pkVox = [];
     for (let t = 0; t < N; t++) {
-      if (sN[t] < PK_TOP) continue;
-      if (lvEndo[t] || (rvEndo[t] && (!rvSeptal[t] || sN[t] > 0.55))) { pkOf[t] = N + pkVox.length; pkVox.push(t); }
+      if (sN[t] < PK_TOP && !(rvEndo[t] && sN[t] >= RVOT_PK)) continue;
+      if (lvEndo[t] || (rvEndo[t] && (!rvSeptal[t] || sN[t] > RVS_PK))) { pkOf[t] = N + pkVox.length; pkVox.push(t); }
     }
     const NPK = pkVox.length;
     // special nodes after the Purkinje nodes
@@ -270,18 +304,46 @@
 
     // entry sites of the bundle branches into the Purkinje network
     const pkNear = (pt, pred) => { const v = nearest(pt, t => pkOf[t] >= 0 && pred(t)); return v >= 0 ? pkOf[v] : -1; };
-    const lbSeptal = pkNear(add(mul(AX, 0.2), mul(RV, LV_CAV.b)), t => lvEndo[t]);
-    const lbAnt = pkNear(add(mul(AX, 1.4), mul(perpTo([0, 0.3, 1], AX), LV_CAV.b)), t => lvEndo[t]);
-    const lbPost = pkNear(add(mul(AX, 1.4), mul(perpTo([0, -1, -0.6], AX), LV_CAV.b)), t => lvEndo[t]);
-    const rbMod = pkNear(add(add(mul(AX, 1.6), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] && !rvSeptal[t]);
-    const rbSept = pkNear(add(mul(AX, 1.9), mul(RV, LV_OUT.b + 0.1)), t => rvEndo[t]);
+    const sAt = f => S_BASE + f * (sApex - S_BASE);     // level, as a fraction from base to apex
+    const lbSeptal = pkNear(add(mul(AX, sAt(0.3)), mul(RV, LV_CAV.b)), t => lvEndo[t]);
+    const lbAnt = pkNear(add(mul(AX, sAt(0.48)), mul(perpTo([0, 0.3, 1], AX), LV_CAV.b)), t => lvEndo[t]);
+    const lbPost = pkNear(add(mul(AX, sAt(0.48)), mul(perpTo([0, -1, -0.6], AX), LV_CAV.b)), t => lvEndo[t]);
+    const rbMod = pkNear(add(add(mul(AX, sAt(0.55)), mul(RV, RV_C + RV_CAV.bu)), mul(QV, 0.6)), t => rvEndo[t] && !rvSeptal[t]);
+    const rbSept = pkNear(add(mul(AX, sAt(0.55)), mul(RV, LV_OUT.b + 0.1)), t => rvEndo[t]);
+
+    // ---- fibre direction of each ventricular cell (unit vector)
+    const fib = new Float32Array(3 * N);
+    for (let t = 0; t < N; t++) {
+      if (comp[t] !== 2) continue;
+      const r = sub(pos[t], mul(AX, S[t])); const rl = len(r);
+      const rad = rl > 1e-6 ? mul(r, 1 / rl) : QV;
+      const circ = cross(AX, rad);
+      const al = (HELIX_ENDO - HELIX_SPAN * tf[t]) * Math.PI / 180;
+      let f = add(mul(circ, Math.cos(al)), mul(AX, Math.sin(al)));
+      // in the outflow tract above the valve plane the fibres run along the funnel
+      if (S[t] < S_BASE + 0.3 && segT(pos[t], RVOT_A, RVOT_B) < 0.999 && segD(pos[t], RVOT_A, RVOT_B) <= RVOT_R + 0.1) f = norm(sub(RVOT_B, RVOT_A));
+      fib[3 * t] = f[0]; fib[3 * t + 1] = f[1]; fib[3 * t + 2] = f[2];
+    }
 
     // ---- edges (adjacency lists: [to, baseDelayMs, flags])
     const adj = Array.from({ length: M }, () => []);
     const link = (a, b, d, f) => { adj[a].push(b, d, f || 0); };
+    // Ventricular muscle conducts faster along the fibres than across them:
+    // a step's delay depends on its angle to the fibre (mean of both cells).
     for (let t = 0; t < N; t++) {
-      const v = comp[t] === 1 ? CV_ATRIA : CV_MYO, L = nb[t];
-      for (let q = 0; q < L.length; q += 2) link(t, L[q], L[q + 1] / v);
+      const L = nb[t];
+      if (comp[t] === 1) { for (let q = 0; q < L.length; q += 2) link(t, L[q], L[q + 1] / CV_ATRIA); continue; }
+      const p = pos[t];
+      for (let q = 0; q < L.length; q += 2) {
+        const m = L[q], d = L[q + 1];
+        let fx = fib[3 * m], fy = fib[3 * m + 1], fz = fib[3 * m + 2];
+        if (fx * fib[3 * t] + fy * fib[3 * t + 1] + fz * fib[3 * t + 2] < 0) { fx = -fx; fy = -fy; fz = -fz; }
+        fx += fib[3 * t]; fy += fib[3 * t + 1]; fz += fib[3 * t + 2];
+        const fl = Math.hypot(fx, fy, fz) || 1;
+        const c = ((pos[m][0] - p[0]) * fx + (pos[m][1] - p[1]) * fy + (pos[m][2] - p[2]) * fz) / (d * fl);
+        const c2 = c * c;
+        link(t, m, d * Math.sqrt(c2 / (CV_LONG * CV_LONG) + (1 - c2) / (CV_TRANS * CV_TRANS)));
+      }
     }
     for (let q = 0; q < NPK; q++) {
       const t = pkVox[q], a = N + q, L = nb[t];
@@ -306,9 +368,9 @@
     link(HIS, LB, 6); link(LB, HIS, 6);
     link(HIS, RB, 6); link(RB, HIS, 6);
     const lbHop = (to, d) => { if (to >= 0) { link(LB, to, d); link(to, LB, d); } };
-    lbHop(lbSeptal, 4); lbHop(lbAnt, 9); lbHop(lbPost, 9);
+    lbHop(lbSeptal, LB_D[0]); lbHop(lbAnt, LB_D[1]); lbHop(lbPost, LB_D[2]);
     const rbHop = (to, d) => { if (to >= 0) { link(RB, to, d); link(to, RB, d); } };
-    rbHop(rbSept, 20); rbHop(rbMod, 24);
+    rbHop(rbSept, RB_D[0]); rbHop(rbMod, RB_D[1]);
 
     // CSR form for speed
     const eStart = new Int32Array(M + 1); let ne = 0;
@@ -328,7 +390,7 @@
       const [i, j, k] = gi[t]; const L = [];
       for (const [di, dj, dk, w] of sten) {
         const ii = i + di, jj = j + dj, kk = k + dk;
-        if (ii < 0 || jj < 0 || kk < 0 || ii >= n || jj >= n || kk >= n) continue;
+        if (!inside(ii, jj, kk)) continue;
         const m = map[idx(ii, jj, kk)]; if (m >= 0 && comp[m] === comp[t]) L.push(m, w);
       }
       smoothNb[t] = L;
@@ -337,31 +399,29 @@
     // atrial cells on the edge of the valve ring (next to the insulating gap)
     let sMaxA = -1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) sMaxA = Math.max(sMaxA, S[t]);
     const atrialRim = []; for (let t = 0; t < N; t++) if (comp[t] === 1 && S[t] > sMaxA - 0.25) atrialRim.push(t);
-    const vessels = buildVessels(pos, comp, label, lo, n, idx);
+    const vessels = buildVessels(pos, comp, label, lo, inside, idx);
     return { N, NPK, M, pos, comp, kind, faceNb, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex,
-      sa, avVox, spVox, pvVox, pkOf, pkVox, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim };
+      sa, avVox, spVox, pvVox, ctiVox, fib, pkOf, pkVox, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim, elec: placeElectrodes(pos, comp) };
   }
 
   // Great vessels, for the picture only: tubes kept as surface points outside
   // the heart. kind 0 = oxygenated (aorta, pulmonary veins), 1 = deoxygenated.
-  function buildVessels(pos, comp, label, lo, n, idx) {
-    let outlet = null, bs = -1e9;
-    for (let t = 0; t < pos.length; t++) {
-      if (comp[t] !== 2 || heartCoords(pos[t]).u < LV_OUT.b) continue;
-      const sc = pos[t][1] + 0.4 * pos[t][2]; if (sc > bs) { bs = sc; outlet = pos[t]; }
-    }
-    const B = BASE_C, P0 = add(outlet, [0.2, 0.4, -0.2]), P1 = add(P0, [1.0, 2.0, -1.3]);
+  function buildVessels(pos, comp, label, lo, inside, idx) {
     const tubes = [
-      { kind: 0, r: 1.25, pts: [add(B, [0.3, 0.2, 0.4]), add(B, [-0.5, 2.6, 0.7]), add(B, [0.1, 4.3, -0.5]), add(B, [1.5, 4.2, -2.6]), add(B, [2.0, 2.0, -4.5]), add(B, [2.0, -5.5, -4.7])] },
-      { kind: 1, r: 1.1, pts: [P0, P1] },
-      { kind: 1, r: 0.8, pts: [P1, add(P1, [2.4, 0.2, -1.6])] },
-      { kind: 1, r: 0.8, pts: [P1, add(P1, [-1.2, -0.1, -1.8]), add(P1, [-4.3, -0.2, -2.0])] },
-      { kind: 1, r: 0.9, pts: [add(RA_C, [0.2, 1.6, 0.4]), add(RA_C, [0.2, 6.0, 0.6])] },
-      { kind: 1, r: 1.0, pts: [add(RA_C, [0.1, -1.6, -0.2]), add(RA_C, [0.3, -4.8, -0.6])] },
+      // aorta: up from the aortic valve, arching back over the left atrium and down beside the spine
+      { kind: 0, r: 1.35, pts: [LM.AV, [-3.8, 7.3, 0.4], [-3.0, 9.0, -2.0], [-2.4, 8.0, -4.9], [-2.4, -5.5, -5.2]] },
+      // pulmonary trunk and its two branches
+      { kind: 1, r: 1.2, pts: [LM.PV, [-1.9, 8.0, 0.2]] },
+      { kind: 1, r: 0.85, pts: [[-1.9, 8.0, 0.2], [0.4, 8.1, -1.6], [1.6, 7.8, -2.6]] },
+      { kind: 1, r: 0.85, pts: [[-1.9, 8.0, 0.2], [-4.6, 7.8, -1.6], [-8.4, 7.6, -2.2]] },
+      // superior and inferior venae cavae
+      { kind: 1, r: 1.0, pts: [LM.SVC, [-8.0, 10.6, -0.3]] },
+      { kind: 1, r: 1.1, pts: [LM.IVC, [-7.2, -6.0, -0.2]] },
     ];
-    for (const sx of [-1, 1]) for (const sy of [-0.6, 0.6]) {
-      const a = add(LA_C, [sx * 1.6, sy, -0.6]);
-      tubes.push({ kind: 0, r: 0.5, pts: [a, add(a, [sx * 1.6, sy * 0.6, -1.0])] });
+    // pulmonary veins, leaving the left atrium outwards and backwards
+    for (const v of [LM.LSPV, LM.LIPV, LM.RIPV, LM.RSPV]) {
+      const d = norm(add(sub(v, LA_C), [0, 0, -1.5]));
+      tubes.push({ kind: 0, r: 0.6, pts: [v, add(v, mul(d, 2.0))] });
     }
     const segDist = (p, a, b) => {
       const ab = sub(b, a), ap = sub(p, a); const L2 = dot(ab, ab);
@@ -379,13 +439,44 @@
             for (let z = Math.ceil(mn[2] / step) * step; z <= mx[2]; z += step) {
               const p = [x, y, z], d = segDist(p, a, b);
               if (d > tb.r || d < tb.r - step) continue;
-              const i = Math.round((x - lo) / H), j = Math.round((y - lo) / H), k = Math.round((z - lo) / H);
-              if (i >= 0 && j >= 0 && k >= 0 && i < n && j < n && k < n && label[idx(i, j, k)] !== 0) continue;
+              const i = Math.round((x - lo[0]) / H), j = Math.round((y - lo[1]) / H), k = Math.round((z - lo[2]) / H);
+              if (inside(i, j, k) && label[idx(i, j, k)] !== 0) continue;
               out.push(p); kinds.push(tb.kind);
             }
       }
     }
     return { pos: out, kind: kinds };
+  }
+
+  // ------------------------------------------------------------ electrodes
+  // The model has no torso, so the electrodes are placed where they sit on a
+  // chest of typical adult size around this heart: the front of the chest
+  // 2.5 cm in front of the heart's most forward point, the chest an ellipse
+  // 30 cm wide and 22 cm deep, V4 in the midclavicular line at the level of
+  // the apex, V1 and V2 one rib space higher beside the sternum, V5 and V6 at
+  // V4's level in the anterior and mid axillary lines. With no boundary in
+  // the model, the limb electrodes sit at an "effective" distance where the
+  // limbs join the trunk.
+  function placeElectrodes(pos, comp) {
+    let zf = -1e9, apex = null, sMax = -1e9;
+    for (let t = 0; t < pos.length; t++) {
+      if (comp[t] !== 2) continue;
+      zf = Math.max(zf, pos[t][2]);
+      const s = dot(pos[t], AX); if (s > sMax) { sMax = s; apex = pos[t]; }
+    }
+    const A_LAT = CHEST_W, A_AP = 11, zc = zf + CHEST_GAP - A_AP;
+    const skin = (dx, y) => [MID_X + dx, y, zc + A_AP * Math.sqrt(Math.max(0, 1 - (dx / A_LAT) * (dx / A_LAT)))];
+    const y4 = apex[1], y12 = y4 + 3;
+    const V2 = skin(2.5, y12), V4 = skin(0.6 * A_LAT, y4);
+    // limb electrodes: Einthoven's triangle around the ventricles' centre
+    const c = [0, 0, 0]; let nv = 0;
+    for (let t = 0; t < pos.length; t++) if (comp[t] === 2) { for (let k = 0; k < 3; k++) c[k] += pos[t][k]; nv++; }
+    for (let k = 0; k < 3; k++) c[k] /= nv;
+    return {
+      RA: add(c, [-0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LA: add(c, [0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LL: add(c, [0, -LIMB_R, 0]),
+      V1: skin(-2.5, y12), V2, V3: skin((2.5 + 0.6 * A_LAT) / 2, (y12 + y4) / 2), V4,
+      V5: skin(0.85 * A_LAT, y4), V6: skin(A_LAT, y4),
+    };
   }
 
   // ------------------------------------------------------ electrode weights
@@ -397,7 +488,7 @@
   function buildWeights(A, dead) {
     const { N, pos, faceNb } = A;
     const W = []; for (let c = 0; c < NCH; c++) W.push(new Float32Array(N));
-    const ep = ENAMES.map(epos);
+    const ep = ENAMES.map(e => A.elec[e]);
     for (let i = 0; i < N; i++) {
       const f = faceNb[i];
       for (let q = 0; q < f.length; q += 2) {
@@ -592,9 +683,7 @@
       // the circuit's exit point, low in the right atrium by the septum, is
       // driven at the circuit's rate: the atria are then activated upward from
       // there every 200 ms, which gives the saw-tooth in the inferior leads.
-      let best = -1, bs = 1e9;
-      for (const t of A.atrialRim) { const p = A.pos[t]; if (!inBlob(p, RA_C, RA_AX, 0)) continue; const d = len(sub(p, LA_C)) + p[1] * 0.5; if (d < bs) { bs = d; best = t; } }
-      addPM(best, 200, { next: 400 });
+      addPM(A.ctiVox, 200, { next: 400 });
     }
     // starting manoeuvres for re-entry (a premature beat), the way these
     // rhythms start in real hearts
@@ -627,7 +716,7 @@
     const heap = new Heap();
     const finQ = []; let finHead = 0;                   // cells waiting to settle recovery (FIFO)
     let simT = 0;
-    const ventLog = [], atrLog = [];
+    const ventLog = [], atrLog = [], refLog = [];   // refLog: one atrial cell, for the atrial rate when waves overlap
     let hisCount = 0;
     let waveStart = -1e9, lastVentFire = -1e9;      // start of the current ventricular wave
 
@@ -660,7 +749,7 @@
         binAdd(upB, t, i, a);
         if (k === K_VEN) { const s = -PLATEAU_DROP * a / apd; const ti = Math.floor(t) & RM; for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] += w; } }
         finQ.push(i, t, apd);
-        if (k === K_VEN) ventLog.push(t); else atrLog.push(t);
+        if (k === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
       }
       lastAct[i] = t; trP[i] = t + apd; lastRep[i] = t + apd; refEnd[i] = t + apd + P.margin + erpX[i];
       pend[i] = Infinity;
@@ -752,6 +841,7 @@
       while (outT <= simT - LAG) { step(outT); outT++; }
       if (ventLog.length > 200000) { ventLog.splice(0, 100000); }
       if (atrLog.length > 200000) { atrLog.splice(0, 100000); }
+      if (refLog.length > 2000) { refLog.splice(0, 1000); }
     }
 
     function step(t) {
@@ -800,7 +890,7 @@
     function sinceAct(i, t) { const k = slotAt(i, t); return k < 0 ? 1e9 : t - hAct0[i * HN + k]; }
 
     return {
-      rhythm, rate, advance, leadsAt, vecAt, vmAt, sinceAct, dead, amp, ventLog, atrLog, infZone, LAG,
+      rhythm, rate, advance, leadsAt, vecAt, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG,
       get simT() { return simT; }, get outT() { return outT; },
     };
   }
@@ -835,6 +925,12 @@
     const res = { vRate: 0, aRate: 0, PR: null, QRS: null, QT: null, QTc: null, axis: null, regular: true, chaotic: false };
     const rateOf = gs => { if (gs.length < 2) return 0; const span = gs[gs.length - 1][0] - gs[0][0]; return Math.round(60000 * (gs.length - 1) / span); };
     res.vRate = rateOf(vIn); res.aRate = rateOf(aIn);
+    // when one atrial wave runs into the next (flutter in a large atrium) the
+    // waves can't be told apart; count them at a single atrial cell instead
+    if (aIn.some(g => g[1] - g[0] > 250) || (!aIn.length && E.refLog.length)) {
+      const r = E.refLog.filter(t => t >= warmMs && t < warmMs + durMs).map(t => [t]);
+      res.aRate = rateOf(r);
+    }
     const longest = vIn.reduce((m, g) => Math.max(m, g[1] - g[0]), 0);
     if (!vIn.length) return res;
     if (longest > 200) { res.chaotic = true; return res; }
@@ -873,7 +969,7 @@
     let mx = 0; for (let t = m.q0; t <= m.q1 + 10; t++) mx = Math.max(mx, Math.abs(rec.leads.II[t]));
     gainRef.gain = 1.1 / mx;
     return {
-      anatomy: A, LEADS, ELECTRODES, RHYTHMS, AX, RV,
+      anatomy: A, LEADS, ELECTRODES: A.elec, RHYTHMS, AX, RV,
       get gain() { return gainRef.gain; },
       engine: sc => makeEngine(A, gainRef, sc),
       record: (sc, warmMs, durMs) => recordLeads(A, gainRef, sc, warmMs, durMs),
@@ -881,6 +977,6 @@
     };
   }
 
-  const api = { create, LEADS, ELECTRODES, RHYTHMS };
+  const api = { create, LEADS, RHYTHMS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ECGLabModel = api;
 })(typeof window !== 'undefined' ? window : this);
