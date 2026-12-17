@@ -16,6 +16,7 @@
 // ============================================================
 (function () {
   'use strict';
+  var _navScriptSrc = (document.currentScript && document.currentScript.src) || '';
 
   var SUPABASE_URL = 'https://befsjenbaruxqrntuhpn.supabase.co';
   var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlZnNqZW5iYXJ1eHFybnR1aHBuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2MjA5MjAsImV4cCI6MjA4ODE5NjkyMH0.hOFFbIvd1wAgu-QyghupQ-7ttSpg7sxz_UsJbXyXztA';
@@ -713,6 +714,7 @@
           '<a class="avnav-link" id="avnav-practise-link" href="sim_selftest.html" style="display:none">Practise a case</a>' +
           '<a class="avnav-link" id="avnav-join-link" href="sim_patient.html" style="display:none">Join a session</a>' +
           '<a class="avnav-link" href="about.html">About DASH</a>' +
+          '<div class="avnav-link" id="avnav-fs-link" data-dash-fs-hide-in-app onclick="AVNav.toggleFullscreen()"><span data-dash-fs-text>Full screen</span></div>' +
         '</div>' +
         '<div class="avnav-links" id="avnav-guest-notice" style="display:none">' +
           '<div style="padding:12px 16px;font-size:12px;color:var(--grey);line-height:1.5">Browsing as a guest — view only. Sign in with Google to save, rate, or generate content.</div>' +
@@ -772,6 +774,7 @@
     document.getElementById('avnav-settings-modal').addEventListener('click', function (e) {
       if (e.target === e.currentTarget) AVNav.closeSettings();
     });
+    if (window.DashFullscreen && window.DashFullscreen.refresh) window.DashFullscreen.refresh();
   }
 
   function toggle() {
@@ -1557,7 +1560,22 @@
     // No session and not a guest — don't render sidebar at all, leave login button visible
   }
 
+  // Full screen (fullscreen.js). Loaded from here so every page with the
+  // nav gets the sidebar item and the "stay full screen across pages"
+  // behaviour without its own <script> tag.
+  function loadFullscreen() {
+    if (window.DashFullscreen || document.querySelector('script[src*="fullscreen.js"]')) return;
+    var s = document.createElement('script');
+    s.src = _navScriptSrc ? new URL('fullscreen.js', _navScriptSrc).href : 'fullscreen.js';
+    document.head.appendChild(s);
+  }
+  function toggleFullscreen() {
+    close();
+    if (window.DashFullscreen && window.DashFullscreen.toggle) window.DashFullscreen.toggle();
+  }
+
   window.AVNav = {
+    toggleFullscreen: toggleFullscreen,
     MODEL_SONNET: MODEL_SONNET,
     MODEL_HAIKU: MODEL_HAIKU,
     thinkingFor: thinkingFor,
@@ -1615,6 +1633,8 @@
       document.documentElement.style.visibility = 'hidden';
     }
   } catch (e) {}
+
+  loadFullscreen();
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

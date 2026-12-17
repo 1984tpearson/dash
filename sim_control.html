@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2C4F7C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DASH">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Live Simulation — Control</title>
 <script>
 // Apply saved theme immediately to prevent flash
@@ -308,6 +314,7 @@ body.deep-loading #create-panel { visibility: hidden; }
     <button class="btn btn-secondary" id="join-btn" style="font-size:11px;padding:6px 10px;display:none;" onclick="openJoinModal()">
       <span id="join-btn-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#b45309;margin-right:5px;"></span>Join Info
     </button>
+    <span data-dash-fs-slot style="display:contents"></span>
   </div>
 </div>
 <script>

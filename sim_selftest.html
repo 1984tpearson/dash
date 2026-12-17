@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2C4F7C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DASH">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Sim — Self Test</title>
 <style>
   html, body { height: 100%; height: 100dvh; margin: 0; overflow: hidden; background: linear-gradient(135deg, #2C4F7C 0%, #4E7FAE 55%, #6FA0CC 100%); color: #1e2a36; font-family: 'Courier New', monospace; }
@@ -155,6 +161,7 @@
   body.show-debrief #control-frame { width: 100%; height: 100%; opacity: 1; pointer-events: auto; }
 </style>
 <script src="dev_notice.js"></script>
+<script src="fullscreen.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
 </head>
 <body class="setup">
@@ -170,6 +177,7 @@
       <button class="st-btn secondary" id="st-new-btn" onclick="location.reload()" style="display:none;">New Case</button>
     </div>
     <div id="st-status">Starting up…</div>
+    <span data-dash-fs-slot style="display:contents"></span>
   </div>
   <div class="topbar-row" id="st-live-row">
     <div id="st-live">

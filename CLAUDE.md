@@ -56,6 +56,23 @@ browser". Three edge functions exist (`generate-avatar`,
 sim engine below; the latter two are covered in their own section further
 down.
 
+## Full screen (Dec 2026)
+
+Tim wanted all of dash, the sim monitor most of all, full screen or as close
+as the browser allows. `fullscreen.js` does it; `nav.js` loads it on every
+nav page and adds a "Full screen" sidebar item. A `<span data-dash-fs-slot>`
+in a topbar gets a button (sim_patient, sim_control, sim_selftest,
+sim_combo, mci, monitor); `data-float` on the script tag gives a corner
+button instead (ecg, games, quizotron). Browsers only allow full screen
+after a tap, and drop it on every page change, so once it's on
+(localStorage `dash_fullscreen`) the first tap on the next page puts it
+back; leaving on purpose (button, Esc, Android back) turns it off. In an
+iframe it draws nothing and passes taps up to the top page.
+`manifest.webmanifest` (display `fullscreen`, icons in `icons/`) makes Add to
+Home screen / Install open with no browser bars; the buttons hide there.
+iPhone Safari has no page full screen (iPad has), so the button explains Add
+to Home Screen. New pages: copy the manifest/theme-color/apple head block.
+
 ## Access levels: student, assessor, admin (Dec 2026)
 
 Tim's spec (17 Dec 2026): three levels, with room for more. **Admin** and

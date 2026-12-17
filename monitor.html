@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2C4F7C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DASH">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Patient Monitor</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -92,6 +98,7 @@ body { background: #0a0d14; color: #e0e0e0; font-family: 'Courier New', monospac
 .ecg-snapshot-btn.frozen { border-color: #fff; color: #fff; background: rgba(255,255,255,0.08); }
 </style>
 <script src="dev_notice.js"></script>
+<script src="fullscreen.js"></script>
 </head>
 <body>
 
@@ -103,6 +110,7 @@ body { background: #0a0d14; color: #e0e0e0; font-family: 'Courier New', monospac
   <div class="topbar-right">
     <div id="status-dot" class="status-dot offline"></div>
     <span id="status-text">Offline</span>
+    <span data-dash-fs-slot style="display:contents"></span>
   </div>
 </div>
 
