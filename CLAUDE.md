@@ -115,6 +115,11 @@ an admin's approval. Accounts that existed before keep their access.
   `sim_selftest.html?random=1&age=&pres=`. `.staff-only` (Create New
   Scenario, My Scenarios, Generate) is hidden and `.student-only` (Join a
   Session tile) shown. `student.html` is now only a redirect to index.html.
+- **Student teal tint (Tim, 17 Dec 2026: "Teal").** nav.js puts
+  `html.dash-student-view` on for students and View as Student (early from the
+  cached level, then in `applyAccessGate`) and remaps `--light` and
+  `--hero-1/2/3` to teal: pale on light themes, deep on dark themes
+  (midnight/forest/ocean/dusk). `sim_selftest.html` hard-codes the same teal.
 - **`sim_selftest.html`:** the self-directed run. Hides `sim_control.html`
   (`?embed=1&student=1`) at zero size as the engine, shows
   `sim_patient.html?embed=1&nogate=1`. Picker: Age group (Adult = category

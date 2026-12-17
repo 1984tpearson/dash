@@ -1502,6 +1502,7 @@
       if (lvl) localStorage.setItem(LEVEL_CACHE_KEY, lvl);
       else localStorage.removeItem(LEVEL_CACHE_KEY);
     } catch (e) {}
+    document.documentElement.classList.toggle('dash-student-view', !!lvl && isStudent());
     if (lvl && isStudent() && !studentMayView()) {
       _redirecting = true;
       window.location.replace(STUDENT_HOME);
@@ -1606,6 +1607,23 @@
     approveAccess: approveAccess,
     declineAccess: declineAccess
   };
+
+  // Student view tint (Tim, 17 Dec 2026: "Teal"): students, and admins using
+  // View as Student, get a teal page background and header so the mode is
+  // obvious at a glance. Only remaps the shared colour tokens, so every theme
+  // keeps working: pale teal on light themes, deep teal on dark ones.
+  var STUDENT_TINT_CSS =
+      'html.dash-student-view{--light:#E4F3F1;--hero-1:#1D5856;--hero-2:#2A7F7A;--hero-3:#3A948D;}'
+    + 'html.dash-student-view[data-theme="midnight"],html.dash-student-view[data-theme="forest"],'
+    + 'html.dash-student-view[data-theme="ocean"],html.dash-student-view[data-theme="dusk"]'
+    + '{--light:#102A2B;--hero-1:#06191A;--hero-2:#0B2829;--hero-3:#123838;}';
+  try {
+    var tintStyle = document.createElement('style');
+    tintStyle.id = 'dash-student-tint';
+    tintStyle.textContent = STUDENT_TINT_CSS;
+    (document.head || document.documentElement).appendChild(tintStyle);
+    if (localStorage.getItem(LEVEL_CACHE_KEY) === 'student') document.documentElement.classList.add('dash-student-view');
+  } catch (e) {}
 
   // Hide the page before first paint when this browser last saw a student
   // account on a page students don't get, so the library doesn't flash up
