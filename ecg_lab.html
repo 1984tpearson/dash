@@ -490,8 +490,9 @@
     lab(A.pos[C.sa], 'SA node', 10, -6);
     lab(C.avPt, 'AV node', -62, 16);
     lab(C.hisPt, 'His bundle', 8, -8);
-    if (C.lb.length) lab(C.lb[C.lb.length - 1].p, 'Left bundle', 8, 4);
-    if (C.rbMod) lab(C.rbMod.p, 'Right bundle', -40, 18);
+    const mid = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    if (C.lb.length) lab(mid(C.lbStart, C.lb[C.lb.length - 1].p, 0.5), 'Left bundle', 10, 0);
+    if (C.rbSept) lab(mid(C.rbStart, C.rbSept.p, 0.5), 'Right bundle', -86, 4);
     if (!eng.dead[A.SP[0]]) lab(C.spPt, 'Slow pathway', -88, 4);
     lab(csSegs.pkLabel, 'Purkinje fibres', -40, 22);
   }
