@@ -1617,7 +1617,13 @@
       'html.dash-student-view{--light:#E4F4DF;}'
     + 'html.dash-student-view[data-theme="midnight"],html.dash-student-view[data-theme="forest"],'
     + 'html.dash-student-view[data-theme="ocean"],html.dash-student-view[data-theme="dusk"]'
-    + '{--light:#173018;}';
+    + '{--light:#173018;}'
+    // The home screen is one big banner, so the page background never shows
+    // there. Give it a green banner in student view; the top bar stays normal.
+    + 'html.dash-student-view #home-screen{background:linear-gradient(135deg,#1E5A2A 0%,#2E7D3A 55%,#4A9A52 100%);}'
+    + 'html.dash-student-view[data-theme="midnight"] #home-screen,html.dash-student-view[data-theme="forest"] #home-screen,'
+    + 'html.dash-student-view[data-theme="ocean"] #home-screen,html.dash-student-view[data-theme="dusk"] #home-screen'
+    + '{background:linear-gradient(135deg,#0F2410 0%,#173018 55%,#21401F 100%);}';
   try {
     var tintStyle = document.createElement('style');
     tintStyle.id = 'dash-student-tint';
