@@ -79,7 +79,8 @@ Tim asked for a pleth on the Live Simulation monitor (17 Dec 2026): blue (the
 monitor's SpO2 `#4fc3f7`), shown while SpO2 is applied, hidden while the
 12 lead grid is on screen ("Show Lead II" brings it back), with fixed
 variations like the ECG. `pleth.js` (`PlethWave`) draws it in its own canvas
-in `#ecg-display-wrap`, just under the lead II strip; `sim_patient.html`'s
+in `#ecg-display-wrap`, below the lead II strip and anchored to the bottom
+of that box (Tim: "sit more toward the bottom of the screen"); `sim_patient.html`'s
 `updatePleth()` drives it from `tick()`. Beat shape is the one Tim approved
 from a sample: quarter-sine upstroke over ~12% of the beat, rounded fall to
 ~45% by 0.38, small dicrotic notch, slow fall `0.45*(1-s)^1.6`.
@@ -101,7 +102,7 @@ from a sample: quarter-sine upstroke over ~12% of the beat, rounded fall to
 - With SpO2 on and no ECG yet, the "Apply ECG" cover shrinks to the ECG band
   so the pleth shows below it.
 
-
+## Access levels: student, assessor, admin (Dec 2026)
 
 Tim's spec (17 Dec 2026): three levels, with room for more. **Admin** and
 **assessor** get the full site as before. **Student** gets self-directed
@@ -1940,6 +1941,9 @@ so their docs can't be fetched from there. Paste the model's
   still means assessor; could be renamed to `assessor` if Tim wants it tidy.
   (3) Student progress over time (a history of their self-test reports) isn't
   kept anywhere yet.
+- **Improve the pleth wave variations (Tim, 17 Dec 2026).** The four fixed
+  presets in `pleth.js` (`PRESETS`) are "good enough for now"; Tim wants the
+  variations improved later.
 - **Get better screenshots (Tim, Dec 2026).** The app screenshots used on the
   About page (`about/*.png`), the printed A4 summary and the pitch deck need
   replacing with better ones.

@@ -149,7 +149,7 @@
     if (this.data) this.data.fill(NaN);
   };
 
-  // Where the band sits: just under the lead II strip, about as tall as it.
+  // Where the band sits: at the bottom of the monitor box, below the lead II strip, about as tall as it.
   PlethWave.prototype.layout = function () {
     const wrapW = this.wrap.clientWidth, wrapH = this.wrap.clientHeight;
     if (!wrapW || !wrapH) return;
@@ -163,8 +163,11 @@
       stripH = totalH - Math.floor(totalH * 0.70 / 3) * 3;
       W = wrapW;
     }
-    const top = stripTop + stripH + 2;
-    const H = Math.max(40, Math.min(Math.round(stripH * 0.9), wrapH - top - 6));
+    // Tim (17 Dec 2026): sit toward the bottom of the screen, not straight
+    // under the strip. Anchored to the bottom of the box, never above the strip.
+    const below = stripTop + stripH + 2;
+    const H = Math.max(40, Math.min(Math.round(stripH * 0.9), wrapH - below - 6));
+    const top = Math.max(below, wrapH - H - 10);
     if (W !== this.W) {
       this.W = W;
       this.data = new Float32Array(W).fill(NaN);
