@@ -193,6 +193,13 @@ an admin's approval. Accounts that existed before keep their access.
   `assign`. Same size: `#st-same` asks which screen shows the monitor. If the
   second device leaves, the practice page goes back to Standard. Each run
   starts the practice page on Standard (`pairPatientFrame`).
+- **Self-test refresh resumes (Tim, 17 Dec 2026).** Once a case loads, the
+  address becomes `sim_selftest.html?session=<code>` (`rememberSession`). On a
+  refresh the control frame is loaded with `&session=<code>` and rejoins
+  through its own deep link (`handleScenarioDeepLink` -> `joinSession`);
+  `resumeSession()` waits for its `#code-display`, re-pairs the patient frame
+  and rejoins the device channel, so a second device splits again. An ended
+  or missing session drops back to the picker. New Case goes to the bare page.
 - **End report:** with `?student=1`, `sim_control.html`'s `showDebrief()`
   adds "Full case details" (`renderFullCaseHtml`): dispatch, history,
   background, initial obs, primary and secondary survey, flags, priority

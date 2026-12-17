@@ -174,7 +174,7 @@
       <button class="st-btn secondary" id="st-pause-btn" onclick="togglePause()" style="display:none;">&#9208; Pause</button>
       <button class="st-btn danger" id="st-end-btn" onclick="endScenario()" style="display:none;">End &amp; Debrief</button>
       <button class="st-btn secondary" id="st-device-btn" onclick="openSecondDevice()" style="display:none;" title="Show the monitor or patient on your own phone or tablet as well">&#128241; 2nd device</button>
-      <button class="st-btn secondary" id="st-new-btn" onclick="location.reload()" style="display:none;">New Case</button>
+      <button class="st-btn secondary" id="st-new-btn" onclick="newCase()" style="display:none;">New Case</button>
     </div>
     <div id="st-status">Starting up…</div>
     <span data-dash-fs-slot style="display:contents"></span>
@@ -282,7 +282,16 @@
 // would happily serve a stale cached copy of either page after a push.
 const CACHE_BUST = Date.now();
 // student=1 tells sim_control's debrief to add the full case details at the end.
-document.getElementById('control-frame').src = 'sim_control.html?embed=1&student=1&v=' + CACHE_BUST;
+// A refresh comes back to the same run (Tim, 17 Dec 2026): once a case is
+// loaded this page's address becomes sim_selftest.html?session=<code>, and
+// the control frame rejoins that session through its own ?session= link
+// (handleScenarioDeepLink -> joinSession) instead of building a new one.
+const RESUME_CODE = (function () {
+  const c = new URLSearchParams(location.search).get('session');
+  return /^\d{6}$/.test(c || '') ? c : null;
+})();
+document.getElementById('control-frame').src = 'sim_control.html?embed=1&student=1&v=' + CACHE_BUST +
+  (RESUME_CODE ? '&session=' + RESUME_CODE : '');
 document.getElementById('patient-frame').src = 'sim_patient.html?embed=1&nogate=1&v=' + CACHE_BUST;
 
 let _scenarios = [];
@@ -554,6 +563,7 @@ async function loadCase(pickedId, isRandom) {
   }
 
   markSessionSolo(_sessionCode);
+  rememberSession(_sessionCode);
   pairPatientFrame(_sessionCode);
   armAutoStart();
   joinDeviceChannel(_sessionCode);
@@ -564,6 +574,64 @@ async function loadCase(pickedId, isRandom) {
   document.getElementById('st-device-btn').style.display = '';
   setStatus('Case ready — press Start when you are.');
   openIntro();
+}
+
+// The page's own address carries the run, so a refresh resumes it.
+function rememberSession(code) {
+  try { history.replaceState(null, '', 'sim_selftest.html?session=' + code); } catch (e) {}
+}
+function forgetSession() {
+  try { history.replaceState(null, '', 'sim_selftest.html'); } catch (e) {}
+}
+// New Case drops the remembered run, so it really does start fresh.
+function newCase() { location.href = 'sim_selftest.html'; }
+
+// Refresh: back to the same session, the same case and the same point in it.
+// The second device stays on the session the whole time, and rejoining the
+// device channel below splits the screens again.
+async function resumeSession(code) {
+  document.getElementById('st-picker').classList.add('hidden');
+  setStatus('Reconnecting to your case…');
+  setWaiting('Reconnecting…', 'Going back to the case you were running.');
+  let row = null;
+  try {
+    const rows = await ctrlWin().sbFetch('sim_sessions?session_code=eq.' + code + '&select=has_started,ended_at', { method: 'GET' });
+    row = rows && rows[0];
+  } catch (e) {}
+  let joined = false;
+  if (row && !row.ended_at) {
+    for (let i = 0; i < 80 && !joined; i++) { // ~20s for the control frame's rejoin
+      try { joined = (ctrlDoc().getElementById('code-display').textContent || '').trim() === code; } catch (e) {}
+      if (!joined) await new Promise(r => setTimeout(r, 250));
+    }
+  }
+  if (!joined) {
+    forgetSession();
+    resetSetupControls();
+    setWaiting('Pick a case to begin', row && row.ended_at
+      ? 'That case has finished. Pick a new one.'
+      : 'Could not get back to that case. Pick a new one.');
+    setStatus('Pick a case, or let DASH pick one at random.');
+    return;
+  }
+  _sessionCode = code;
+  pairPatientFrame(code);
+  armAutoStart();
+  joinDeviceChannel(code);
+  setWaiting(null);
+  document.body.classList.remove('setup');
+  document.getElementById('st-device-btn').style.display = '';
+  if (row.has_started) {
+    _hasStarted = true;
+    document.getElementById('st-pause-btn').style.display = '';
+    document.getElementById('st-end-btn').style.display = '';
+    setStatus('Back in your case.');
+  } else {
+    document.getElementById('st-start-btn').style.display = '';
+    document.getElementById('st-new-btn').style.display = '';
+    setStatus('Case ready — press Start when you are.');
+    openIntro();
+  }
 }
 
 // Start popup. Start runs the case; 2nd device shows the join code and comes
@@ -855,6 +923,7 @@ window.addEventListener('beforeunload', (e) => {
 //   ?random=1[&age=][&pres=]   a random case within those filters.
 // Each starts straight away; with nothing in the link the picker shows.
 function startFromLink() {
+  if (RESUME_CODE) { resumeSession(RESUME_CODE); return; }
   const p = new URLSearchParams(location.search);
   const id = p.get('scenario');
   const random = p.get('random') === '1';
