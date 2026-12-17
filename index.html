@@ -1790,7 +1790,7 @@ function setGraduate(firstName, lastName, svcNum) {
   localStorage.setItem('av_grad_lastname', lastName);
   localStorage.setItem('av_grad_svcnum', svcNum);
 }
-function isAdmin() { return !!(_authProfile && _authProfile.role === 'admin'); }
+function isAdmin() { return !!(_authProfile && _authProfile.role === 'admin') && (function(){try{return !localStorage.getItem('dash_view_as');}catch(e){return true;}})(); } // 'View the site as' (nav.js) hides admin tools
 function canEdit(scenario) {
   if (!scenario) return false;
   const { uuid } = getIdentity();

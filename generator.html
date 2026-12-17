@@ -722,7 +722,7 @@ function getIdentity() {
   }
   return { uuid: '', name: '', firstName: '', lastName: '', svcNum: '', role: '', avRole: '', level: '', avatarUrl: '' };
 }
-function isAdmin() { return (_authProfile && _authProfile.role === 'admin') || getIdentity().uuid === ADMIN_UUID; }
+function isAdmin() { return ((_authProfile && _authProfile.role === 'admin') || getIdentity().uuid === ADMIN_UUID) && (function(){try{return !localStorage.getItem('dash_view_as');}catch(e){return true;}})(); } // 'View the site as' (nav.js)
 // Generation always runs on AVNav.MODEL_SONNET. There used to be an
 // admin-only model picker here (Sonnet 4.6 / Haiku 4.5 alongside the default)
 // for cost/quality testing; removed Nov 2026 once the suite moved to Sonnet 5.5

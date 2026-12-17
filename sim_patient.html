@@ -444,6 +444,7 @@ body.mode-avatar #monitor-col { display: none !important; }
   <div class="panel" id="gate-panel" style="width:280px;text-align:center;">
     <h2 id="gate-heading" style="margin-bottom:10px;">Join Scenario Session</h2>
     <div id="gate-mci-picker" style="display:none;text-align:left;margin-bottom:10px;max-height:60vh;overflow-y:auto;"></div>
+    <div id="gate-session-picker" style="display:none;text-align:left;margin-bottom:10px;max-height:50vh;overflow-y:auto;"></div>
     <input id="gate-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="width:100%;font-size:18px;text-align:center;letter-spacing:4px;padding:8px;border:1px solid #d7dee6;border-radius:6px;font-family:'Courier New',monospace;margin-bottom:8px;">
     <button style="width:100%;padding:8px;font-size:13px;font-weight:700;color:#fff;background:#0369a1;border:none;border-radius:6px;cursor:pointer;" onclick="connectSession(document.getElementById('gate-code-input').value.trim())">Connect</button>
     <button style="width:100%;padding:7px;font-size:11px;font-weight:700;color:#33475a;background:#e2e8f0;border:none;border-radius:6px;cursor:pointer;margin-top:6px;" id="gate-recent-btn" onclick="joinMostRecentSession()">Join Most Recent Session</button>
@@ -1678,6 +1679,50 @@ async function loadMciPicker() {
     }).join('') + '<div style="font-size:12px;color:#64748b;text-align:center;margin-top:6px;">Or enter the patient\'s code:</div>';
   } catch (e) {
     box.innerHTML = '<div style="font-size:13px;color:#b91c1c;text-align:center;">Could not load the incident list — retrying…</div>';
+  }
+}
+
+// --- Available sessions (join screen, single-patient mode) ------------------
+// So a student can join their assessor's session by tapping it instead of
+// scanning the QR or typing the code. Lists unended sessions from the last
+// 12 hours, newest first. Self-test runs (sim_sessions.solo, set by
+// sim_selftest.html) belong to one student and are left out. Same refresh
+// idea as the MCI picker above.
+const SESSION_PICKER_REFRESH_MS = 5000;
+let _sessionPickerTimer = null;
+function startSessionPicker() {
+  loadSessionPicker();
+  _sessionPickerTimer = setInterval(() => {
+    const gate = document.getElementById('session-gate');
+    if (!gate || gate.style.display === 'none') { clearInterval(_sessionPickerTimer); _sessionPickerTimer = null; return; }
+    loadSessionPicker();
+  }, SESSION_PICKER_REFRESH_MS);
+}
+async function loadSessionPicker() {
+  const box = document.getElementById('gate-session-picker');
+  if (!box) return;
+  box.style.display = 'block';
+  const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  try {
+    const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+    const sessions = await sbGet(`${SIM_TABLES.sessions}?ended_at=is.null&solo=is.false&created_at=gte.${encodeURIComponent(since)}&select=session_code,scenario_id,patient_connected,created_at&order=created_at.desc&limit=15`);
+    if (!sessions.length) {
+      box.innerHTML = '<div style="font-size:13px;color:#64748b;text-align:center;">No sessions are running yet. This list updates by itself once your assessor starts one.</div>';
+      return;
+    }
+    const scenIds = [...new Set(sessions.map(x => x.scenario_id).filter(Boolean))];
+    const scens = scenIds.length ? await sbGet(`${SIM_TABLES.scenarios}?id=in.(${scenIds.map(encodeURIComponent).join(',')})&select=id,patient_meta`) : [];
+    const metaById = {}; scens.forEach(x => { metaById[x.id] = x.patient_meta || {}; });
+    box.innerHTML = '<div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px;">Available sessions</div>' +
+      sessions.map(x => {
+        const meta = metaById[x.scenario_id] || {};
+        const mins = Math.max(0, Math.round((Date.now() - new Date(x.created_at).getTime()) / 60000));
+        const ago = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.floor(mins / 60) + ' h ago';
+        const who = [meta.age != null && meta.age !== '' ? escH(meta.age) + (typeof meta.age === 'number' ? 'yo' : '') : '', escH(meta.gender || '')].filter(Boolean).join(' ') || 'Patient';
+        return `<button onclick="connectSession('${escH(x.session_code)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 12px;margin-bottom:6px;font-size:14px;font-weight:600;color:#0f172a;background:#f1f5f9;border:1px solid #d7dee6;border-radius:8px;cursor:pointer;text-align:left;"><span>${who}<span style="display:block;font-size:11px;font-weight:600;color:#64748b;">Started ${ago} · code ${escH(x.session_code)}</span></span>${x.patient_connected ? '<span style="font-size:11px;font-weight:700;color:#b45309;white-space:nowrap;">Device joined</span>' : ''}</button>`;
+      }).join('') + '<div style="font-size:12px;color:#64748b;text-align:center;margin-top:6px;">Or enter the code:</div>';
+  } catch (e) {
+    box.innerHTML = '<div style="font-size:13px;color:#b91c1c;text-align:center;">Could not load the session list, retrying…</div>';
   }
 }
 
@@ -3102,6 +3147,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('gate-recent-btn').style.display = 'none';
     document.getElementById('gate-panel').style.width = 'min(420px, 92vw)';
     startMciPicker();
+  } else if (_qs.get('nogate') !== '1') {
+    document.getElementById('gate-panel').style.width = 'min(380px, 92vw)';
+    startSessionPicker();
   }
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');

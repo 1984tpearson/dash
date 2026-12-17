@@ -1830,6 +1830,7 @@ function showDebrief() {
     <div class="deb-section-title">Verbal Transcript</div>
     ${renderDebriefListHtml(talkItems)}
   </div>
+  ${STUDENT_DEBRIEF ? renderFullCaseHtml(s) : ''}
 
   <div style="text-align:center;font-size:10px;color:var(--grey);margin-top:16px">
     Live Simulation Debrief · ${new Date().toLocaleDateString()}
@@ -1841,6 +1842,78 @@ function showDebrief() {
   document.body.style.overflow = 'hidden';
   renderDebriefGraph();
   loadDebriefAlarms(durationMin);
+}
+
+// --- Student self-test: the whole case at the end ---------------------------
+// sim_selftest.html loads this page with ?student=1. A student running a case
+// on their own has no assessor to tell them what they missed, so the debrief
+// adds everything the library holds about the patient. Written generically
+// (any field shape: text, list, object of text) so a new field in the
+// generator just shows up rather than breaking this. kq is left out: it holds
+// guideline references, not patient facts.
+const STUDENT_DEBRIEF = new URLSearchParams(location.search).get('student') === '1';
+const FULL_CASE_SECTIONS = [
+  ['Dispatch', ['dispatch']],
+  ['History', ['caller_hx', 'arrival_hx', 'key_hx', 'hx']],
+  ['Background', ['medical_conditions', 'medications', 'allergies', 'social', 'ps_exposure']],
+  ['Initial observations', ['vitals']],
+  ['Primary survey', ['rsa', 'ra']],
+  ['Secondary survey', ['secondary_survey']],
+  ['Red and yellow flags', ['flags']],
+  ['Priority actions', ['life_threats']],
+  ['Working diagnosis', ['provisional', 'ddx']]
+];
+const FULL_CASE_LABELS = {
+  caller_hx: 'Caller', arrival_hx: 'On arrival', key_hx: 'Key history', hx: 'Presenting history',
+  medical_conditions: 'Conditions', ps_exposure: 'Exposure', provisional: 'Provisional diagnosis',
+  ddx: 'Differentials', rsa: 'Rapid survey', ra: 'Rapid assessment', aggreliev: 'Aggravating / relieving',
+  assoc: 'Associated symptoms', wob: 'Work of breathing', SpO2: 'SpO\u2082', EtCO2: 'EtCO\u2082',
+  BGL: 'BGL', BP: 'BP', HR: 'HR', RR: 'RR', GCS: 'GCS', red: 'Red flags', yellow: 'Yellow flags'
+};
+function fullCaseLabel(k) {
+  if (FULL_CASE_LABELS[k]) return FULL_CASE_LABELS[k];
+  return String(k).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
+}
+function fullCaseEmpty(v) {
+  if (v == null || v === '') return true;
+  if (Array.isArray(v)) return !v.some(x => !fullCaseEmpty(x));
+  if (typeof v === 'object') return !Object.keys(v).some(k => !fullCaseEmpty(v[k]));
+  return false;
+}
+function fullCaseValueHtml(v) {
+  if (Array.isArray(v)) {
+    const items = v.filter(x => !fullCaseEmpty(x));
+    return '<ul style="margin:2px 0 0 18px;padding:0">' + items.map(x => '<li>' + fullCaseValueHtml(x) + '</li>').join('') + '</ul>';
+  }
+  if (v && typeof v === 'object') {
+    // GCS {E,V,M,total,description} reads better on one line.
+    if ('total' in v && ('E' in v || 'description' in v)) {
+      const parts = ['E', 'V', 'M'].filter(k => v[k] != null).map(k => k + v[k]).join(' ');
+      return escapeHtml(String(v.total) + (parts ? ' (' + parts + ')' : '') + (v.description ? ' \u2014 ' + v.description : ''));
+    }
+    // Secondary survey regions: {finding, abnormal}
+    if ('finding' in v) return (v.abnormal ? '<b style="color:var(--red)">' : '<span>') + escapeHtml(v.finding) + (v.abnormal ? '</b>' : '</span>');
+    return Object.keys(v).filter(k => !fullCaseEmpty(v[k])).map(k =>
+      '<div style="margin:2px 0"><span style="color:var(--grey)">' + escapeHtml(fullCaseLabel(k)) + ':</span> ' + fullCaseValueHtml(v[k]) + '</div>').join('');
+  }
+  return escapeHtml(String(v));
+}
+function renderFullCaseHtml(s) {
+  const blocks = FULL_CASE_SECTIONS.map(([title, keys]) => {
+    const present = keys.filter(k => !fullCaseEmpty(s[k]));
+    if (!present.length) return '';
+    const body = present.map(k => keys.length === 1 && (typeof s[k] !== 'object' || Array.isArray(s[k]))
+      ? '<div style="font-size:13px;line-height:1.5">' + fullCaseValueHtml(s[k]) + '</div>'
+      : '<div style="font-size:13px;line-height:1.5;margin-bottom:6px"><div style="font-weight:700;color:var(--text)">' + escapeHtml(fullCaseLabel(k)) + '</div>' + fullCaseValueHtml(s[k]) + '</div>'
+    ).join('');
+    return '<div style="margin-bottom:12px"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--navy);margin-bottom:4px">' + escapeHtml(title) + '</div>' + body + '</div>';
+  }).join('');
+  if (!blocks) return '';
+  return `<div class="deb-section deb-pagebreak">
+    <div class="deb-section-title">Full case details</div>
+    <div style="font-size:12px;color:var(--grey);margin-bottom:10px">Everything the case holds about this patient. Compare it with what you assessed and gave above to see what you missed.</div>
+    ${blocks}
+  </div>`;
 }
 
 // The patient device writes sim_sessions.monitor_alarms ({limits, log}) and is
@@ -5559,6 +5632,7 @@ const ADMIN_UUID = 'fe1f2d3f-2139-44ec-bbe0-14ad6bb748ac';
 let _isAdmin = false;
 async function checkIsAdmin(session) {
   if (!session) return false;
+  try { if (localStorage.getItem('dash_view_as')) return false; } catch (e) {} // 'View the site as' (nav.js)
   try {
     const { data: profile } = await sbRealtime.from('profiles').select('role').eq('id', session.user.id).single();
     if (profile && profile.role === 'admin') return true;

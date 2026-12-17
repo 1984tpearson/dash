@@ -325,8 +325,159 @@
     return text ? JSON.parse(text) : [];
   }
 
-  function isAdmin() {
+  // ---- Access levels (Dec 2026) -------------------------------------------
+  // profiles.role is the account's access level. Add a new level by adding a
+  // line here (and to ASSIGNABLE_LEVELS if an admin should be able to give it).
+  // `staff` levels get the full site; anything else is limited to
+  // STUDENT_PAGES. 'user' is the value every account had before levels
+  // existed and means the same as assessor. The database enforces who can
+  // change a level (trigger guard_profile_access_level): only an admin.
+  var ACCESS_LEVELS = {
+    student:  { label: 'Student',  staff: false },
+    assessor: { label: 'Assessor', staff: true },
+    user:     { label: 'Assessor', staff: true },
+    admin:    { label: 'Admin',    staff: true }
+  };
+  var ASSIGNABLE_LEVELS = ['student', 'assessor', 'admin'];
+  // Pages a student may open. sim_control.html is the hidden engine room of
+  // the self-test page, so it is allowed only inside that page's iframe.
+  var STUDENT_PAGES = ['student.html', 'sim_selftest.html', 'sim_patient.html', 'about.html', 'login.html'];
+  var STUDENT_EMBED_PAGES = { 'sim_control.html': ['sim_selftest.html'] };
+  var STUDENT_HOME = 'student.html';
+  var VIEW_AS_KEY = 'dash_view_as';          // admin-only display setting, never written to the database
+  var LEVEL_CACHE_KEY = 'dash_access_level';  // last known level, used only to avoid a flash before a redirect
+
+  function realAdmin() {
     return (_profile && _profile.role === 'admin') || (_session && _session.user.id === ADMIN_UUID);
+  }
+  // "View as": an admin can see the site as a student or assessor. It changes
+  // only what this browser shows. The database still treats them as admin.
+  function viewAs() {
+    if (!realAdmin()) return null;
+    var v = null;
+    try { v = localStorage.getItem(VIEW_AS_KEY); } catch (e) {}
+    return (v && ACCESS_LEVELS[v] && v !== 'admin') ? v : null;
+  }
+  // The level the site should behave as. null when unknown (signed out, guest,
+  // or the profile hasn't loaded), and unknown never limits anything.
+  function accessLevel() {
+    if (!_session || _session.user.is_anonymous || !_profile) return null;
+    var va = viewAs();
+    if (va) return va;
+    if (realAdmin()) return 'admin';
+    return ACCESS_LEVELS[_profile.role] ? _profile.role : 'student';
+  }
+  function accessLabel(level) { return (ACCESS_LEVELS[level] || ACCESS_LEVELS.student).label; }
+  function isStudent() {
+    var l = accessLevel();
+    return !!l && !(ACCESS_LEVELS[l] || {}).staff;
+  }
+  function isAdmin() {
+    return realAdmin() && !viewAs();
+  }
+
+  function currentPage() { return window.location.pathname.split('/').pop() || 'index.html'; }
+  function studentMayView(page) {
+    page = page || currentPage();
+    if (STUDENT_PAGES.indexOf(page) !== -1) return true;
+    var parents = STUDENT_EMBED_PAGES[page];
+    if (parents && window.parent !== window) {
+      try { return parents.indexOf(window.parent.location.pathname.split('/').pop()) !== -1; } catch (e) { return false; }
+    }
+    return false;
+  }
+  function setViewAs(level) {
+    try {
+      if (level && level !== 'admin') localStorage.setItem(VIEW_AS_KEY, level);
+      else localStorage.removeItem(VIEW_AS_KEY);
+    } catch (e) {}
+    if (level === 'student') window.location.href = STUDENT_HOME;
+    else if (!level && currentPage() === STUDENT_HOME) window.location.href = 'index.html';
+    else window.location.reload();
+  }
+  function renderViewAsPill() {
+    var va = viewAs();
+    var old = document.getElementById('avnav-viewas-pill');
+    if (old) old.remove();
+    if (!va || window.top !== window) return;
+    var pill = document.createElement('div');
+    pill.id = 'avnav-viewas-pill';
+    pill.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2000;background:#7D3C98;color:#fff;font:700 12px/1 Arial,Helvetica,sans-serif;padding:9px 12px;border-radius:20px;box-shadow:0 4px 14px rgba(0,0,0,0.3);display:flex;align-items:center;gap:10px;';
+    pill.innerHTML = '<span>Viewing as ' + escapeHtml(accessLabel(va)) + '</span>' +
+      '<button style="font:700 11px Arial,Helvetica,sans-serif;color:#7D3C98;background:#fff;border:none;border-radius:12px;padding:5px 9px;cursor:pointer">Back to admin</button>';
+    pill.querySelector('button').onclick = function () { setViewAs(null); };
+    document.body.appendChild(pill);
+  }
+
+  async function requestAssessorAccess() {
+    if (!_session) return;
+    try {
+      await sbFetch('profiles?id=eq.' + _session.user.id, { method: 'PATCH', body: JSON.stringify({ role_request: 'assessor' }) });
+      await refreshProfile();
+      renderAccessSection();
+    } catch (e) { alert('Could not send the request: ' + e.message); }
+  }
+  async function cancelAssessorRequest() {
+    if (!_session) return;
+    try {
+      await sbFetch('profiles?id=eq.' + _session.user.id, { method: 'PATCH', body: JSON.stringify({ role_request: null }) });
+      await refreshProfile();
+      renderAccessSection();
+    } catch (e) { alert('Could not cancel the request: ' + e.message); }
+  }
+  // Settings → Access. Students can ask for assessor access; admins get the
+  // "View as" switch. Everyone sees their own level.
+  function renderAccessSection() {
+    var el = document.getElementById('avnav-access-wrap');
+    if (!el) return;
+    if (!_profile) { el.innerHTML = ''; return; }
+    var real = realAdmin() ? 'admin' : (ACCESS_LEVELS[_profile.role] ? _profile.role : 'student');
+    var html = '<label>Access</label><div class="avnav-readonly" style="padding-top:0"><b style="color:var(--text)">' + escapeHtml(accessLabel(real)) + '</b>';
+    if (real === 'student') {
+      if (_profile.role_request === 'assessor') {
+        html += ' · Assessor access requested, waiting for an admin.</div>' +
+          '<button class="avnav-avatar-upload-btn" onclick="AVNav.cancelAssessorRequest()">Cancel request</button>';
+      } else {
+        html += ' · Live Simulation practice. Assessors run scenarios for others.</div>' +
+          '<button class="avnav-avatar-upload-btn" onclick="AVNav.requestAssessorAccess()">Ask for assessor access</button>';
+      }
+    } else if (real === 'admin') {
+      var va = viewAs() || 'admin';
+      html += '</div><label style="margin-top:8px">View the site as</label>' +
+        '<select id="avnav-viewas-select" onchange="AVNav.setViewAs(this.value === \'admin\' ? null : this.value)">' +
+        ASSIGNABLE_LEVELS.map(function (l) {
+          return '<option value="' + l + '"' + (l === va ? ' selected' : '') + '>' + escapeHtml(accessLabel(l)) + (l === 'admin' ? ' (normal)' : '') + '</option>';
+        }).join('') + '</select>' +
+        '<div class="avnav-avatar-hint">Changes only what this browser shows, for testing. Your account stays admin.</div>';
+    } else {
+      html += '</div>';
+    }
+    el.innerHTML = html;
+  }
+
+  async function approveAccess(userId, level) {
+    try {
+      await sbFetch('profiles?id=eq.' + encodeURIComponent(userId), { method: 'PATCH', body: JSON.stringify({ role: level || 'assessor' }) });
+      _adminUsers.forEach(function (u) { if (u.id === userId) { u.role = level || 'assessor'; u.role_request = null; } });
+      renderUsersList();
+      refreshPendingCount();
+    } catch (e) { alert('Could not approve: ' + e.message); }
+  }
+  async function declineAccess(userId) {
+    try {
+      await sbFetch('profiles?id=eq.' + encodeURIComponent(userId), { method: 'PATCH', body: JSON.stringify({ role_request: null }) });
+      _adminUsers.forEach(function (u) { if (u.id === userId) u.role_request = null; });
+      renderUsersList();
+      refreshPendingCount();
+    } catch (e) { alert('Could not decline: ' + e.message); }
+  }
+  async function refreshPendingCount() {
+    var link = document.getElementById('avnav-users-link');
+    if (!link || !isAdmin()) return;
+    try {
+      var rows = await sbFetch('profiles?select=id&role_request=not.is.null');
+      link.textContent = rows.length ? 'Users (' + rows.length + ' waiting for approval)' : 'Users';
+    } catch (e) { /* the link still works without the count */ }
   }
 
   // Guests never get a Supabase session for browsing (login.html just sets this
@@ -557,7 +708,9 @@
           '<button class="avnav-settings-btn" id="avnav-settings-btn" onclick="AVNav.openSettings()" title="Settings">⚙</button>' +
         '</div>' +
         '<div class="avnav-links">' +
-          '<a class="avnav-link" href="index.html">Home</a>' +
+          '<a class="avnav-link" id="avnav-home-link" href="index.html">Home</a>' +
+          '<a class="avnav-link" id="avnav-practise-link" href="sim_selftest.html" style="display:none">Practise a case</a>' +
+          '<a class="avnav-link" id="avnav-join-link" href="sim_patient.html" style="display:none">Join a session</a>' +
           '<a class="avnav-link" href="about.html">About DASH</a>' +
         '</div>' +
         '<div class="avnav-links" id="avnav-guest-notice" style="display:none">' +
@@ -571,7 +724,7 @@
           '<a class="avnav-link" id="avnav-cpg-link" href="cpg_editor.html" style="display:none">CPG Editor</a>' +
           '<a class="avnav-link" id="avnav-simconfig-link" href="sim_config_admin.html" style="display:none">Sim Config</a>' +
         '</div>' +
-        '<div class="avnav-links">' +
+        '<div class="avnav-links" id="avnav-tools-links">' +
           '<a class="avnav-link" href="tools.html">More Tools</a>' +
         '</div>' +
         '<div class="avnav-bottom">' +
@@ -597,6 +750,7 @@
               '</div>' +
             '</div>' +
             '<div class="avnav-form-group"><label>Email</label><div id="avnav-settings-email" class="avnav-readonly"></div></div>' +
+            '<div class="avnav-form-group" id="avnav-access-wrap"></div>' +
             '<div class="avnav-form-group"><label>Display Name</label><input type="text" id="avnav-settings-name" maxlength="60"></div>' +
             '<div class="avnav-form-group"><label>Service Number</label><input type="text" id="avnav-settings-svcnum" maxlength="20"></div>' +
             '<div class="avnav-form-group"><label>Role *</label><select id="avnav-settings-role">' + optionsHtml(activeServicePack().roles, '') + '</select></div>' +
@@ -688,6 +842,23 @@
     if (manageMineLink) manageMineLink.style.display = guest ? 'none' : 'flex';
     var guestNotice = document.getElementById('avnav-guest-notice');
     if (guestNotice) guestNotice.style.display = guest ? 'block' : 'none';
+    // Students get their own short menu: home is the student page, plus the
+    // two things they can do. Library and tool links go.
+    var student = isStudent();
+    var homeLink = document.getElementById('avnav-home-link');
+    if (homeLink) homeLink.href = student ? STUDENT_HOME : 'index.html';
+    ['avnav-practise-link', 'avnav-join-link'].forEach(function (lid) {
+      var el = document.getElementById(lid);
+      if (el) el.style.display = student ? 'flex' : 'none';
+    });
+    var memberLinks = document.getElementById('avnav-member-links');
+    if (memberLinks) memberLinks.style.display = student ? 'none' : '';
+    var toolsLinks = document.getElementById('avnav-tools-links');
+    if (toolsLinks) toolsLinks.style.display = student ? 'none' : '';
+    var lvl = accessLevel();
+    if (lvl && !guest && lvl !== 'admin') {
+      document.getElementById('avnav-user-meta').textContent = accessLabel(lvl) + (meta ? ' · ' + meta : '');
+    }
     var signoutBtn = document.getElementById('avnav-signout-btn');
     if (signoutBtn) {
       signoutBtn.textContent = guest ? 'Sign in with Google' : 'Sign out';
@@ -714,6 +885,7 @@
     document.getElementById('avnav-settings-level').innerHTML = optionsHtml(activeServicePack().levels, rl.level);
     document.getElementById('avnav-settings-branch').value = id.branch;
     renderAvatarInto('avnav-settings-avatar-preview', id);
+    renderAccessSection();
     var delBtn = document.getElementById('avnav-delete-account-btn');
     var delNote = document.getElementById('avnav-delete-account-note');
     if (delBtn && delNote) {
@@ -993,7 +1165,7 @@
     body.innerHTML = '<p style="text-align:center;color:var(--grey);padding:20px">Loading…</p>';
     modal.classList.add('open');
     try {
-      var profiles = await sbFetch('profiles?select=id,display_name,svc_num,branch,av_role,level,avatar_url,created_at&order=display_name.asc');
+      var profiles = await sbFetch('profiles?select=id,display_name,svc_num,branch,av_role,level,avatar_url,created_at,role,role_request,role_requested_at&order=display_name.asc');
       var scenarios = await sbFetch('scenarios?is_builtin=eq.false&select=id,title,category,creator_uuid,created_at&order=created_at.desc');
       var byUser = {};
       scenarios.forEach(function (s) {
@@ -1016,8 +1188,24 @@
       body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--grey)"><div style="font-size:36px;margin-bottom:12px">👥</div><p>No users found.</p></div>';
       return;
     }
-    body.innerHTML = _adminUsers.map(function (p) {
+    // Requests for assessor access first, so they can't be missed.
+    var waiting = _adminUsers.filter(function (p) { return p.role_request; });
+    var waitingHtml = waiting.length
+      ? '<div style="margin-bottom:18px;padding:12px;border:2px solid var(--amber);border-radius:10px;background:var(--amber-light)">' +
+          '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:8px">Waiting for approval</div>' +
+          waiting.map(function (p) {
+            return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0">' +
+              '<div style="flex:1;min-width:0;font-size:13px;color:var(--text)"><b>' + escapeHtml(p.display_name || 'Unnamed') + '</b> asked for ' + escapeHtml(accessLabel(p.role_request)) + ' access' +
+              (p.role_requested_at ? '<div style="font-size:11px;color:var(--grey)">' + escapeHtml(new Date(p.role_requested_at).toLocaleString()) + '</div>' : '') + '</div>' +
+              '<button class="avnav-avatar-upload-btn" style="background:var(--green);color:#fff;border-color:var(--green)" onclick="AVNav.approveAccess(\'' + p.id + '\', \'' + escapeHtml(p.role_request) + '\')">Approve</button>' +
+              '<button class="avnav-avatar-upload-btn" onclick="AVNav.declineAccess(\'' + p.id + '\')">Decline</button>' +
+            '</div>';
+          }).join('') +
+        '</div>'
+      : '';
+    body.innerHTML = waitingHtml + _adminUsers.map(function (p) {
       var userScenarios = _adminUsersScenarios[p.id] || [];
+      var level = ACCESS_LEVELS[p.role] ? p.role : 'student';
       var meta = [p.av_role, p.level, p.branch].filter(Boolean).join(' · ');
       var scenarioListHtml = userScenarios.length
         ? userScenarios.map(function (s) {
@@ -1030,7 +1218,8 @@
         '<div class="avnav-avatar" style="width:44px;height:44px">' + avatarHtmlFor(p.display_name, p.avatar_url) + '</div>' +
         '<div style="flex:1;min-width:0">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
-            '<div style="font-weight:700;font-size:14px;color:var(--text)">' + escapeHtml(p.display_name || 'Unnamed') + '</div>' +
+            '<div style="font-weight:700;font-size:14px;color:var(--text)">' + escapeHtml(p.display_name || 'Unnamed') +
+              ' <span style="display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:8px;vertical-align:middle;background:' + (level === 'student' ? 'var(--blue-light);color:var(--blue)' : level === 'admin' ? 'var(--amber);color:#fff' : 'var(--green-light);color:var(--green)') + '">' + escapeHtml(accessLabel(level)) + '</span></div>' +
             '<button class="avnav-avatar-upload-btn" onclick="AVNav.openEditUser(\'' + p.id + '\')">✎ Edit</button>' +
           '</div>' +
           '<div style="font-size:11px;color:var(--grey);margin:4px 0 8px">' + (p.svc_num ? 'Service #' + escapeHtml(p.svc_num) : 'No service number') + (meta ? ' · ' + escapeHtml(meta) : '') + '</div>' +
@@ -1168,6 +1357,11 @@
         '<div class="avnav-avatar-preview" id="avnav-edit-user-avatar-preview">' + avatarHtmlFor(p.display_name, p.avatar_url) + '</div>' +
         '<button class="avnav-avatar-upload-btn" onclick="AVNav.openAvatarPicker(\'' + p.id + '\')">🖼 Choose Preset</button>' +
       '</div>' +
+      '<div class="avnav-form-group"><label>Access</label><select id="avnav-edit-user-access">' +
+        ASSIGNABLE_LEVELS.map(function (l) {
+          var cur = p.role === 'user' ? 'assessor' : (ACCESS_LEVELS[p.role] ? p.role : 'student');
+          return '<option value="' + l + '"' + (l === cur ? ' selected' : '') + '>' + escapeHtml(accessLabel(l)) + '</option>';
+        }).join('') + '</select></div>' +
       '<div class="avnav-form-group"><label>Display Name</label><input type="text" id="avnav-edit-user-name" maxlength="60" value="' + escapeHtml(p.display_name || '') + '"></div>' +
       '<div class="avnav-form-group"><label>Service Number</label><input type="text" id="avnav-edit-user-svcnum" maxlength="20" value="' + escapeHtml(p.svc_num || '') + '"></div>' +
       '<div class="avnav-form-group"><label>Role</label><select id="avnav-edit-user-role">' + optionsHtml(activeServicePack().roles, p.av_role) + '</select></div>' +
@@ -1183,12 +1377,25 @@
     var avRole = (document.getElementById('avnav-edit-user-role').value || '').trim();
     var level = (document.getElementById('avnav-edit-user-level').value || '').trim();
     var branch = (document.getElementById('avnav-edit-user-branch').value || '').trim();
+    var p0 = _adminUsers.filter(function (u) { return u.id === userId; })[0];
+    var accessSel = document.getElementById('avnav-edit-user-access');
+    var newAccess = accessSel ? accessSel.value : null;
+    var oldAccess = p0 ? (p0.role === 'user' ? 'assessor' : p0.role) : null;
+    var changes = { display_name: displayName || null, svc_num: svcNum || null, av_role: avRole || null, level: level || null, branch: branch || null };
+    // 'user' and 'assessor' mean the same, so an untouched older account keeps 'user'.
+    if (newAccess && newAccess !== oldAccess) {
+      if (userId === (_session && _session.user.id) && newAccess !== 'admin' &&
+          !confirm('This removes your own admin access. Another admin would have to give it back. Carry on?')) return;
+      changes.role = newAccess;
+    }
     try {
       await sbFetch('profiles?id=eq.' + encodeURIComponent(userId), {
         method: 'PATCH',
-        body: JSON.stringify({ display_name: displayName || null, svc_num: svcNum || null, av_role: avRole || null, level: level || null, branch: branch || null })
+        body: JSON.stringify(changes)
       });
-      var p = _adminUsers.filter(function (u) { return u.id === userId; })[0];
+      var p = p0;
+      if (p && changes.role) { p.role = changes.role; p.role_request = null; }
+      refreshPendingCount();
       if (p) {
         p.display_name = displayName || null;
         p.svc_num = svcNum || null;
@@ -1281,6 +1488,27 @@
   }
 
   async function init() {
+    try { await initInner(); }
+    finally { if (!_redirecting) document.documentElement.style.visibility = ''; }
+  }
+  var _redirecting = false;
+  // Students only get STUDENT_PAGES. Checked here, once the profile is known.
+  // This is about what the site shows; the database separately stops a
+  // student account from changing library content.
+  function applyAccessGate() {
+    var lvl = accessLevel();
+    try {
+      if (lvl) localStorage.setItem(LEVEL_CACHE_KEY, lvl);
+      else localStorage.removeItem(LEVEL_CACHE_KEY);
+    } catch (e) {}
+    if (lvl && isStudent() && !studentMayView()) {
+      _redirecting = true;
+      window.location.replace(STUDENT_HOME);
+      return true;
+    }
+    return false;
+  }
+  async function initInner() {
     injectStyle();
     initTheme();
 
@@ -1313,7 +1541,10 @@
           console.error('Profile self-heal failed:', e.message);
         }
       }
+      if (applyAccessGate()) return;
       renderUserCard();
+      renderViewAsPill();
+      refreshPendingCount();
       if (loginBtn) loginBtn.style.display = 'none';
     } else if (isGuest()) {
       // Guest browsing (login.html "Continue as Guest") — no Supabase session at
@@ -1361,8 +1592,28 @@
     setServicePack: setServicePack,
     getServicePack: activeServicePack,
     isAdmin: isAdmin,
-    isGuest: isGuest
+    isGuest: isGuest,
+    ACCESS_LEVELS: ACCESS_LEVELS,
+    accessLevel: accessLevel,
+    getProfile: function () { return _profile; },
+    accessLabel: accessLabel,
+    isStudent: isStudent,
+    viewAs: viewAs,
+    setViewAs: setViewAs,
+    requestAssessorAccess: requestAssessorAccess,
+    cancelAssessorRequest: cancelAssessorRequest,
+    approveAccess: approveAccess,
+    declineAccess: declineAccess
   };
+
+  // Hide the page before first paint when this browser last saw a student
+  // account on a page students don't get, so the library doesn't flash up
+  // before the redirect. init() always shows it again unless it redirects.
+  try {
+    if (localStorage.getItem(LEVEL_CACHE_KEY) === 'student' && !studentMayView()) {
+      document.documentElement.style.visibility = 'hidden';
+    }
+  } catch (e) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

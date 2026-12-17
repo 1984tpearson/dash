@@ -56,6 +56,75 @@ browser". Three edge functions exist (`generate-avatar`,
 sim engine below; the latter two are covered in their own section further
 down.
 
+## Access levels: student, assessor, admin (Dec 2026)
+
+Tim's spec (17 Dec 2026): three levels, with room for more. **Admin** and
+**assessor** get the full site as before. **Student** gets self-directed
+Live Simulation only. New sign-ups start as student; moving to assessor needs
+an admin's approval. Accounts that existed before keep their access.
+
+- **Where it lives:** `profiles.role` (`student` | `assessor` | `admin`, plus
+  the legacy `user`, which every account had before levels and which means
+  the same as assessor; it was deliberately not renamed). Default for new rows
+  is `student`. `profiles.role_request` / `role_requested_at` hold a pending
+  "make me an assessor" request. Migration
+  `supabase/migrations/20261217000000_user_levels.sql` (applied to the live
+  database 17 Dec 2026).
+- **Who can change a level:** trigger `guard_profile_access_level` on
+  `profiles`. Only an admin (`is_admin()`), or a server-side call with no user
+  (`auth.uid()` null: the signup trigger, the service role), can change
+  `role`. Anyone else's own insert is forced to `student` and their update
+  keeps the old role; a student may only set `role_request` to `assessor` or
+  clear it. Before this, the "Users can update own profile" policy let anyone
+  make themselves admin from the browser console. Helpers:
+  `current_access_level()`, `is_student()`.
+- **Database limits on students:** restrictive policies `students_no_insert` /
+  `students_no_update` / `students_no_delete` on `scenarios`, `mci_scenarios`,
+  `mci_incidents`, `sim_config`, `scenario_corrections` (signed-in student
+  requests can't change library content). **Limit:** those tables are still
+  readable and writable with the public anon key by design (patient devices
+  and the sim pages use it, and `sim_control.html`'s `sbFetch` sends the anon
+  key, not the user's token), so this stops casual changes, not a determined
+  student. Same for reading case answers. See the TODO.
+- **Site side (`nav.js`):** `ACCESS_LEVELS` / `ASSIGNABLE_LEVELS` /
+  `STUDENT_PAGES` at the top of the access block; add a level there.
+  `AVNav.accessLevel()`, `isStudent()`, `isAdmin()`. A student opening any
+  page not in `STUDENT_PAGES` is sent to `student.html` (in `init()`, after
+  the profile loads; a cached level in localStorage `dash_access_level` hides
+  the page before first paint to avoid a flash). `sim_control.html` is allowed
+  for a student only inside `sim_selftest.html`'s iframe
+  (`STUDENT_EMBED_PAGES`). Student menu: Home (student.html), Practise a case,
+  Join a session, Settings, About. Settings → Access shows the level and lets a
+  student ask for assessor access. Admins see "Users (N waiting for approval)",
+  approve/decline at the top of Users, and can set anyone's access in Edit
+  user (confirm before demoting yourself).
+- **"View the site as" (admin only):** Settings → Access → View the site as
+  Student / Assessor. Stored only in localStorage `dash_view_as`; the database
+  still treats them as admin. A purple "Viewing as … · Back to admin" pill sits
+  bottom right. Pages with their own admin check (index, generator, mci,
+  cpg_editor, sim_config_admin, sim_control `checkIsAdmin`) also read
+  `dash_view_as` so admin-only buttons hide. A new page-local admin check
+  must do the same.
+- **`student.html`:** the student home. Two cards: Practise a case on your own
+  (`sim_selftest.html`) and Join a session (`sim_patient.html`).
+- **`sim_selftest.html`:** the self-directed run. Hides `sim_control.html`
+  (`?embed=1&student=1`) at zero size as the engine, shows
+  `sim_patient.html?embed=1&nogate=1`. Picker: Age group (Adult = category
+  Adult/Maternity/Treat and Refer; Paediatric = Paediatric/Newborn) and
+  Presentation (Cardiac, Respiratory, Trauma, Neuro, Maternity & newborn,
+  Mental health & tox, Medical, mapped from `scenario_type` in
+  `presentationGroup()`), a Random case button that picks within those filters
+  without showing which, or a pick from the library list (title and
+  demographics only, never the subtitle). Marks its session
+  `sim_sessions.solo = true`.
+- **End report:** with `?student=1`, `sim_control.html`'s `showDebrief()`
+  adds "Full case details" (`renderFullCaseHtml`): dispatch, history,
+  background, initial obs, primary and secondary survey, flags, priority
+  actions, provisional diagnosis and differentials. `kq` is left out.
+- **Join a session:** `sim_patient.html`'s join screen lists unended
+  sessions from the last 12 hours (`loadSessionPicker`, not in MCI mode, not
+  with `nogate`), leaving out `solo` runs, refreshing every 5s.
+
 ## The real-time scenario simulator — "Live Simulation" in the UI (most active area)
 
 Three files work together:
@@ -1788,6 +1857,14 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **Access levels follow-ups (Dec 2026, from the student version work).**
+  (1) Case content is still readable with the public key, so a determined
+  student could read a case's answers before running it; locking reads down
+  would need the sim pages and patient devices to read through a signed-in
+  token or a server function. (2) The legacy `user` role on older accounts
+  still means assessor; could be renamed to `assessor` if Tim wants it tidy.
+  (3) Student progress over time (a history of their self-test reports) isn't
+  kept anywhere yet.
 - **Get better screenshots (Tim, Dec 2026).** The app screenshots used on the
   About page (`about/*.png`), the printed A4 summary and the pitch deck need
   replacing with better ones.

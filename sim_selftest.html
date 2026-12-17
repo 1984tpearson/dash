@@ -112,6 +112,12 @@
   #st-picker select, #st-picker input[type="search"] { font-family: inherit; font-size: 12px; padding: 7px 8px; border-radius: 7px; border: 1px solid #d7dee6; background: #fff; color: #1e2a36; width: 100%; min-width: 0; box-sizing: border-box; }
   #st-picker input[type="search"]::placeholder { color: #9bb0c4; }
   #st-picker .st-btn { width: 100%; padding: 9px 12px; font-size: 12px; }
+  #st-picker .st-row { display: flex; gap: 8px; }
+  #st-picker .st-row > * { flex: 1; min-width: 0; }
+  #st-picker .st-or { text-align: center; font-size: 11px; color: #9bb0c4; text-transform: uppercase; letter-spacing: 1px; }
+  #st-picker .st-btn.random { background: #7D3C98; }
+  #st-back { display: inline-block; margin-top: 12px; font-size: 12px; color: #9bb0c4; text-decoration: none; }
+  #st-back:hover { text-decoration: underline; }
   iframe { border: none; background: #14243a; }
   #patient-frame { flex: 1; width: 100%; height: 100%; }
 
@@ -160,10 +166,23 @@
       <h2 id="st-waiting-title">Pick a case to begin</h2>
       <p id="st-waiting-text">Everything after that is yours to run — assess, treat and talk to the patient as you normally would.</p>
       <div id="st-picker">
+        <div class="st-row">
+          <select id="st-age-filter" onchange="renderScenarioOptions()" aria-label="Age group">
+            <option value="">Any age</option>
+            <option value="adult">Adult</option>
+            <option value="paed">Paediatric</option>
+          </select>
+          <select id="st-pres-filter" onchange="renderScenarioOptions()" aria-label="Presentation">
+            <option value="">Any presentation</option>
+          </select>
+        </div>
+        <button class="st-btn random" id="st-random-btn" onclick="loadRandomCase()" disabled title="DASH picks a case that fits the filters above, without telling you which">Random case</button>
+        <div class="st-or">or pick one</div>
         <select id="st-scenario-select" aria-label="Case"><option value="">Loading cases…</option></select>
         <input type="search" id="st-search" placeholder="Filter cases…" oninput="renderScenarioOptions()" aria-label="Filter cases">
         <button class="st-btn" id="st-load-btn" onclick="loadCase()" disabled>Load Case</button>
       </div>
+      <a id="st-back" href="student.html">&larr; Back</a>
     </div>
   </div>
 </div>
@@ -185,7 +204,8 @@
 // force-revalidates only itself; the iframes are ordinary subresources and
 // would happily serve a stale cached copy of either page after a push.
 const CACHE_BUST = Date.now();
-document.getElementById('control-frame').src = 'sim_control.html?embed=1&v=' + CACHE_BUST;
+// student=1 tells sim_control's debrief to add the full case details at the end.
+document.getElementById('control-frame').src = 'sim_control.html?embed=1&student=1&v=' + CACHE_BUST;
 document.getElementById('patient-frame').src = 'sim_patient.html?embed=1&nogate=1&v=' + CACHE_BUST;
 
 let _scenarios = [];
@@ -255,7 +275,7 @@ async function waitForControlFrame() {
 async function loadScenarioList() {
   try {
     const rows = await ctrlWin().sbFetch(
-      'scenarios?order=created_at.desc&limit=200&select=id,title,subtitle,patient_meta', { method: 'GET' });
+      'scenarios?order=created_at.desc&limit=1000&select=id,title,subtitle,patient_meta,category,scenario_type,type', { method: 'GET' });
     // The subtitle IS the answer (see renderScenarioOptions), and the only
     // part of it this page may ever show is the "35yo Male" its format puts
     // before the em dash. So it is reduced to that here, at the fetch, and
@@ -268,8 +288,13 @@ async function loadScenarioList() {
       id: r.id,
       title: r.title,
       patient_meta: r.patient_meta,
-      demog: subtitleDemographics(r.subtitle)
+      demog: subtitleDemographics(r.subtitle),
+      // Filter keys only, worked out here and never shown. The raw
+      // scenario_type is dropped like the subtitle: it is close to a diagnosis.
+      age: ageGroup(r),
+      pres: presentationGroup(r)
     }));
+    renderPresentationOptions();
   } catch (e) {
     document.getElementById('st-scenario-select').innerHTML = '<option value="">Could not load cases</option>';
     setStatus('Could not load the case list: ' + e.message, true);
@@ -278,7 +303,7 @@ async function loadScenarioList() {
     return;
   }
   renderScenarioOptions();
-  setStatus(_scenarios.length ? 'Pick a case and load it.' : 'No cases found.');
+  setStatus(_scenarios.length ? 'Pick a case, or let DASH pick one at random.' : 'No cases found.');
   document.getElementById('st-load-btn').disabled = !_scenarios.length;
 }
 
@@ -294,12 +319,70 @@ function renderScenarioOptions() {
   // would have off the dispatch screen, and the right amount to choose from.
   // The filter matches titles only for the same reason: searching text the
   // list doesn't show would leak the answer through which cases came back.
-  const matches = _scenarios.filter(r => !q || caseLabel(r).toLowerCase().includes(q));
+  const matches = filteredScenarios().filter(r => !q || caseLabel(r).toLowerCase().includes(q));
   sel.innerHTML = matches.length
     ? matches.map(r => `<option value="${escapeAttr(r.id)}">${escapeHtml(caseLabel(r))}</option>`).join('')
     : '<option value="">No cases match that filter</option>';
   if (matches.some(r => r.id === keep)) sel.value = keep;
   document.getElementById('st-load-btn').disabled = !sel.value;
+  const pool = filteredScenarios().length;
+  const rb = document.getElementById('st-random-btn');
+  rb.disabled = !pool;
+  rb.textContent = pool ? 'Random case (' + pool + ' to pick from)' : 'No cases fit those filters';
+}
+
+// ---------------------------------------------------------------------
+// Age group and presentation filters, for the library list and for a
+// random pick. Both come from library fields the student never sees.
+// ---------------------------------------------------------------------
+const PRESENTATIONS = [
+  ['cardiac', 'Cardiac'],
+  ['resp', 'Respiratory'],
+  ['trauma', 'Trauma'],
+  ['neuro', 'Neuro'],
+  ['maternity', 'Maternity & newborn'],
+  ['mental', 'Mental health & tox'],
+  ['medical', 'Medical']
+];
+function ageGroup(r) {
+  const cat = String(r.category || '').toLowerCase();
+  if (cat === 'paediatric' || cat === 'newborn') return 'paed';
+  if (cat === 'adult' || cat === 'maternity' || cat === 'treat and refer') return 'adult';
+  const age = r.patient_meta && r.patient_meta.age;
+  const n = /^\d+(\.\d+)?$/.test(String(age)) ? parseFloat(age) : null;
+  if (n !== null) return n < 18 ? 'paed' : 'adult';
+  if (/month|newborn/i.test(String(age || ''))) return 'paed';
+  return '';
+}
+function presentationGroup(r) {
+  const t = String(r.scenario_type || '').toLowerCase();
+  const cat = String(r.category || '').toLowerCase();
+  if (cat === 'maternity' || cat === 'newborn') return 'maternity';
+  if (/^(acs|stemi|brady|tachy|cardiac_arrest|inadequate_perfusion|syncope)/.test(t)) return 'cardiac';
+  if (/^(asthma|copd|croup|choking|essential_airway)/.test(t)) return 'resp';
+  if (/^(major_trauma|head_injury|spinal|fracture|burns)/.test(t)) return 'trauma';
+  if (/^(seizure|stroke|headache)/.test(t)) return 'neuro';
+  if (/^(preeclampsia|cord_prolapse|maternity|normal_birth|shoulder_dystocia|newborn|the_newborn)/.test(t)) return 'maternity';
+  if (/^(acute_behavioural|opioid|alcohol)/.test(t)) return 'mental';
+  if (t) return 'medical';
+  return /trauma/i.test(String(r.type || '')) ? 'trauma' : 'medical';
+}
+function renderPresentationOptions() {
+  const sel = document.getElementById('st-pres-filter');
+  const have = new Set(_scenarios.map(r => r.pres));
+  sel.innerHTML = '<option value="">Any presentation</option>' +
+    PRESENTATIONS.filter(p => have.has(p[0])).map(p => `<option value="${p[0]}">${escapeHtml(p[1])}</option>`).join('');
+}
+function filteredScenarios() {
+  const age = document.getElementById('st-age-filter').value;
+  const pres = document.getElementById('st-pres-filter').value;
+  return _scenarios.filter(r => (!age || r.age === age) && (!pres || r.pres === pres));
+}
+function loadRandomCase() {
+  const pool = filteredScenarios();
+  if (!pool.length) return;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  loadCase(pick.id, true);
 }
 
 // "Found unresponsive at party — 35yo Male": the dispatch-screen amount of
@@ -342,18 +425,21 @@ function escapeAttr(s) { return escapeHtml(s); }
 // Load → Start → End, each forwarded onto the control page's own
 // functions. The student never sees the panel those buttons live on.
 // ---------------------------------------------------------------------
-async function loadCase() {
-  const id = document.getElementById('st-scenario-select').value;
+async function loadCase(pickedId, isRandom) {
+  const id = pickedId || document.getElementById('st-scenario-select').value;
   if (!id) return;
   const btn = document.getElementById('st-load-btn');
   btn.disabled = true;
+  document.getElementById('st-random-btn').disabled = true;
+  document.getElementById('st-age-filter').disabled = true;
+  document.getElementById('st-pres-filter').disabled = true;
   document.getElementById('st-search').disabled = true;
   document.getElementById('st-scenario-select').disabled = true;
   // The picker hides while the case builds — leaving it up invites a second
   // pick that the in-flight createSession() would ignore.
   document.getElementById('st-picker').classList.add('hidden');
   setStatus('Preparing the case (this can take a few seconds the first time it is used)…');
-  setWaiting('Preparing the case…', 'Building the patient\u2019s course from the case notes. This can take a few seconds the first time a case is used.');
+  setWaiting(isRandom ? 'Preparing a random case…' : 'Preparing the case…', 'Building the patient\u2019s course from the case notes. This can take a few seconds the first time a case is used.');
 
   // Drive the control page's own scenario <select>, splicing the chosen
   // case in if it isn't among the 10 that page loads for itself — the
@@ -390,6 +476,7 @@ async function loadCase() {
     return;
   }
 
+  markSessionSolo(_sessionCode);
   pairPatientFrame(_sessionCode);
   armAutoStart();
   setWaiting(null);
@@ -406,6 +493,15 @@ async function loadCase() {
 // which is what sim_combo.html has always done and for the same reason.
 // enterSession() populates it synchronously, but poll briefly anyway
 // rather than assume ordering.
+// A self-test run belongs to one student, so it is kept out of the
+// "available sessions" list on the patient screen (sim_patient.html).
+async function markSessionSolo(code) {
+  try {
+    await ctrlWin().sbFetch('sim_sessions?session_code=eq.' + encodeURIComponent(code),
+      { method: 'PATCH', body: JSON.stringify({ solo: true }) });
+  } catch (e) { /* the run still works; it would just show in that list */ }
+}
+
 async function readSessionCode() {
   for (let i = 0; i < 20; i++) {
     try {
@@ -426,6 +522,9 @@ function resetSetupControls() {
   document.getElementById('st-load-btn').disabled = false;
   document.getElementById('st-search').disabled = false;
   document.getElementById('st-scenario-select').disabled = false;
+  document.getElementById('st-age-filter').disabled = false;
+  document.getElementById('st-pres-filter').disabled = false;
+  renderScenarioOptions();
 }
 
 // Same approach as sim_combo.html's pairing: hand the code to the patient

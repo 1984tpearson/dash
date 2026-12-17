@@ -329,7 +329,7 @@ async function sbFetch(path, opts = {}) {
   const text = await res.text();
   return text ? JSON.parse(text) : [];
 }
-function isAdmin() { return (_authProfile && _authProfile.role === 'admin') || (_authSession && _authSession.user.id === ADMIN_UUID); }
+function isAdmin() { return ((_authProfile && _authProfile.role === 'admin') || (_authSession && _authSession.user.id === ADMIN_UUID)) && (function(){try{return !localStorage.getItem('dash_view_as');}catch(e){return true;}})(); } // 'View the site as' (nav.js)
 function isAvPack() { const p = (window.AVNav && AVNav.getServicePack) ? AVNav.getServicePack() : null; return !!(p && p.legal); }
 // One non-streamed Messages call returning parsed JSON. Thinking off via the
 // shared table (see CLAUDE.md on thinking eating max_tokens); refusals named.
