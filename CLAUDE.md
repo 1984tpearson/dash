@@ -89,11 +89,11 @@ an admin's approval. Accounts that existed before keep their access.
 - **Site side (`nav.js`):** `ACCESS_LEVELS` / `ASSIGNABLE_LEVELS` /
   `STUDENT_PAGES` at the top of the access block; add a level there.
   `AVNav.accessLevel()`, `isStudent()`, `isAdmin()`. A student opening any
-  page not in `STUDENT_PAGES` is sent to `student.html` (in `init()`, after
+  page not in `STUDENT_PAGES` is sent to `index.html` (in `init()`, after
   the profile loads; a cached level in localStorage `dash_access_level` hides
   the page before first paint to avoid a flash). `sim_control.html` is allowed
   for a student only inside `sim_selftest.html`'s iframe
-  (`STUDENT_EMBED_PAGES`). Student menu: Home (student.html), Practise a case,
+  (`STUDENT_EMBED_PAGES`). Student menu: Home (index.html, student mode), Practise a case,
   Join a session, Settings, About. Settings → Access shows the level and lets a
   student ask for assessor access. Admins see "Users (N waiting for approval)",
   approve/decline at the top of Users, and can set anyone's access in Edit
@@ -105,8 +105,16 @@ an admin's approval. Accounts that existed before keep their access.
   cpg_editor, sim_config_admin, sim_control `checkIsAdmin`) also read
   `dash_view_as` so admin-only buttons hide. A new page-local admin check
   must do the same.
-- **`student.html`:** the student home. Two cards: Practise a case on your own
-  (`sim_selftest.html`) and Join a session (`sim_patient.html`).
+- **Student home = `index.html` in student mode (Tim: "the student page to
+  look the same as the assessor version").** `isStudentView()` /
+  `applyStudentMode()` put `body.student-mode` on: same library (featured,
+  recently added, popular, favourites, categories, search), but
+  `loadScenario`, `scenarioLinkClick` and random picks go to
+  `sim_selftest.html?scenario=<id>` (`openStudentSim`). The Random Scenario
+  tile opens an age group + presentation picker that links to
+  `sim_selftest.html?random=1&age=&pres=`. `.staff-only` (Create New
+  Scenario, My Scenarios, Generate) is hidden and `.student-only` (Join a
+  Session tile) shown. `student.html` is now only a redirect to index.html.
 - **`sim_selftest.html`:** the self-directed run. Hides `sim_control.html`
   (`?embed=1&student=1`) at zero size as the engine, shows
   `sim_patient.html?embed=1&nogate=1`. Picker: Age group (Adult = category
@@ -116,7 +124,8 @@ an admin's approval. Accounts that existed before keep their access.
   `presentationGroup()`), a Random case button that picks within those filters
   without showing which, or a pick from the library list (title and
   demographics only, never the subtitle). Marks its session
-  `sim_sessions.solo = true`. A "2nd device" button shows the session code and a QR
+  `sim_sessions.solo = true`. Links from the library (`?scenario=`, `?random=1&age=&pres=`)
+  start the run straight away (`startFromLink`). A "2nd device" button shows the session code and a QR
   (`sim_patient.html?code=`) so the student can add their own phone or
   tablet as an extra patient view (Monitor Only / Avatar Only), the same way
   extra devices join an assessor-run session. Solo runs stay out of the join

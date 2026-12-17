@@ -339,11 +339,13 @@
     admin:    { label: 'Admin',    staff: true }
   };
   var ASSIGNABLE_LEVELS = ['student', 'assessor', 'admin'];
-  // Pages a student may open. sim_control.html is the hidden engine room of
+  // Pages a student may open. index.html runs in a student mode (its own
+  // isStudentView()): the same library, but a case opens sim_selftest.html.
+  // sim_control.html is the hidden engine room of
   // the self-test page, so it is allowed only inside that page's iframe.
-  var STUDENT_PAGES = ['student.html', 'sim_selftest.html', 'sim_patient.html', 'about.html', 'login.html'];
+  var STUDENT_PAGES = ['index.html', 'student.html', 'sim_selftest.html', 'sim_patient.html', 'about.html', 'login.html'];
   var STUDENT_EMBED_PAGES = { 'sim_control.html': ['sim_selftest.html'] };
-  var STUDENT_HOME = 'student.html';
+  var STUDENT_HOME = 'index.html';
   var VIEW_AS_KEY = 'dash_view_as';          // admin-only display setting, never written to the database
   var LEVEL_CACHE_KEY = 'dash_access_level';  // last known level, used only to avoid a flash before a redirect
 
@@ -391,8 +393,7 @@
       if (level && level !== 'admin') localStorage.setItem(VIEW_AS_KEY, level);
       else localStorage.removeItem(VIEW_AS_KEY);
     } catch (e) {}
-    if (level === 'student') window.location.href = STUDENT_HOME;
-    else if (!level && currentPage() === STUDENT_HOME) window.location.href = 'index.html';
+    if (level === 'student' && !studentMayView()) window.location.href = STUDENT_HOME;
     else window.location.reload();
   }
   function renderViewAsPill() {

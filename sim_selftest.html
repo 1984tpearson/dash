@@ -195,7 +195,7 @@
         <input type="search" id="st-search" placeholder="Filter cases…" oninput="renderScenarioOptions()" aria-label="Filter cases">
         <button class="st-btn" id="st-load-btn" onclick="loadCase()" disabled>Load Case</button>
       </div>
-      <a id="st-back" href="student.html">&larr; Back</a>
+      <a id="st-back" href="index.html">&larr; Back to the library</a>
     </div>
   </div>
 </div>
@@ -703,7 +703,35 @@ window.addEventListener('beforeunload', (e) => {
 (async function init() {
   if (!(await waitForControlFrame())) return;
   await loadScenarioList();
+  startFromLink();
 })();
+
+// The library (index.html in student mode) links here with
+//   ?scenario=<id>             a case the student picked, or
+//   ?scenario=<id>&random=1    a random pick from a category list, or
+//   ?random=1[&age=][&pres=]   a random case within those filters.
+// Each starts straight away; with nothing in the link the picker shows.
+function startFromLink() {
+  const p = new URLSearchParams(location.search);
+  const id = p.get('scenario');
+  const random = p.get('random') === '1';
+  if (id) {
+    if (_scenarios.some(r => String(r.id) === String(id))) { loadCase(id, random); return; }
+    setStatus('That case could not be found. Pick another.', true);
+    return;
+  }
+  if (random) {
+    const setIf = (elId, v) => {
+      const el = document.getElementById(elId);
+      if (v && Array.from(el.options).some(o => o.value === v)) el.value = v;
+    };
+    setIf('st-age-filter', p.get('age'));
+    setIf('st-pres-filter', p.get('pres'));
+    renderScenarioOptions();
+    if (filteredScenarios().length) loadRandomCase();
+    else setStatus('No cases fit those filters. Change them and try again.', true);
+  }
+}
 
 document.getElementById('st-scenario-select').addEventListener('change', () => {
   document.getElementById('st-load-btn').disabled = !document.getElementById('st-scenario-select').value;

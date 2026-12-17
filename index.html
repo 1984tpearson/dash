@@ -1084,6 +1084,24 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
 
 .topbar-logo-img { height: 36px; width: auto; max-width: 260px; object-fit: contain; display: block; }
 .hero-logo-img { height: 78px; width: auto; max-width: 90%; object-fit: contain; display: block; }
+
+/* ── Student mode (Dec 2026): same library, cases open the self-directed
+   Live Simulation (sim_selftest.html). Set by applyStudentMode(). ── */
+.student-only { display: none !important; }
+body.student-mode .student-only { display: flex !important; }
+body.student-mode .staff-only,
+body.student-mode [onclick^="goToGenerator"] { display: none !important; }
+.student-random-modal { position: fixed; inset: 0; z-index: 3000; background: rgba(10,20,35,0.6); display: none; align-items: center; justify-content: center; padding: 16px; }
+.student-random-modal.open { display: flex; }
+.student-random-modal .srm-card { background: var(--white, #fff); color: var(--text, #1A1A2E); border-radius: 14px; padding: 22px; width: min(380px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+.student-random-modal h3 { font-size: 18px; margin: 0 0 6px; }
+.student-random-modal p { font-size: 13px; color: var(--grey, #6C7A89); margin: 0 0 14px; }
+.student-random-modal label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 10px; }
+.student-random-modal select { display: block; width: 100%; margin-top: 4px; padding: 8px; font-size: 14px; border-radius: 8px; border: 1px solid var(--border, #D5D8DC); background: var(--white, #fff); color: inherit; }
+.student-random-modal .srm-actions { display: flex; gap: 8px; margin-top: 16px; }
+.student-random-modal .srm-actions button { flex: 1; padding: 10px; font-size: 14px; font-weight: 700; border-radius: 8px; border: none; cursor: pointer; }
+.student-random-modal .srm-cancel { background: var(--light, #F4F6F9); color: inherit; }
+.student-random-modal .srm-go { background: #7D3C98; color: #fff; }
 </style>
 <script src="cpg_pack_loader.js"></script>
 <script src="pack_overlay.js"></script>
@@ -1102,7 +1120,7 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
     <img src="logo.png" alt="D.A.S.H — Dynamic Assessment &amp; Simulation Hub" class="topbar-logo-img">
   </div>
   <div class="topbar-actions">
-    <a class="tb-btn" id="ai-toggle-btn" href="generator.html">✦ Create New Scenario</a>
+    <a class="tb-btn staff-only" id="ai-toggle-btn" href="generator.html">✦ Create New Scenario</a>
     <button class="tb-btn" onclick="openFeedbackModal()" style="background:rgba(125,60,152,0.6)" title="Send feedback or suggestion">💬 Feedback</button>
   </div>
   <a class="tb-about" href="about.html">About DASH</a>
@@ -1151,7 +1169,13 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
           </div>
           <div class="home-tile-arrow">→</div>
         </button>
-        <a class="home-tile home-tile-primary" href="generator.html" title="AI-assisted scenario generation from a category, complexity, or free-text prompt.">
+        <a class="home-tile home-tile-primary student-only" href="sim_patient.html" title="Join a Live Simulation your assessor is running">
+          <div class="home-tile-text">
+            <div class="home-tile-title">Join a Session</div>
+          </div>
+          <div class="home-tile-arrow">→</div>
+        </a>
+        <a class="home-tile home-tile-primary staff-only" href="generator.html" title="AI-assisted scenario generation from a category, complexity, or free-text prompt.">
           <div class="home-tile-text">
             <div class="home-tile-title">Create New Scenario</div>
           </div>
@@ -1194,7 +1218,7 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
               <div class="home-panel-body" id="home-favourites-body"><!-- populated by buildHomePanels() --></div>
             </div>
           </div>
-          <div class="home-panel-col">
+          <div class="home-panel-col staff-only">
             <div class="home-panel panel-navy">
               <div class="home-panel-header"><div class="home-panel-title">My Scenarios</div></div>
               <div class="home-panel-body" id="home-myscenarios-body"><!-- populated by buildHomePanels() --></div>
@@ -1207,6 +1231,33 @@ body.flag-mode-active .flaggable.has-correction:hover { outline: 2px solid var(-
     <div id="category-screen"></div>
     <div id="subcategory-screen"></div>
     <div id="scenario-view"></div>
+  </div>
+</div>
+
+<!-- Student random case picker (student mode only, see isStudentView) -->
+<div id="student-random-modal" class="student-random-modal" onclick="if (event.target === this) closeStudentRandom()">
+  <div class="srm-card">
+    <h3>Random case</h3>
+    <p>DASH picks a case for you to run on your own, without telling you which. Narrow it down if you like.</p>
+    <label>Age group
+      <select id="srm-age"><option value="">Any age</option><option value="adult">Adult</option><option value="paed">Paediatric</option></select>
+    </label>
+    <label>Presentation
+      <select id="srm-pres">
+        <option value="">Any presentation</option>
+        <option value="cardiac">Cardiac</option>
+        <option value="resp">Respiratory</option>
+        <option value="trauma">Trauma</option>
+        <option value="neuro">Neuro</option>
+        <option value="maternity">Maternity &amp; newborn</option>
+        <option value="mental">Mental health &amp; tox</option>
+        <option value="medical">Medical</option>
+      </select>
+    </label>
+    <div class="srm-actions">
+      <button type="button" class="srm-cancel" onclick="closeStudentRandom()">Cancel</button>
+      <button type="button" class="srm-go" onclick="goStudentRandom()">Start a random case</button>
+    </div>
   </div>
 </div>
 
@@ -2162,6 +2213,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   _authSession = session;
   const { data: profileData } = await _supabaseClient.from('profiles').select('*').eq('id', session.user.id).single();
   _authProfile = profileData;
+  applyStudentMode();
   if (!_authProfile || !_authProfile.svc_num || !_authProfile.av_role || !_authProfile.level) {
     populateProfileRoleLevelOptions(_authProfile?.av_role, _authProfile?.level);
     const nameEl = document.getElementById('svcnum-modal-name');
@@ -3114,12 +3166,45 @@ function sortByRecent(arr) {
   return [...arr].sort((a, b) => getScenarioTime(b) - getScenarioTime(a));
 }
 
+// ============================================================
+// STUDENT MODE (Dec 2026). A student gets this same library, but any case
+// opens the self-directed Live Simulation (sim_selftest.html) instead of the
+// assessor view, and Random asks for age group and presentation. Admins see
+// it through nav.js's "View the site as Student" (localStorage dash_view_as).
+// Display only: the database separately stops students changing the library.
+// ============================================================
+function isStudentView() {
+  if (!_authProfile) return false;
+  const realAdmin = _authProfile.role === 'admin' || (_authSession && _authSession.user.id === ADMIN_UUID);
+  let va = null;
+  try { va = localStorage.getItem('dash_view_as'); } catch (e) {}
+  if (realAdmin) return va === 'student';
+  return !['assessor', 'user', 'admin'].includes(_authProfile.role);
+}
+function applyStudentMode() {
+  document.body.classList.toggle('student-mode', isStudentView());
+}
+function openStudentSim(id, isRandom) {
+  location.href = 'sim_selftest.html?scenario=' + encodeURIComponent(String(id)) + (isRandom ? '&random=1' : '');
+}
+function closeStudentRandom() { document.getElementById('student-random-modal').classList.remove('open'); }
+function goStudentRandom() {
+  const age = document.getElementById('srm-age').value;
+  const pres = document.getElementById('srm-pres').value;
+  location.href = 'sim_selftest.html?random=1' + (age ? '&age=' + age : '') + (pres ? '&pres=' + pres : '');
+}
+
 function loadRandomScenario(category, subcategory) {
+  if (isStudentView() && !category && !subcategory) {
+    document.getElementById('student-random-modal').classList.add('open');
+    return;
+  }
   let pool = getAllScenarios();
   if (category) pool = pool.filter(s => (s.category || 'Custom') === category);
   if (subcategory) pool = pool.filter(s => s.subcategory === subcategory);
   if (!pool.length) { showToast('No scenarios available'); return; }
   const pick = pool[Math.floor(Math.random() * pool.length)];
+  if (isStudentView()) { openStudentSim(pick.id, true); return; }
   loadScenario(pick.id);
 }
 
@@ -3354,6 +3439,7 @@ async function generateAndApplyPackOverlay(s) {
 }
 
 function loadScenario(id) {
+  if (isStudentView()) { openStudentSim(id); return; }
   const all = getAllScenarios();
   const s = all.find(x => String(x.id) === String(id));
   if (!s) return;
@@ -3427,6 +3513,7 @@ function canRunLive() { return !!_authSession; }
 function scenarioLinkClick(event, id, afterChoice) {
   event.preventDefault();
   event.stopPropagation(); // otherwise the outside-click listener below sees this same click and closes the popover it just opened
+  if (isStudentView()) { openStudentSim(id); return; }
   if (!canRunLive()) {
     loadScenario(id);
     if (afterChoice) afterChoice();
