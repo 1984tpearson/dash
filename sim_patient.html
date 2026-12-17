@@ -1757,6 +1757,7 @@ async function connectSession(code) {
     probeElevenLabs().then(applyElevenAvailability); // whether ElevenLabs is set up decides which voice service a Talk tap uses
     restoreMonitorAlarms(row);
     subscribeSessionRealtime(code);
+    if (row.solo && _qs.get('embed') !== '1') joinSelfTestDevices(code);
     document.getElementById('session-gate').style.display = 'none';
     requestMicPermissionEarly();
     buildAvatarBase(row.scenario_id, null); // sensible defaults up front; refined below once scenario meta arrives
@@ -3114,6 +3115,27 @@ function defaultDisplayModeForDevice() {
   // still under ~500 CSS px in any orientation; a tablet's isn't.
   const minDim = Math.min(window.screen.width, window.screen.height);
   return minDim < 500 ? 'avatar' : 'monitor';
+}
+
+// Second device on a student's own self-test run (Tim, 17 Dec 2026). This
+// screen joins a presence channel with the practice page (sim_selftest.html),
+// which decides which screen shows the monitor and which the patient and
+// sends this screen its mode. The picker at the top can still change it.
+let _selfTestDevChannel = null;
+const _selfTestDeviceId = 'dev-' + Math.random().toString(36).slice(2, 10);
+function joinSelfTestDevices(code) {
+  try {
+    if (_selfTestDevChannel) sbRealtime.removeChannel(_selfTestDevChannel);
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const kind = !coarse ? 'computer' : (Math.min(screen.width, screen.height) < 500 ? 'phone' : 'tablet');
+    const ch = sbRealtime.channel('sim_devices_' + code, { config: { presence: { key: _selfTestDeviceId } } });
+    ch.on('broadcast', { event: 'assign' }, msg => {
+      const mode = msg && msg.payload && msg.payload.modes && msg.payload.modes[_selfTestDeviceId];
+      if (mode) setDisplayMode(mode);
+    });
+    ch.subscribe(status => { if (status === 'SUBSCRIBED') ch.track({ role: 'guest', kind }); });
+    _selfTestDevChannel = ch;
+  } catch (e) { /* the split just won't happen; the picker still works */ }
 }
 
 function setDisplayMode(mode) {

@@ -37,6 +37,22 @@
   #st-device .code { font-family: 'Courier New', monospace; font-size: 26px; font-weight: 700; letter-spacing: 5px; color: #0369a1; margin: 6px 0; }
   #st-device-qr { display: flex; justify-content: center; margin: 8px 0; }
   #st-device .hint { font-size: 12px; color: #64748b; margin-top: 8px; }
+  #st-device-status { font-size: 12px; font-weight: 700; color: #27833A; margin-top: 8px; }
+  #st-device-status:empty { display: none; }
+
+  /* Start popup (Tim, 17 Dec 2026): basic instructions, Start and 2nd device,
+     shown once the case is ready. The same look as the second-device box. */
+  .st-modal { position: fixed; inset: 0; z-index: 80; background: rgba(20,30,45,0.85); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .st-modal.open { display: flex; }
+  .st-modal .card { background: #fff; color: #1e2a36; border-radius: 12px; padding: 20px; width: min(380px, 92vw); font-size: 13px; line-height: 1.5; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  .st-modal h3 { font-size: 17px; margin: 0 0 10px; text-align: center; }
+  .st-modal ul { margin: 0 0 10px; padding-left: 18px; }
+  .st-modal li { margin-bottom: 5px; }
+  .st-modal .note { font-size: 12px; color: #64748b; background: #f1f5f9; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
+  .st-modal .btns { display: flex; gap: 8px; }
+  .st-modal .btns .st-btn { flex: 1; padding: 11px 8px; font-size: 12px; }
+  .st-modal .btns .st-btn.secondary { background: #e2e8f0; color: #1e2a36; border: none; }
+  #st-same { z-index: 90; }
 
   /* Mirrored patient-pane controls — hidden until there's a live session,
      same reasoning as sim_combo.html's #proxy-row: before that, none of
@@ -148,6 +164,7 @@
     <div class="title">Sim — Self Test</div>
     <div id="st-setup">
       <button class="st-btn" id="st-start-btn" onclick="startScenario()" style="display:none;" title="Optional — the scenario also starts by itself the moment you do anything on the patient screen">Start</button>
+      <button class="st-btn secondary" id="st-pause-btn" onclick="togglePause()" style="display:none;">&#9208; Pause</button>
       <button class="st-btn danger" id="st-end-btn" onclick="endScenario()" style="display:none;">End &amp; Debrief</button>
       <button class="st-btn secondary" id="st-device-btn" onclick="openSecondDevice()" style="display:none;" title="Show the monitor or patient on your own phone or tablet as well">&#128241; 2nd device</button>
       <button class="st-btn secondary" id="st-new-btn" onclick="location.reload()" style="display:none;">New Case</button>
@@ -206,8 +223,36 @@
     <div>Scan this on your other phone or tablet, or open DASH there, choose Join a session and type:</div>
     <div class="code" id="st-device-code">------</div>
     <div id="st-device-qr"></div>
-    <div class="hint">Each screen has a picker at the top: choose Monitor Only on one and Avatar Only on the other. The run and your end report stay on this device.</div>
+    <div class="hint">When it connects, the bigger screen shows the monitor and the smaller one shows the patient. If both are the same size, you'll be asked which is which. The run and your end report stay on this device.</div>
+    <div id="st-device-status"></div>
     <button class="st-btn" style="margin-top:12px;width:100%;padding:9px" onclick="closeSecondDevice()">Done</button>
+  </div>
+</div>
+
+<div id="st-intro" class="st-modal">
+  <div class="card">
+    <h3>Your case is ready</h3>
+    <ul>
+      <li>Treat this like a real job: talk to the patient, take vitals, get a history and give your management.</li>
+      <li>The patient gets better or worse depending on what you do.</li>
+      <li>When you're finished, press End &amp; Debrief to see what you did and the full case details.</li>
+    </ul>
+    <div class="note">You can pause the scenario at any time, and you can add a second device later with the 2nd device button at the top.</div>
+    <div class="btns">
+      <button class="st-btn secondary" onclick="introSecondDevice()">&#128241; 2nd device</button>
+      <button class="st-btn" onclick="introStart()">Start</button>
+    </div>
+  </div>
+</div>
+
+<div id="st-same" class="st-modal">
+  <div class="card">
+    <h3>Which screen shows the monitor?</h3>
+    <p style="margin:0 0 12px;text-align:center">Both screens are a similar size. The other one will show the patient.</p>
+    <div class="btns">
+      <button class="st-btn secondary" onclick="assignScreens('guest')">The other screen</button>
+      <button class="st-btn" onclick="assignScreens('host')">This screen</button>
+    </div>
   </div>
 </div>
 
@@ -503,12 +548,94 @@ async function loadCase(pickedId, isRandom) {
   markSessionSolo(_sessionCode);
   pairPatientFrame(_sessionCode);
   armAutoStart();
+  joinDeviceChannel(_sessionCode);
   setWaiting(null);
   document.body.classList.remove('setup'); // the bar (Start / End / New Case) is meaningful from here on
   document.getElementById('st-start-btn').style.display = '';
   document.getElementById('st-new-btn').style.display = '';
   document.getElementById('st-device-btn').style.display = '';
-  setStatus('Case ready — start assessing, or press Start.');
+  setStatus('Case ready — press Start when you are.');
+  openIntro();
+}
+
+// Start popup. Start runs the case; 2nd device shows the join code and comes
+// back here when closed, until the run has started.
+function openIntro() { if (!_hasStarted) document.getElementById('st-intro').classList.add('open'); }
+function closeIntro() { document.getElementById('st-intro').classList.remove('open'); }
+function introStart() { closeIntro(); startScenario(); }
+function introSecondDevice() { closeIntro(); openSecondDevice(); }
+
+// Pause / Resume, on the control page's own toggleRun(). The label follows
+// the patient screen's own paused badge (see syncLiveState).
+async function togglePause() {
+  if (!_hasStarted) return;
+  try { await ctrlWin().toggleRun(); } catch (e) { setStatus('Could not pause or resume: ' + e.message, true); }
+}
+
+// ---------------------------------------------------------------------
+// Second device split (Tim, 17 Dec 2026). This page and the second device
+// (sim_patient.html, which joins the same channel on a solo run) meet on a
+// Supabase presence channel. When the second device arrives, the bigger
+// screen goes to Monitor Only and the smaller to Avatar Only (the patient).
+// A tablet and a computer count as the same size, so two of those, or two
+// phones, get a question here instead. If the second device leaves, this
+// screen goes back to Standard so the student isn't left without the patient.
+// Uses the patient frame's Supabase client (window.__avSupabaseClient) so
+// this page needs no copy of the key.
+// ---------------------------------------------------------------------
+const HOST_DEVICE_ID = 'host-' + Math.random().toString(36).slice(2, 10);
+let _devChannel = null;
+let _devGuestId = null;
+function deviceKind() {
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (!coarse) return 'computer';
+  return Math.min(screen.width, screen.height) < 500 ? 'phone' : 'tablet';
+}
+function sizeRank(kind) { return kind === 'phone' ? 0 : 1; }
+function joinDeviceChannel(code) {
+  let sb = null;
+  try { sb = patWin().__avSupabaseClient; } catch (e) {}
+  if (!sb || typeof sb.channel !== 'function') return; // the split just won't happen; the pickers still work
+  if (_devChannel) { try { sb.removeChannel(_devChannel); } catch (e) {} }
+  const ch = sb.channel('sim_devices_' + code, { config: { presence: { key: HOST_DEVICE_ID } } });
+  ch.on('presence', { event: 'sync' }, () => onDevicesChanged(ch.presenceState()));
+  ch.subscribe(status => { if (status === 'SUBSCRIBED') ch.track({ role: 'host', kind: deviceKind() }); });
+  _devChannel = ch;
+}
+function onDevicesChanged(state) {
+  const guests = Object.keys(state || {})
+    .filter(k => k !== HOST_DEVICE_ID)
+    .map(k => ({ id: k, meta: (state[k] && state[k][0]) || {} }))
+    .filter(g => g.meta.role === 'guest');
+  if (!guests.some(g => g.id === _devGuestId) && _devGuestId) {
+    _devGuestId = null;
+    document.getElementById('st-same').classList.remove('open');
+    proxySetDisplayMode('standard');
+    setDeviceStatus('The second device left, so this screen shows everything again.');
+  }
+  if (_devGuestId || !guests.length) return;
+  const g = guests[0];
+  _devGuestId = g.id;
+  _devGuestKind = g.meta.kind;
+  if (sizeRank(deviceKind()) === sizeRank(g.meta.kind)) document.getElementById('st-same').classList.add('open');
+  else assignScreens(sizeRank(deviceKind()) > sizeRank(g.meta.kind) ? 'host' : 'guest');
+}
+let _devGuestKind = null;
+function assignScreens(monitorOn) {
+  document.getElementById('st-same').classList.remove('open');
+  if (!_devGuestId || !_devChannel) return;
+  const hostMode = monitorOn === 'host' ? 'monitor' : 'avatar';
+  const guestMode = hostMode === 'monitor' ? 'avatar' : 'monitor';
+  proxySetDisplayMode(hostMode);
+  const send = () => { try { _devChannel.send({ type: 'broadcast', event: 'assign', payload: { modes: { [_devGuestId]: guestMode } } }); } catch (e) {} };
+  send();
+  setTimeout(send, 1500); // once more, in case the other screen was still settling in
+  setDeviceStatus('Second device connected. This screen shows the ' + (hostMode === 'monitor' ? 'monitor' : 'patient') +
+    ' and the other shows the ' + (guestMode === 'monitor' ? 'monitor' : 'patient') + '.');
+}
+function setDeviceStatus(text) {
+  document.getElementById('st-device-status').textContent = text;
+  setStatus(text);
 }
 
 // The control page's session code lives in a top-level `let sessionCode`,
@@ -542,7 +669,7 @@ function openSecondDevice() {
   }
   document.getElementById('st-device').classList.add('open');
 }
-function closeSecondDevice() { document.getElementById('st-device').classList.remove('open'); }
+function closeSecondDevice() { document.getElementById('st-device').classList.remove('open'); openIntro(); }
 
 async function readSessionCode() {
   for (let i = 0; i < 20; i++) {
@@ -575,6 +702,9 @@ function resetSetupControls() {
 function pairPatientFrame(code) {
   try {
     const w = patWin();
+    // Each run starts on Standard: a split from an earlier two-screen run is
+    // remembered by the patient page and would otherwise carry over.
+    if (w && typeof w.setDisplayMode === 'function') w.setDisplayMode('standard');
     if (w && typeof w.connectSession === 'function') w.connectSession(code);
     else document.getElementById('patient-frame').src = 'sim_patient.html?embed=1&nogate=1&v=' + CACHE_BUST + '&code=' + encodeURIComponent(code);
   } catch (e) {
@@ -625,7 +755,9 @@ async function startScenario() {
     return;
   }
   _hasStarted = true;
+  closeIntro();
   btn.style.display = 'none';
+  document.getElementById('st-pause-btn').style.display = '';
   document.getElementById('st-end-btn').style.display = '';
   document.getElementById('st-new-btn').style.display = 'none'; // reloading mid-run would abandon a live session
   setStatus('Running — assess and treat as you normally would.');
@@ -658,6 +790,8 @@ function syncLiveState() {
     if (d) {
       mirrorVisibility(d.getElementById('pause-indicator'), document.getElementById('st-pause-indicator'));
       mirrorVisibility(d.getElementById('instant-mode-indicator'), document.getElementById('st-instant-indicator'));
+      const paused = document.getElementById('st-pause-indicator').classList.contains('on');
+      document.getElementById('st-pause-btn').innerHTML = paused ? '&#9654; Resume' : '&#9208; Pause';
 
       const sel = d.getElementById('display-mode-select');
       const mySel = document.getElementById('st-display-mode-select');
@@ -680,6 +814,7 @@ function syncLiveState() {
     document.body.classList.toggle('show-debrief', open);
     if (open && _hasStarted) {
       document.getElementById('st-end-btn').style.display = 'none';
+      document.getElementById('st-pause-btn').style.display = 'none';
       document.getElementById('st-device-btn').style.display = 'none';
       document.getElementById('st-new-btn').style.display = '';
       setStatus('Scenario ended — debrief shown. Close it to see the final screen.');

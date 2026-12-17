@@ -134,6 +134,19 @@ an admin's approval. Accounts that existed before keep their access.
   extra devices join an assessor-run session. Solo runs stay out of the join
   list and out of "Join Most Recent Session", so only someone shown the code
   can join.
+- **Self-test start popup and screen split (Tim, 17 Dec 2026).** Once a case
+  is ready, `#st-intro` shows basic instructions, Start and 2nd device, and a
+  note that the run can be paused and a second device added later (the
+  device box returns to it until the run starts). A Pause/Resume button on
+  the topbar calls the control page's `toggleRun()`. On a solo run the second
+  device (`sim_patient.html`, not embedded, `row.solo`) and the practice page
+  meet on Supabase presence channel `sim_devices_<code>`; each reports
+  phone/tablet/computer (coarse pointer + short screen edge < 500px = phone;
+  tablet and computer count as the same size). Different sizes: bigger screen
+  Monitor Only, smaller Avatar Only, sent to the other screen by broadcast
+  `assign`. Same size: `#st-same` asks which screen shows the monitor. If the
+  second device leaves, the practice page goes back to Standard. Each run
+  starts the practice page on Standard (`pairPatientFrame`).
 - **End report:** with `?student=1`, `sim_control.html`'s `showDebrief()`
   adds "Full case details" (`renderFullCaseHtml`): dispatch, history,
   background, initial obs, primary and secondary survey, flags, priority
