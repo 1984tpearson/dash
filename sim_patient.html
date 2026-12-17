@@ -606,6 +606,7 @@ body.mode-avatar #monitor-col { display: none !important; }
 </div>
 
 <script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
+<script src="https://1984tpearson.github.io/dash/pleth.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
 <script src="https://1984tpearson.github.io/dash/monitor_alarms.js"></script>
@@ -2318,6 +2319,41 @@ function updateEcgMain(hr) {
   updateEcgBar();
 }
 
+// --- SpO2 pleth wave (pleth.js), under the lead II strip --------------------
+// Tim (17 Dec 2026): blue, shown while SpO2 is on the monitor, hidden once the
+// 12 lead is on screen (the grid needs the room; "Show Lead II" brings it
+// back), fixed variations like the ECG. With the ECG applied it follows the
+// ECG's own sweep and beats (ECGEngine#setStripHook); without it, it keeps
+// its own time from the heart rate. Flat in arrest, small waves during CPR.
+let _pleth = null;
+let _plethSeed = null;
+function updatePleth(v, simNow) {
+  if (typeof PlethWave === 'undefined') return; // pleth.js didn't load: the rest of the monitor carries on
+  const wrap = document.getElementById('ecg-display-wrap');
+  if (!_pleth) _pleth = new PlethWave(wrap);
+  const seed = String((typeof avatarBuild !== 'undefined' && avatarBuild.voiceSeed) || sessionCode || 'default');
+  if (seed !== _plethSeed) { _plethSeed = seed; _pleth.setSeed(seed); }
+  const ecgOn = actionState.ecg.status === 'done';
+  _pleth.attachEngine(ecgOn ? _ecgInst : null);
+  const twelveOnScreen = actionState.ecg12lead.status === 'done' && _show12Lead;
+  const show = actionState.spo2.status === 'done' && !twelveOnScreen;
+  const rhythm = SimEngine.getRhythmAt(testConfig, simNow) || SimEngine.deriveRhythmFromHR(v.HR);
+  const cprSt = (testConfig.overrides && testConfig.overrides.cpr) || null;
+  const cpr = !!(cprSt && cprSt.active);
+  _pleth.setParams({
+    hr: v.HR, sys: v.BPsys, rr: v.RR,
+    pulse: SimEngine.classifyRhythmForPulse(rhythm),
+    irregular: /fibrillation|\baf\b|irregular|multifocal|ectop/i.test(rhythm),
+    cpr, cprRate: cpr ? (cprSt.pulseRate || 0) : 0,
+  });
+  _pleth.setVisible(show);
+  // With SpO2 on but no ECG yet, the "Apply ECG" cover keeps to the ECG's
+  // band so the pleth shows underneath it.
+  const overlay = document.getElementById('ecg-apply-overlay');
+  const band = show && !ecgOn ? wrap.clientHeight - _pleth.bandTop() : 0;
+  overlay.style.bottom = band > 0 ? band + 'px' : '';
+}
+
 function fmtTimer(ms) {
   const s = Math.floor(ms / 1000);
   const mm = String(Math.floor(s / 60)).padStart(2, '0');
@@ -3039,6 +3075,7 @@ function tick() {
   const v = SimEngine.getVitals(testConfig, simNow);
   renderMonitor(v, now);
   updateEcgMain(v.HR);
+  try { updatePleth(v, simNow); } catch (e) { console.warn('pleth', e); } // cosmetic, never let it stop the tick
   try { updateMonitorAlarms(v, now); } catch (e) { console.warn('monitor alarms', e); } // never let alarms stop the tick
   renderOneOff();
   renderMonitorActionsBar();

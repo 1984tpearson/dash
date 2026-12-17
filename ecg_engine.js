@@ -123,6 +123,9 @@ class ECGEngine {
   setTheme(name)  { if (this._pub.setTheme)  this._pub.setTheme(name);  }
   setBBB(mode)    { if (this._pub.setBBB)    this._pub.setBBB(mode);    }
   setStripLead(name) { if (this._pub.setStripLead) this._pub.setStripLead(name); }
+  // Called once per rhythm-strip column as the sweep draws it: fn(x, leadIIValue, msPerColumn, stripWidth).
+  // Lets another waveform (the SpO2 pleth in sim_patient.html) follow the same sweep and beats. Pass null to stop.
+  setStripHook(fn) { this._stripHook = (typeof fn === 'function') ? fn : null; }
   triggerShockArtifact() { if (this._pub.triggerShockArtifact) this._pub.triggerShockArtifact(); }
   getMorphSeed()  { return this._pub.getMorphSeed ? this._pub.getMorphSeed() : null; }
   applySeed(seed) { if (this._pub.applySeed) this._pub.applySeed(seed); }
@@ -130,7 +133,7 @@ class ECGEngine {
   resume()        { this._frozen = false; this._leadsFrozen = false; this._captureMode = false; if (this._pub.resume) this._pub.resume(); }
   toggleCapture() { if (this._pub.toggleCapture) this._pub.toggleCapture(); }
   onSlider(val)   { if (this._pub.onSlider)  this._pub.onSlider(val);  }
-  destroy()       { this._frozen = true; this._running = false; if (this._visObserver) this._visObserver.disconnect(); if (this.container) this.container.innerHTML = ''; }
+  destroy()       { this._frozen = true; this._running = false; this._stripHook = null; if (this._visObserver) this._visObserver.disconnect(); if (this.container) this.container.innerHTML = ''; }
 
   _initCore() {
     const self = this;
@@ -1449,6 +1452,7 @@ function draw(ts){
         const stripBBB=applyBBB(samples[stripLeadName],stripBbbMs,stripLeadName);
         traceData['strip'][x]=MID_STRIP-(stripBBB*patient.ampScale+sampleNoise()*0.5);
         spikeData['strip'][x]=0;
+        if(_self._stripHook){ try{ _self._stripHook(x, samples.II, msPerStripPx, STRIP_W); }catch(e){} }
         if(stripState.spikeA){ spikeData['strip'][x]=1; stripState.spikeA=false; }
         if(stripState.spikeV){ spikeData['strip'][x]=(spikeData['strip'][x]===1)?3:2; stripState.spikeV=false; }
         if(shockArtifactStripRemaining>0){ spikeData['strip'][x]=9; shockArtifactStripRemaining--; }
@@ -1462,6 +1466,7 @@ function draw(ts){
       const stripBBB=applyBBB(samples[stripLeadName],stripBbbMs,stripLeadName);
       traceData['strip'][x]=MID_STRIP-(stripBBB*patient.ampScale+sampleNoise()*0.5);
       spikeData['strip'][x]=0;
+      if(_self._stripHook){ try{ _self._stripHook(x, samples.II, msPerStripPx, STRIP_W); }catch(e){} }
       if(stripState.spikeA){ spikeData['strip'][x]=1; stripState.spikeA=false; }
       if(stripState.spikeV){ spikeData['strip'][x]=(spikeData['strip'][x]===1)?3:2; stripState.spikeV=false; }
       if(shockArtifactStripRemaining>0){ spikeData['strip'][x]=9; shockArtifactStripRemaining--; }

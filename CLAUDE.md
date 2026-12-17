@@ -73,7 +73,35 @@ Home screen / Install open with no browser bars; the buttons hide there.
 iPhone Safari has no page full screen (iPad has), so the button explains Add
 to Home Screen. New pages: copy the manifest/theme-color/apple head block.
 
-## Access levels: student, assessor, admin (Dec 2026)
+## SpO2 pleth wave (Dec 2026)
+
+Tim asked for a pleth on the Live Simulation monitor (17 Dec 2026): blue (the
+monitor's SpO2 `#4fc3f7`), shown while SpO2 is applied, hidden while the
+12 lead grid is on screen ("Show Lead II" brings it back), with fixed
+variations like the ECG. `pleth.js` (`PlethWave`) draws it in its own canvas
+in `#ecg-display-wrap`, just under the lead II strip; `sim_patient.html`'s
+`updatePleth()` drives it from `tick()`. Beat shape is the one Tim approved
+from a sample: quarter-sine upstroke over ~12% of the beat, rounded fall to
+~45% by 0.38, small dicrotic notch, slow fall `0.45*(1-s)^1.6`.
+- **Timing:** with the ECG applied, `ECGEngine#setStripHook(fn)` (added for
+  this) calls `fn(x, leadII, msPerColumn, width)` per rhythm strip column, so
+  the pleth writes at the ECG's own x (sweeps line up) and finds each QRS by
+  slope (25% of a fading peak, refractory 60% of the expected RR), starting a
+  pulse ~180-250 ms later. So AF, ectopics, CHB and pacing follow the ECG. A
+  short preceding interval gives a smaller pulse. With no ECG (or the engine
+  quiet for 400 ms) it runs its own 6 s sweep and beats from HR, irregular
+  for AF-type labels.
+- **Height:** drops with systolic BP below 100 (to ~35% at 60), varies a
+  little with breathing (more below 90 systolic). Flat for PEA, VF, asystole
+  and pulseless VT (`SimEngine.classifyRhythmForPulse`); small compression
+  waves while `overrides.cpr.active`.
+- **Variations:** four presets (classic, elastic, stiff, cool: notch depth,
+  peak shape, delay, height) picked from the avatar's seed, so a patient keeps
+  the same pleth across reconnects and devices; plus small beat-to-beat wobble.
+- With SpO2 on and no ECG yet, the "Apply ECG" cover shrinks to the ECG band
+  so the pleth shows below it.
+
+
 
 Tim's spec (17 Dec 2026): three levels, with room for more. **Admin** and
 **assessor** get the full site as before. **Student** gets self-directed
