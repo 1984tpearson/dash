@@ -985,8 +985,10 @@
 
     // ---- signal machinery: event bins convolved with the edges of the action potential
     const RING = 4096, RM = RING - 1;
-    const upB = [], dnA = [], dnV = [], slB = [];
-    for (let c = 0; c < NCH; c++) { upB.push(new Float64Array(RING)); dnA.push(new Float64Array(RING)); dnV.push(new Float64Array(RING)); slB.push(new Float64Array(RING)); }
+    // upstrokes are kept apart for atria and ventricles, as are recoveries, so
+    // the display can show the atria's and the ventricles' share of the ECG apart
+    const upA = [], upV = [], dnA = [], dnV = [], slB = [];
+    for (let c = 0; c < NCH; c++) { upA.push(new Float64Array(RING)); upV.push(new Float64Array(RING)); dnA.push(new Float64Array(RING)); dnV.push(new Float64Array(RING)); slB.push(new Float64Array(RING)); }
     const kern = (s, K) => { const g = new Float64Array(2 * K + 1); const L = x => 1 / (1 + Math.exp(-x / s)); for (let k = -K; k <= K; k++) g[k + K] = L(k + 0.5) - L(k - 0.5); return g; };
     const KU = 10, KA = Math.ceil(DOWN_TAU[0] * 7), KV = Math.ceil(DOWN_TAU[1] * 7);
     const gU = kern(UP_S, KU), gA = kern(DOWN_TAU[0], KA), gV = kern(DOWN_TAU[1], KV);
@@ -995,8 +997,17 @@
     // a very slow leak back to baseline (time constant 20 s) stops rounding
     // errors building up over a long run; far slower than any real signal
     const LEAK = 1 - 1 / 20000;
-    const phi = new Float64Array(NCH), slope = new Float64Array(NCH);
-    const outBuf = []; for (let c = 0; c < NCH; c++) outBuf.push(new Float32Array(RING));
+    const phiA = new Float64Array(NCH), phiV = new Float64Array(NCH), slope = new Float64Array(NCH);
+    const outBuf = [], outA = [], outV = [];
+    for (let c = 0; c < NCH; c++) { outBuf.push(new Float32Array(RING)); outA.push(new Float32Array(RING)); outV.push(new Float32Array(RING)); }
+    // how many atrial and ventricular muscle cells started their upstroke in
+    // each ms (tagged with the ms, so old laps of the ring don't count)
+    const actTag = new Int32Array(RING).fill(-1), actA = new Uint16Array(RING), actV = new Uint16Array(RING);
+    const markAct = (t, ven) => {
+      const f = Math.floor(t), s = f & RM;
+      if (actTag[s] !== f) { actTag[s] = f; actA[s] = 0; actV[s] = 0; }
+      if (ven) { if (actV[s] < 65535) actV[s]++; } else if (actA[s] < 65535) actA[s]++;
+    };
     let outT = 0;                                       // next ms of ECG to produce
     const binAdd = (B, t, i, s) => {
       const f = Math.floor(t), a = t - f, i0 = f & RM, i1 = (f + 1) & RM;
@@ -1073,6 +1084,7 @@
         cTclose[i] = Math.log(Math.max(1.5, 5 * cH[i])) / (apd * CM.apdK);
       }
       { const k = (hIdx[i] + 1) % HN; hIdx[i] = k; hAct0[i * HN + k] = t; hRep0[i * HN + k] = t + 300; }
+      markAct(t, kind[i] === K_VEN);
       if (kind[i] === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
       passOn(i, t, N);
       for (const p of pms) {
@@ -1119,14 +1131,18 @@
     }
 
     function ecgSample(T) {
-      const ph = new Float64Array(NCH);
+      const pa = new Float64Array(NCH), pv = new Float64Array(NCH);
       for (let i = 0; i < N; i++) {
         const v = cV[i]; if (v < 1e-3 && v > -1e-3) continue;
-        const x = v * cAmp[i];
+        const x = v * cAmp[i], ph = comp[i] === 1 ? pa : pv;
         for (let c = 0; c < NCH; c++) ph[c] += W[c][i] * x;
       }
       const i0 = T & RM, im = (T - 1) & RM, ip = (T - 2) & RM;
-      for (let c = 0; c < NCH; c++) { outBuf[c][i0] = ph[c]; outBuf[c][im] = 0.5 * (ph[c] + outBuf[c][ip]); }
+      for (let c = 0; c < NCH; c++) {
+        outA[c][i0] = pa[c]; outA[c][im] = 0.5 * (pa[c] + outA[c][ip]);
+        outV[c][i0] = pv[c]; outV[c][im] = 0.5 * (pv[c] + outV[c][ip]);
+        outBuf[c][i0] = pa[c] + pv[c]; outBuf[c][im] = 0.5 * (pa[c] + pv[c] + outBuf[c][ip]);
+      }
       if (T & 3) return;
       const s = (T >> 2) & (RINGC - 1), base = s * N;
       for (let i = 0; i < N; i++) { const v = cV[i]; ringV[base + i] = v <= 0 ? 0 : v >= 1 ? 255 : (v * 255) | 0; }
@@ -1186,7 +1202,8 @@
         const res = lastRep[i] > -1e8 ? 1 / (1 + Math.exp((t - lastRep[i]) / DOWN_TAU[k])) : 0;
         const h = 1 - res; hAct[i] = h;
         const a = amp[i] * h * (k === K_ATR ? ATRIAL_WALL_FRACTION : 1);
-        binAdd(upB, t, i, a);
+        binAdd(k === K_ATR ? upA : upV, t, i, a);
+        markAct(t, k === K_VEN);
         if (k === K_VEN) { const s = -PLATEAU_DROP * a / apd; const ti = Math.floor(t) & RM; for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] += w; } }
         finQ.push(i, t, apd);
         if (k === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
@@ -1310,17 +1327,18 @@
 
     function step(t) {
       for (let c = 0; c < NCH; c++) {
-        let d = 0;
-        const U = upB[c], DA = dnA[c], DV = dnV[c];
-        for (let k = -KU; k <= KU; k++) d += U[(t - k) & RM] * gU[k + KU];
-        for (let k = -KA; k <= KA; k++) d -= DA[(t - k) & RM] * gA[k + KA];
-        for (let k = -KV; k <= KV; k++) d -= DV[(t - k) & RM] * gV[k + KV];
+        let da = 0, dv = 0;
+        const UA = upA[c], UV = upV[c], DA = dnA[c], DV = dnV[c];
+        for (let k = -KU; k <= KU; k++) { const q = (t - k) & RM; da += UA[q] * gU[k + KU]; dv += UV[q] * gU[k + KU]; }
+        for (let k = -KA; k <= KA; k++) da -= DA[(t - k) & RM] * gA[k + KA];
+        for (let k = -KV; k <= KV; k++) dv -= DV[(t - k) & RM] * gV[k + KV];
         slope[c] += slB[c][t & RM];
-        phi[c] += d + slope[c];
-        outBuf[c][t & RM] = phi[c];
+        phiA[c] += da; phiV[c] += dv + slope[c];
+        const ti = t & RM;
+        outA[c][ti] = phiA[c]; outV[c][ti] = phiV[c]; outBuf[c][ti] = phiA[c] + phiV[c];
         // clear bins no longer needed
-        const old = (t - KMAX - 2) & RM; U[old] = 0; DA[old] = 0; DV[old] = 0; slB[c][(t - 2) & RM] = 0;
-        phi[c] *= LEAK;
+        const old = (t - KMAX - 2) & RM; UA[old] = 0; UV[old] = 0; DA[old] = 0; DV[old] = 0; slB[c][(t - 2) & RM] = 0;
+        phiA[c] *= LEAK; phiV[c] *= LEAK;
       }
     }
 
@@ -1336,6 +1354,33 @@
       return out;
     }
     function vecAt(t) { const i = t & RM, g = gainRef.gain; return [outBuf[9][i] * g, outBuf[10][i] * g, outBuf[11][i] * g]; }
+    // For the display only. Whether atrial (bit 1) or ventricular (bit 2)
+    // muscle is depolarising at time t: a cell started its upstroke within the
+    // last 8 ms or the next 3 (the upstroke's own width). Any other time with
+    // a signal is recovery (repolarisation).
+    function phaseAt(t) {
+      let a = 0, v = 0;
+      for (let u = Math.floor(t) - 8; u <= Math.floor(t) + 3; u++) { const s = u & RM; if (actTag[s] === u) { a += actA[s]; v += actV[s]; } }
+      return (a ? 1 : 0) | (v ? 2 : 0);
+    }
+    // leads at time t made only from the parts asked for: sel.a / sel.v keep
+    // the atria's / ventricles' share, sel.dep / sel.rep keep each share while
+    // it is depolarising / repolarising
+    function leadsAtSel(t, out, sel) {
+      const ph = phaseAt(t), i = t & RM, g = gainRef.gain;
+      const wa = sel.a && ((ph & 1) ? sel.dep : sel.rep) ? 1 : 0, wv = sel.v && ((ph & 2) ? sel.dep : sel.rep) ? 1 : 0;
+      const e = c => wa * outA[c][i] + wv * outV[c][i];
+      const RA = e(0), LA = e(1), LL = e(2), wct = (RA + LA + LL) / 3;
+      out = out || {};
+      out.I = (LA - RA) * g; out.II = (LL - RA) * g; out.III = (LL - LA) * g;
+      out.aVR = (RA - (LA + LL) / 2) * g; out.aVL = (LA - (RA + LL) / 2) * g; out.aVF = (LL - (RA + LA) / 2) * g;
+      out.V1 = (e(3) - wct) * g; out.V2 = (e(4) - wct) * g; out.V3 = (e(5) - wct) * g;
+      out.V4 = (e(6) - wct) * g; out.V5 = (e(7) - wct) * g; out.V6 = (e(8) - wct) * g;
+      out.vec = [e(9) * g, e(10) * g, e(11) * g];
+      return out;
+    }
+    // the heart vector split into the atria's and the ventricles' share
+    function vecParts(t) { const i = t & RM, g = gainRef.gain; return [outA[9][i] * g, outA[10][i] * g, outA[11][i] * g, outV[9][i] * g, outV[10][i] * g, outV[11][i] * g]; }
 
     // membrane voltage of a muscle voxel at time t (0 rest .. 1 plateau), -1 if dead
     function slotAt(i, t) {
@@ -1364,7 +1409,7 @@
 
     return {
       poke, pacer,
-      rhythm, rate, advance, leadsAt, vecAt, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG,
+      rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG,
       get simT() { return simT; }, get outT() { return outT; },
     };
   }

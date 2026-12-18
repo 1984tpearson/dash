@@ -64,6 +64,13 @@
   .tools .opt { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
   .tools .opt select { width:auto; }
   .tools .opt input { flex:1; }
+  .heartwrap { position: relative; }
+  .stopbtn { position:absolute; right:8px; bottom:8px; width:auto; padding:6px 11px; font-size:13px; background:rgba(110,22,34,.88); border-color:#ff6b6b; }
+  .stopbtn.on { background:rgba(29,53,87,.92); border-color:var(--accent); }
+  .show { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
+  .show .showlbl { font-size:12.5px; color:var(--muted); margin-right:2px; }
+  .show button { width:auto; padding:4px 9px; font-size:12.5px; border-radius:14px; opacity:.5; }
+  .show button.on { opacity:1; background:#1d3557; border-color:var(--accent); }
 </style>
 </head>
 <body>
@@ -133,7 +140,7 @@
           <button data-s="0" id="pause">Pause</button>
         </div>
       </div>
-      <canvas id="heart"></canvas>
+      <div class="heartwrap"><canvas id="heart"></canvas><button id="stopBtn" class="stopbtn">Stop all activity</button></div>
       <div class="scrub">
         <label for="scrub">Time</label>
         <button id="tBack" aria-label="Back a little">&lsaquo;</button>
@@ -143,7 +150,6 @@
       </div>
       <div class="tools">
         <div class="seg" id="tool">
-          <button data-t="turn" class="on">Turn</button>
           <button data-t="spark">Spark</button>
           <button data-t="pacer">Pacemaker</button>
           <button data-t="paint">Paint infarct</button>
@@ -152,21 +158,28 @@
         <div class="opt" id="paintOpt" hidden><span>Brush</span>
           <select id="paintKind"><option value="1">Injury (acute)</option><option value="2">Scar (old)</option><option value="0">Rub out</option></select>
         </div>
-        <div class="seg"><button id="quietBtn">Quiet heart</button><button id="csBtn">Show conduction system</button><button id="clearBtn">Clear pacemakers and paint</button></div>
+        <div class="seg"><button id="clearBtn">Clear pacemakers and paint</button></div>
+      </div>
+      <div class="show" id="show">
+        <span class="showlbl">Show</span>
+        <button data-k="front" class="on"><i class="sw" style="background:#fff3a0"></i>Wave arriving</button>
+        <button data-k="repol" class="on"><i class="sw" style="background:#be5aff"></i>Repolarising</button>
+        <button data-k="vec" class="on"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
+        <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
+        <button data-k="wheel" class="on">Axis wheel</button>
+        <button data-k="cs"><i class="sw" style="background:#2ec4a6"></i>Conduction system</button>
+        <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
+        <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
+        <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
+        <button data-k="ves" class="on"><i class="sw" style="background:#a04656"></i>Great vessels</button>
+        <button data-k="labels" class="on">Labels</button>
       </div>
       <div class="legend">
-        <span class="cs-only" hidden><i class="sw" style="background:#2ec4a6"></i>Conduction system</span>
         <span><i class="sw" style="background:#2b4a7a"></i>Resting</span>
-        <span><i class="sw" style="background:#fff3a0"></i>Wave arriving</span>
         <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
-        <span><i class="sw" style="background:#be5aff"></i>Repolarising</span>
-        <span><i class="sw" style="background:#4fc3f7"></i>Heart vector</span>
-        <span><i class="sw" style="background:#555"></i>Scar</span>
-        <span><i class="sw" style="background:#ff4d6d"></i>Painted injury</span>
-        <span><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemaker you placed</span>
-        <span><i class="sw" style="background:#a04656"></i><i class="sw" style="background:#6a5fa8"></i>Great vessels (for looks only)</span>
+        <span>Loop: <i class="sw" style="background:#7ee081"></i>P <i class="sw" style="background:#4fc3f7"></i>QRS <i class="sw" style="background:#be5aff"></i>T</span>
       </div>
-      <p class="hint">Drag to turn it. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag; the heart and the 12-lead then start again with it. Quiet heart stops everything firing until you spark it or place a pacemaker; press it again, or pick a rhythm, to go back. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches, fascicles and Purkinje fibres light up as each beat passes along them.</p>
+      <p class="hint">Drag the heart, or the little x y z box in its corner, to turn it; tap an end of the box (L, R, Head, Feet, Front, Back) to look from that side. Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag (turn it with the box while painting); the heart and the 12-lead then start again with it. Tap the chosen tool again to put it down. Stop all activity takes away your pacemakers and stops everything firing (asystole) until you spark it or place a pacemaker; Restart rhythm, or picking a rhythm, goes back. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its loop is coloured by what made it: green for the atria depolarising (P), blue for the ventricles depolarising (QRS), violet for them recovering (T). The axis wheel in the corner shows the same vector on the limb leads' hexaxial circle, with the measured QRS axis dashed. The Show buttons only change what is drawn, never the heart. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches, fascicles and Purkinje fibres light up as each beat passes along them.</p>
     </section>
 
     <section class="panel">
@@ -175,6 +188,14 @@
         <select id="stripLead"></select>
       </div>
       <canvas id="strip"></canvas>
+      <div class="show" id="ecgShow">
+        <span class="showlbl">ECG shows</span>
+        <button data-k="a" class="on">Atrial</button>
+        <button data-k="v" class="on">Ventricular</button>
+        <button data-k="dep" class="on">Depolarisation</button>
+        <button data-k="rep" class="on">Repolarisation</button>
+      </div>
+      <p class="hint">These buttons change only what the monitor draws, not the heart (the 12-lead below always shows everything). Atrial and Ventricular split the trace into what each one's muscle adds, so you can see the flutter or fibrillation waves under the QRS, or the P waves marching through complete heart block on their own. Depolarisation and Repolarisation show each part only while its muscle is depolarising or recovering, so the QRS and the T wave can be seen apart. While a wave is still spreading (as in VF and AF) the muscle is depolarising the whole time.</p>
       <p class="hint">Runs in step with the heart, at the same speed. All 12 leads shows every lead live at once, limb leads on the left and chest leads on the right, 2.5 seconds across. The heart keeps running, so irregular rhythms never repeat exactly. Camera lead uses the way you are looking at the heart as the lead, with its positive end where you are: turn the heart and the trace changes as it would moving an electrode round the chest.</p>
     </section>
   </div>
@@ -212,7 +233,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=10"></script>
+<script src="ecg_lab_model.js?v=11"></script>
 <script>
 (function () {
   'use strict';
@@ -241,13 +262,19 @@
   let speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
   let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
   let paperJob = 0;
-  let showCS = false, csSegs = null;
+  let csSegs = null;
+  // what the heart picture draws (display only, never changes the heart)
+  const show = { front: true, repol: true, vec: true, loop: true, wheel: true, cs: false, scar: true, inj: true, pacer: true, ves: true, labels: true };
+  // which parts of the ECG the monitor draws
+  const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
+  const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
+  let measAxis = null, fMax = 1, snap = null;
   const trail = [];
   const tmp = {};
   // time slider, camera lead, and what a tap on the heart does
   let headT = 0, camK = 0.008, curCam = [0, 0, 1];
   let quiet = false;
-  let tool = 'turn', painting = false, downX = 0, downY = 0, moved = false;
+  let tool = null, painting = false, downX = 0, downY = 0, moved = false;
   let pacers = [], paintMask = null, sparks = [], paperTimer = 0;
   const scrubWin = () => $('engine').value === 'cell' ? 1800 : 3000;   // how far back the history goes
   const BRUSH = 0.9;                                                   // cm, about the thickness of the left ventricle's wall
@@ -302,6 +329,7 @@
     const e0 = lab.engine({ rhythm: 'nsr', rate: 75 }); e0.advance(1200 + e0.LAG);
     let vm = 0; for (let t = 0; t < 1200; t++) { const v = e0.vecAt(t); vm = Math.max(vm, Math.hypot(v[0], v[1], v[2])); }
     vecMax = vm || 1;
+    { let fm = 0; for (let t = 0; t < 1200; t++) { e0.leadsAt(t, tmp); fm = Math.max(fm, Math.hypot(tmp.I, tmp.aVF * 2 / Math.sqrt(3))); } fMax = fm || 1; }
     // size of the camera lead: fit lead II as a straight projection of the
     // heart vector over that beat, and use the same scale for any direction
     {
@@ -419,6 +447,7 @@
     else items.push(['Ventricular rate', m.vRate ? m.vRate + '/min' : 'none']);
     const showA = m.aRate && (Math.abs(m.aRate - m.vRate) > 4 || ['af', 'aflut', 'chb', 'vt', 'wenck', 'mobitz2'].indexOf(sc.rhythm) >= 0);
     items.push(['Atrial rate', (sc.rhythm === 'af' || sc.vfAtria === 'af') ? 'chaotic' : (showA ? m.aRate + '/min' : (m.aRate ? m.aRate + '/min' : 'none'))]);
+    measAxis = m.axis;
     items.push(['PR', ms(m.PR)], ['QRS', ms(m.QRS)], ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '—'], ['Axis', m.axis === null ? '—' : (m.axis > 0 ? '+' : '') + m.axis + '°']);
     $('meas').innerHTML = items.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('');
   }
@@ -495,12 +524,18 @@
   // a lead's voltage at time t; the camera lead is the heart vector projected
   // on the direction you are looking from (+ end at you)
   function leadVal(t, lead) {
-    if (lead === 'CAM') { const v = eng.vecAt(t); return camK * (v[0] * curCam[0] + v[1] * curCam[1] + v[2] * curCam[2]); }
-    eng.leadsAt(t, tmp); return tmp[lead];
+    if (lead === 'CAM') {
+      const v = ecgAll() ? eng.vecAt(t) : eng.leadsAtSel(t, tmp, ecgSel).vec;
+      return camK * (v[0] * curCam[0] + v[1] * curCam[1] + v[2] * curCam[2]);
+    }
+    if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgSel);
+    return tmp[lead];
   }
-  // every lead the strip needs at time t, worked out once
+  // every lead the strip needs at time t, worked out once (only the parts of
+  // the ECG chosen under the monitor)
   function stripVals(t) {
-    if ($('stripLead').value === 'CAM') tmp.CAM = leadVal(t, 'CAM'); else eng.leadsAt(t, tmp);
+    if ($('stripLead').value === 'CAM') tmp.CAM = leadVal(t, 'CAM');
+    else if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgSel);
     return tmp;
   }
   const yOf = (c, mv) => c.mid - Math.max(c.lo, Math.min(c.hi, mv)) * c.pmv;
@@ -591,7 +626,8 @@
       let col;
       if (k >= nHeart) {
         col = A.vessels.kind[k - nHeart] === 0 ? '#a04656' : '#6a5fa8';
-        g.globalAlpha = (showCS ? 0.12 : 0.45) + (showCS ? 0.08 : 0.4) * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
+        if (!show.ves) continue;
+        g.globalAlpha = (show.cs ? 0.12 : 0.45) + (show.cs ? 0.08 : 0.4) * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
         g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
         continue;
       }
@@ -600,36 +636,48 @@
       const v = pm === 2 ? -1 : eng.vmAt(i, T);
       const isA = A.comp[i] === 1;
       if (!isA) vCount++;
-      if (v < 0) col = '#4a4a4a';
+      if (v < 0) col = show.scar ? '#4a4a4a' : PAL[isA ? 1 : 0][0];
       else {
         const since = eng.sinceAct(i, T);
-        if (since >= 0 && since < 8 && v > 0.15) { col = '#fff3a0'; if (isA) aFront++; else vFront++; }
+        const front = since >= 0 && since < 8 && v > 0.15;
+        if (front) { if (isA) aFront++; else vFront++; }
+        if (front && show.front) col = '#fff3a0';
         else {
           // falling voltage = repolarising, drawn in its own colours
-          const rep = v > 0.04 && eng.vmAt(i, T - 8) - v > 0.012;
+          const rep = show.repol && v > 0.04 && eng.vmAt(i, T - 8) - v > 0.012;
           col = (rep ? PALR : PAL)[isA ? 1 : 0][Math.max(0, Math.min(32, Math.round(v * 32)))];
         }
         if (!isA && v > 0.4) vUp++;
       }
-      g.globalAlpha = (showCS ? 0.13 : 0.55) + (showCS ? 0.1 : 0.45) * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
+      g.globalAlpha = (show.cs ? 0.13 : 0.55) + (show.cs ? 0.1 : 0.45) * Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
       g.fillStyle = col; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz);
-      if (pm === 1) { g.fillStyle = 'rgba(255,77,109,0.45)'; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz); }
+      if (pm === 1 && show.inj) { g.fillStyle = 'rgba(255,77,109,0.45)'; g.fillRect(order.sx[k] - sz / 2, order.sy[k] - sz / 2, sz, sz); }
     }
     g.globalAlpha = 1;
-    if (showCS) drawCS(g, P, T);
+    if (show.cs) drawCS(g, P, T);
     // heart vector and its loop
     const vt = Math.min(Math.floor(T), eng.outT - 1);
     const vv = eng.vecAt(vt);
     const L = 6.5 / (vecMax || 1);
     const tip = [vv[0] * L, vv[1] * L, vv[2] * L];
     const o0 = P([0, 0, 0]);
-    // the loop it has drawn over the last third of a second (read from history,
-    // so it is right when going back in time too)
-    g.strokeStyle = 'rgba(79,195,247,0.55)'; g.lineWidth = 1.5; g.beginPath();
-    for (let t = vt - 320, j = 0; t <= vt; t += 8, j++) { const v = eng.vecAt(t), q = P([v[0] * L, v[1] * L, v[2] * L]); j ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }
-    g.stroke();
+    // the loop it has drawn over the last 0.7 s (read from history, so it is
+    // right when going back in time too), coloured P, QRS or T, older parts fainter
+    if (show.loop) {
+      g.lineWidth = 1.8; g.lineCap = 'round';
+      let prev = null;
+      for (let t = vt - LOOP_MS; t <= vt; t += 4) {
+        const v = eng.vecAt(t), q = P([v[0] * L, v[1] * L, v[2] * L]);
+        if (prev) {
+          g.strokeStyle = LOOP_COL[phaseOf(t)]; g.globalAlpha = 0.25 + 0.65 * (1 - (vt - t) / LOOP_MS);
+          g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(q[0], q[1]); g.stroke();
+        }
+        prev = q;
+      }
+      g.globalAlpha = 1;
+    }
     const q = P(tip), mag = Math.hypot(...tip);
-    if (mag > 0.25) {
+    if (show.vec && mag > 0.25) {
       g.strokeStyle = '#4fc3f7'; g.lineWidth = 3; g.beginPath(); g.moveTo(o0[0], o0[1]); g.lineTo(q[0], q[1]); g.stroke();
       const ang = Math.atan2(q[1] - o0[1], q[0] - o0[0]);
       g.fillStyle = '#4fc3f7'; g.beginPath(); g.moveTo(q[0], q[1]);
@@ -637,7 +685,7 @@
       g.lineTo(q[0] - 10 * Math.cos(ang + 0.4), q[1] - 10 * Math.sin(ang + 0.4)); g.fill();
     }
     // pacemakers you placed (filled as they fire) and sparks waiting or spreading
-    for (const p of pacers) {
+    if (show.pacer) for (const p of pacers) {
       const q = P(A.pos[p.node]), s = eng.sinceAct(p.node, T);
       g.strokeStyle = '#7cf'; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 7, 0, 2 * Math.PI);
       if (s >= 0 && s < 80) { g.fillStyle = 'rgba(124,204,255,0.8)'; g.fill(); }
@@ -649,10 +697,12 @@
       g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.beginPath();
       g.arc(q[0], q[1], a < 0 ? 6 + 2 * Math.sin(T / 15) : 6 + a / 12, 0, 2 * Math.PI); g.globalAlpha = a < 0 ? 1 : Math.max(0, 1 - a / 400); g.stroke(); g.globalAlpha = 1;
     }
-    g.fillStyle = 'rgba(230,236,245,0.6)'; g.font = '12px system-ui, sans-serif';
-    const lbl = (p, t) => { const s = P(p); g.fillText(t, s[0] - 10, s[1]); };
-    const c0 = viewC, R0 = viewR * 0.95;
-    lbl([c0[0] - R0, c0[1], c0[2]], 'R'); lbl([c0[0] + R0, c0[1], c0[2]], 'L'); lbl([c0[0], c0[1] + R0, c0[2]], 'Head'); lbl([c0[0], c0[1] - R0, c0[2]], 'Feet');
+    if (show.labels) {
+      g.fillStyle = 'rgba(230,236,245,0.6)'; g.font = '12px system-ui, sans-serif';
+      const lbl = (p, t) => { const s = P(p); g.fillText(t, s[0] - 10, s[1]); };
+      const c0 = viewC, R0 = viewR * 0.95;
+      lbl([c0[0] - R0, c0[1], c0[2]], 'R'); lbl([c0[0] + R0, c0[1], c0[2]], 'L'); lbl([c0[0], c0[1] + R0, c0[2]], 'Head'); lbl([c0[0], c0[1] - R0, c0[2]], 'Feet');
+    }
     // what is happening now, read from the cells themselves
     let ph;
     if (vFront > 3) ph = 'Ventricles activating';
@@ -660,7 +710,108 @@
     else if (aFront > 3) ph = 'Atria activating';
     else if (vUp > 0.05 * vCount) ph = 'Ventricles recovering (T wave)';
     else ph = 'Resting';
-    g.fillStyle = '#e6ecf5'; g.font = '600 13px system-ui, sans-serif'; g.fillText(ph, 10, 20);
+    if (show.labels) { g.fillStyle = '#e6ecf5'; g.font = '600 13px system-ui, sans-serif'; g.fillText(ph, 10, 20); }
+    if (show.wheel) drawWheel(g, w, vt);
+    drawGizmo(g, h);
+  }
+
+  // ---------- vector loop colours: P (atria depolarising), QRS (ventricles
+  // depolarising), T (ventricles recovering); the atria recovering (hidden
+  // in the QRS in real life) is coloured with the P
+  const LOOP_MS = 700, LOOP_COL = ['#7ee081', '#4fc3f7', '#be5aff'];
+  function phaseOf(t) {
+    const ph = eng.phaseAt(t);
+    if (ph & 2) return 1;
+    if (ph & 1) return 0;
+    const p = eng.vecParts(t);
+    return Math.hypot(p[3], p[4], p[5]) >= Math.hypot(p[0], p[1], p[2]) ? 2 : 0;
+  }
+
+  // ---------- axis wheel: the frontal plane as the limb leads see it.
+  // Lead I points to the patient's left (0°), aVF down (+90°).
+  const HEX = [['I', 0], ['II', 60], ['III', 120], ['aVF', 90], ['aVL', -30], ['aVR', -150]];
+  function frontal(t) { eng.leadsAt(t, tmp); return [tmp.I, tmp.aVF * 2 / Math.sqrt(3)]; }
+  function drawWheel(g, w, vt) {
+    const R = Math.max(34, Math.min(62, w * 0.13)), cx = w - R - 12, cy = R + 14;
+    const pt = (deg, r) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
+    g.save();
+    g.fillStyle = 'rgba(11,18,32,0.72)'; g.beginPath(); g.arc(cx, cy, R + 10, 0, 2 * Math.PI); g.fill();
+    // normal axis, -30° to +90°
+    g.fillStyle = 'rgba(126,224,129,0.13)'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI / 6, Math.PI / 2); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(143,160,187,0.5)'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.stroke();
+    g.font = '600 9.5px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [n, d] of HEX) {
+      const a = pt(d, R), b = pt(d + 180, R), l = pt(d, R + 4.5);
+      g.strokeStyle = 'rgba(143,160,187,0.28)'; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0], a[1]); g.stroke();
+      g.fillStyle = '#c8d3e6'; g.fillText(n, l[0] + (d === 0 ? 4 : 0), l[1]);
+    }
+    // the measured QRS axis
+    if (measAxis !== null && measAxis !== undefined) {
+      const a = pt(measAxis, R * 0.95);
+      g.setLineDash([3, 3]); g.strokeStyle = '#ffd166'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(a[0], a[1]); g.stroke(); g.setLineDash([]);
+    }
+    // the frontal loop and vector now
+    const sc = R * 0.95 / fMax;
+    let prev = null;
+    g.lineWidth = 1.4;
+    for (let t = vt - LOOP_MS; t <= vt; t += 4) {
+      const f = frontal(t), q = [cx + f[0] * sc, cy + f[1] * sc];
+      if (prev) { g.strokeStyle = LOOP_COL[phaseOf(t)]; g.globalAlpha = 0.3 + 0.6 * (1 - (vt - t) / LOOP_MS); g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(q[0], q[1]); g.stroke(); }
+      prev = q;
+    }
+    g.globalAlpha = 1;
+    const f = frontal(vt), m = Math.hypot(f[0], f[1]) * sc;
+    if (m > 3) {
+      const ang = Math.atan2(f[1], f[0]), e = [cx + Math.cos(ang) * Math.min(m, R), cy + Math.sin(ang) * Math.min(m, R)];
+      g.strokeStyle = '#e6ecf5'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e[0], e[1]); g.stroke();
+      g.fillStyle = '#e6ecf5'; g.beginPath(); g.moveTo(e[0], e[1]);
+      g.lineTo(e[0] - 7 * Math.cos(ang - 0.45), e[1] - 7 * Math.sin(ang - 0.45)); g.lineTo(e[0] - 7 * Math.cos(ang + 0.45), e[1] - 7 * Math.sin(ang + 0.45)); g.fill();
+    }
+    g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#8fa0bb';
+    g.fillText(measAxis === null || measAxis === undefined ? 'Frontal axis' : 'QRS axis ' + (measAxis > 0 ? '+' : '') + measAxis + '°', cx, cy + R + 19);
+    g.restore();
+  }
+
+  // ---------- orientation box: x y z axes in the corner, drag it to turn
+  // the heart, tap an end to look from that side
+  const GZ = { r: 30, ends: [] };
+  const GZ_AX = [
+    { d: [1, 0, 0], n: 'L', c: '#ff6b6b', yaw: -Math.PI / 2, pitch: 0 }, { d: [-1, 0, 0], n: 'R', c: '#ff6b6b', yaw: Math.PI / 2, pitch: 0 },
+    { d: [0, 1, 0], n: 'Head', c: '#7ee081', yaw: 0, pitch: 1.55 }, { d: [0, -1, 0], n: 'Feet', c: '#7ee081', yaw: 0, pitch: -1.55 },
+    { d: [0, 0, 1], n: 'Front', c: '#4fc3f7', yaw: 0, pitch: 0 }, { d: [0, 0, -1], n: 'Back', c: '#4fc3f7', yaw: Math.PI, pitch: 0 },
+  ];
+  const gzCentre = h => [GZ.r + 16, h - GZ.r - 16];
+  function drawGizmo(g, h) {
+    const [cx, cy] = gzCentre(h), r = GZ.r;
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const pr = d => { const x1 = d[0] * cyw + d[2] * syw, z1 = -d[0] * syw + d[2] * cyw; return [cx + x1 * r, cy - (d[1] * cp - z1 * sp) * r, d[1] * sp + z1 * cp]; };
+    g.save();
+    g.fillStyle = 'rgba(11,18,32,0.72)'; g.strokeStyle = 'rgba(143,160,187,0.45)'; g.lineWidth = 1;
+    g.beginPath(); g.arc(cx, cy, r + 13, 0, 2 * Math.PI); g.fill(); g.stroke();
+    GZ.ends = GZ_AX.map(a => { const q = pr(a.d); return { a, x: q[0], y: q[1], z: q[2] }; });
+    const ord = GZ.ends.slice().sort((p, q) => p.z - q.z);
+    g.font = '700 9.5px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const e of ord) {
+      const pos = e.a.d[0] + e.a.d[1] + e.a.d[2] > 0;
+      g.globalAlpha = e.z < -0.2 ? 0.45 : 1;
+      if (pos) { g.strokeStyle = e.a.c; g.lineWidth = 2.5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e.x, e.y); g.stroke(); }
+      g.fillStyle = pos ? e.a.c : '#0b1220'; g.strokeStyle = e.a.c; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(e.x, e.y, pos ? 7 : 5.5, 0, 2 * Math.PI); g.fill(); g.stroke();
+      g.fillStyle = pos ? '#0b1220' : e.a.c;
+      g.fillText(e.a.n[0], e.x, e.y + 0.5);
+    }
+    g.restore();
+  }
+  function gizmoHit(x, y) { const [cx, cy] = gzCentre($('heart').clientHeight); return Math.hypot(x - cx, y - cy) < GZ.r + 16; }
+  function gizmoEnd(x, y) {
+    let best = null, bd = 13;
+    for (const e of GZ.ends) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
+  function snapTo(a) {
+    let dy = a.yaw - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    snap = { y0: yaw, p0: pitch, dy, p1: a.pitch, t0: performance.now() };
+    autoRot = false;
   }
 
   // ---------- conduction system overlay
@@ -760,7 +911,11 @@
     }
     load.wall += dt;
     if (load.wall >= 1000) showLoad();
-    if (autoRot && !dragging) yaw += dt * 0.00012;
+    if (snap) {
+      const f = Math.min(1, (now - snap.t0) / 350), e = f * f * (3 - 2 * f);
+      yaw = snap.y0 + snap.dy * e; pitch = snap.p0 + (snap.p1 - snap.p0) * e;
+      if (f >= 1) snap = null;
+    } else if (autoRot && !dragging) yaw += dt * 0.00012;
     drawHeart();
     requestAnimationFrame(frame);
   }
@@ -835,7 +990,7 @@
     if (headT - dispT > 30) { dispT = headT; resetStrip(); showScrub(); }
   }
   function setTool(t) {
-    tool = t;
+    tool = t || null;
     document.querySelectorAll('#tool button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     $('pacerOpt').hidden = t !== 'pacer'; $('paintOpt').hidden = t !== 'paint';
   }
@@ -875,19 +1030,25 @@
   $('scrub').addEventListener('change', () => { scrubbing = false; });
   $('tBack').addEventListener('click', () => setT(dispT - 4));
   $('tFwd').addEventListener('click', () => setT(dispT + 4));
-  document.querySelectorAll('#tool button').forEach(b => b.addEventListener('click', () => setTool(b.dataset.t)));
+  // tap a tool to pick it up, tap it again to put it down
+  document.querySelectorAll('#tool button').forEach(b => b.addEventListener('click', () => setTool(tool === b.dataset.t ? null : b.dataset.t)));
   $('pacerRate').addEventListener('input', () => { $('pacerOut').textContent = $('pacerRate').value + ' /min'; });
   // stop every pacemaker in the heart so nothing fires until you spark it or
   // place one; press again (or pick a rhythm) to go back to the rhythm chosen
   function setQuiet(on) {
     quiet = on;
-    $('quietBtn').classList.toggle('on', on);
-    $('quietBtn').textContent = on ? 'Quiet heart (on)' : 'Quiet heart';
+    $('stopBtn').classList.toggle('on', on);
+    $('stopBtn').textContent = on ? 'Restart rhythm' : 'Stop all activity';
     $('rhythm').classList.toggle('dim', on);
-    if (on && tool === 'turn') setTool('spark');
+    if (on && !tool) setTool('spark');
     updateRateControl();
   }
-  $('quietBtn').addEventListener('click', () => { setQuiet(!quiet); schedule(); });
+  // Stop all activity: take away the pacemakers you placed and stop every
+  // pacemaker in the heart (asystole); press again to go back to the rhythm
+  $('stopBtn').addEventListener('click', () => {
+    if (!quiet) { pacers = []; sparks = []; }
+    setQuiet(!quiet); schedule();
+  });
   $('clearBtn').addEventListener('click', () => { pacers = []; paintMask.fill(0); schedule(); });
   document.querySelectorAll('#speed button').forEach(b => b.addEventListener('click', () => {
     const s = +b.dataset.s;
@@ -896,18 +1057,23 @@
     if (speed > 0) resumeStrip();
     document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x.id !== 'pause' && +x.dataset.s === speed));
   }));
-  $('csBtn').addEventListener('click', () => {
-    showCS = !showCS;
-    $('csBtn').classList.toggle('on', showCS);
-    $('csBtn').textContent = showCS ? 'Hide conduction system' : 'Show conduction system';
-    document.querySelectorAll('.cs-only').forEach(e => { e.hidden = !showCS; });
-  });
+  document.querySelectorAll('#show button').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k; show[k] = !show[k]; b.classList.toggle('on', show[k]);
+    order.yaw = undefined;
+  }));
+  document.querySelectorAll('#ecgShow button').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k; ecgSel[k] = ecgSel[k] ? 0 : 1; b.classList.toggle('on', !!ecgSel[k]);
+    if (speed === 0) drawStripStatic(); else resetStrip();
+  }));
   const hc = $('heart');
   const local = e => { const r = hc.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  let onGizmo = false;
   hc.addEventListener('pointerdown', e => {
-    hc.setPointerCapture(e.pointerId); autoRot = false;
+    hc.setPointerCapture(e.pointerId); autoRot = false; snap = null;
     downX = lastX = e.clientX; downY = lastY = e.clientY; moved = false;
-    if (tool === 'paint') { painting = true; paintAt(...local(e)); } else dragging = true;
+    onGizmo = gizmoHit(...local(e));
+    if (onGizmo) dragging = true;
+    else if (tool === 'paint') { painting = true; paintAt(...local(e)); } else dragging = true;
   });
   hc.addEventListener('pointermove', e => {
     if (painting) {
@@ -916,12 +1082,16 @@
     }
     if (!dragging) return;
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) moved = true;
-    yaw += (e.clientX - lastX) * 0.01; pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - lastY) * 0.01)); lastX = e.clientX; lastY = e.clientY;
+    const k = onGizmo ? 0.018 : 0.01;
+    yaw += (e.clientX - lastX) * k; pitch = Math.max(-1.55, Math.min(1.55, pitch + (e.clientY - lastY) * k)); lastX = e.clientX; lastY = e.clientY;
   });
   hc.addEventListener('pointerup', e => {
     if (painting) { painting = false; schedule(); return; }
-    if (dragging && !moved) tapAt(...local(e));
-    dragging = false;
+    if (dragging && !moved) {
+      if (onGizmo) { const end = gizmoEnd(...local(e)); if (end) snapTo(end.a); }
+      else tapAt(...local(e));
+    }
+    dragging = false; onGizmo = false;
   });
   hc.addEventListener('pointercancel', () => { if (painting) schedule(); painting = false; dragging = false; });
   window.addEventListener('resize', () => { clearTimeout(window._rs); window._rs = setTimeout(resetStrip, 150); });
