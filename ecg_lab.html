@@ -50,6 +50,9 @@
   details li { margin: 4px 0; }
   .stripbar { display:flex; justify-content: space-between; align-items:center; gap:8px; margin-bottom:6px; }
   .stripbar select { width:auto; padding:5px 8px; }
+  .load { font-size: 12.5px; color: var(--muted); margin: -4px 2px 12px; font-variant-numeric: tabular-nums; }
+  .load b { color: var(--text, #e8eef7); font-weight: 600; }
+  .load .warn { color: #ffb86b; }
 </style>
 </head>
 <body>
@@ -59,12 +62,24 @@
 
   <section class="panel controls">
     <div>
+      <label for="engine">Engine</label>
+      <select id="engine">
+        <option value="event">Rule-based (fast)</option>
+        <option value="cell">Cell model (each cell's action potential)</option>
+      </select>
+    </div>
+    <div>
       <label for="rhythm">Rhythm</label>
       <select id="rhythm"></select>
     </div>
-    <div>
-      <label for="rate">Sinus rate</label>
+    <div id="rateBox">
+      <label for="rate" id="rateLbl">Sinus rate</label>
       <div class="rate"><input type="range" id="rate" min="30" max="180" step="5" value="75"><b id="rateOut">75 /min</b></div>
+    </div>
+    <div id="xBox" hidden>
+      <label for="xRange" id="xLbl"></label>
+      <div class="rate" id="xRangeWrap"><input type="range" id="xRange"><b id="xOut"></b></div>
+      <select id="xSel"></select>
     </div>
     <div>
       <label for="cond">Bundle branches</label>
@@ -87,6 +102,7 @@
   </section>
 
   <section class="panel meas" id="meas"></section>
+  <div class="load" id="load"></div>
 
   <div class="grid2">
     <section class="panel">
@@ -137,13 +153,15 @@
         <li>Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts, laid out where they sit in a real heart. The His bundle runs along the top of the septum. The right bundle is a thin cord down the right side of the septum that crosses to the free wall in the moderator band. The left bundle fans out over the left side of the septum into septal fibres and anterior and posterior fascicles, which run to the bases of the papillary muscles. The Purkinje fibres branch out from there as a mesh under the inner walls and join the muscle at their ends and at scattered points along the way, so the ventricles fill in from many sites inside out, the septum first from the left. Each part is insulated from the muscle until it reaches those junctions, and its speed comes from its length.</li>
         <li>Ventricular muscle fibres wind round the heart in a spiral that turns through the wall, and a wave runs about 2.5 times faster along them than across them.</li>
         <li>Every cell follows a few rules. It fires when a wave reaches it after it has recovered. Its action potential is shorter if it has had little time to rest. A wave that arrives while it is still refractory stops there. The AV node slows more the sooner it is asked to conduct again.</li>
+        <li><b>Two engines.</b> The rule-based engine does exactly what the line above says: each cell follows timing rules. The cell model instead gives every muscle cell its own membrane voltage and a recovery gate (a simple two-variable action potential model), and current flows between touching cells every millisecond. Firing, the plateau, recovery, slow conduction into a cell that hasn't fully recovered, and blocked or curling waves then come out of the cells themselves. The SA node, AV node, His bundle, bundles and Purkinje fibres still run on rules in both engines, because at 2.5 mm the grid is far too coarse to carry a 4 m/s Purkinje fibre. The cell model does about 5 to 10 times the work. The line under the measurements shows how hard this device is working.</li>
+        <li>Each cell carries its own settings (how long it stays depolarised, how fast a wave crosses it, how high it rises, how far it must recover before it can fire, and a self-firing rate kept for irritable cells). Infarcts already work by changing these in a region; ischaemia, electrolytes and drugs can be added the same way.</li>
         <li>Cells reached later in a wave recover a little sooner, because coupled cells pull each other's recovery together. That makes the spread of recovery small and gives an upright, modest T wave.</li>
         <li>Wherever two touching cubes are at different voltages, current flows between them. The ECG is the sum of the electrical field of all of those little currents at each electrode.</li>
         <li>Pacemakers: the SA node, a junctional escape pacemaker (about 40/min) and a ventricular one (about 30/min). The slower ones are reset by every wave that reaches them, so they only show when faster ones stop.</li>
         <li><b>These come out of the rules on their own:</b> Wenckebach (the AV node takes longer each beat until one fails), the escape rhythm in complete heart block, the pause after a PVC, AV dissociation in VT, AV-nodal re-entry SVT (one early beat sets it circling through two AV-node pathways), the irregular ventricular rate in AF (the AV node filters the bombardment), and the break-up of VF: in patchy, ischaemic muscle whose action potentials shorten steeply at fast rates, a spinning wave keeps splitting into many small wandering wavelets.</li>
-        <li><b>These are partly set by hand:</b> Mobitz II is the His bundle failing every 4th beat by rule. VT is a single fast focus at 170/min. Atrial flutter is driven at 300/min from the low right atrium rather than circling the tricuspid valve, so its flutter waves are smaller than real ones. AF is several sites round the veins and appendage firing irregularly into patchy, slow atria, so the waves start in different places and collide; this heart's atria are too coarse to keep many wavelets going on their own. SVT and VF are started by an early beat placed on purpose. The Wenckebach AV node's recovery time is set to suit the chosen rate.</li>
+        <li><b>These are partly set by hand:</b> Mobitz II is the His bundle failing every 2nd, 3rd or 4th beat by rule. VT is a single fast focus at the chosen rate. The flutter conduction ratio is set by how long the AV node stays refractory, and the AF ventricular rate the same way. The SVT rate is set by how slowly the slow pathway conducts. Atrial flutter is driven at 300/min from the low right atrium rather than circling the tricuspid valve, so its flutter waves are smaller than real ones. AF is several sites round the veins and appendage firing irregularly into patchy, slow atria, so the waves start in different places and collide; this heart's atria are too coarse to keep many wavelets going on their own. SVT and VF are started by an early beat placed on purpose. The Wenckebach AV node's recovery time is set to suit the chosen rate.</li>
         <li>The electrodes sit on a chest of typical adult size built around the heart: V1 and V2 either side of the breastbone in the 4th space, V4 to V6 level with the apex, and the limb leads far away on the arms and leg.</li>
-        <li>Known gaps: V1's first upward wave is taller than usual. The axis sits a little to the left (lead I taller than II). Flutter waves are small. VF is fine VF (about 0.3 mV) because the many wavelets partly cancel; it is a little coarser in its first seconds. VF still shows an atrial rate because waves spread back into the atria. RBBB comes out about 115 ms wide, a little narrow. The body is treated as an even conductor with no lungs or chest wall.</li>
+        <li>Known gaps: V1's first upward wave is taller than usual. The axis sits a little to the left (lead I taller than II). Flutter waves are small. VF is fine VF (about 0.3 mV) because the many wavelets partly cancel; it is a little coarser in its first seconds. VF still shows an atrial rate because waves spread back into the atria. RBBB comes out about 115 ms wide, a little narrow. The body is treated as an even conductor with no lungs or chest wall. In the cell model the ventricles can't be driven much faster than about 200/min (VT above about 175) before waves start to break up, and a very early beat can set off re-entry; real ventricles cope better.</li>
         <li>Heart shape adapted from Rodero et al. 2021, "Linking statistical shape models and simulated function in the healthy adult human heart", PLoS Comput Biol (<a href="https://doi.org/10.1371/journal.pcbi.1008851">doi 10.1371/journal.pcbi.1008851</a>). Data: <a href="https://doi.org/10.5281/zenodo.4590294">zenodo 4590294</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changes made: one heart was measured and its chambers refitted as simple shapes at a coarser size; no mesh is copied.</li>
         <li>Training prototype only. Not for clinical use.</li>
       </ul>
@@ -152,7 +170,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=6"></script>
+<script src="ecg_lab_model.js?v=7"></script>
 <script>
 (function () {
   'use strict';
@@ -163,6 +181,17 @@
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   // rhythms where the slider sets the sinus rate
   const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'chb'];
+  // the second control each rhythm gets, for whatever sets its rate
+  const XCTL = {
+    mobitz2: { label: 'AV conduction', key: 'ratio', opts: [[2, '2:1'], [3, '3:2'], [4, '4:3']], def: 4 },
+    chb: { label: 'Escape rate', key: 'escape', min: 20, max: 60, step: 2, def: 42, fmt: v => v + ' /min ' + (v >= 40 ? '(junctional)' : '(ventricular)') },
+    pvc: { label: 'PVC after every', key: 'every', opts: [[2, '2nd beat (bigeminy)'], [3, '3rd beat (trigeminy)'], [4, '4th beat'], [8, '8th beat']], def: 3 },
+    svt: { label: 'Circuit rate', key: 'svtRate', min: 150, max: 230, step: 5, def: 190, fmt: v => v + ' /min' },
+    aflut: { label: 'AV conduction', key: 'flutRatio', opts: [['2', '2:1'], ['3', '3:1'], ['4', '4:1'], ['var', 'Variable']], def: '2' },
+    af: { label: 'Ventricular rate (AV node)', key: 'afRate', min: 70, max: 180, step: 5, def: 135, fmt: v => 'about ' + v + ' /min' },
+    vt: { label: 'VT rate', key: 'vtRate', min: 120, max: 200, step: 5, def: 170, fmt: v => v + ' /min' },
+    vf: { label: 'Coarse or fine', key: 'vfCoarse', min: 0, max: 100, step: 5, def: 60, fmt: v => v >= 67 ? 'coarse' : v >= 34 ? 'medium' : 'fine' },
+  };
   const PAPER_WARM = 3000, PAPER_MS = 10000, START_AT = 1500;
 
   let nHeart = 0, nVes = 0, drawPos = [], viewC = [0, 0, 0], viewR = 8;
@@ -228,13 +257,36 @@
 
   function opts() {
     const inf = $('inf').value.split('|');
-    return { rhythm: $('rhythm').value, rate: +$('rate').value, conduction: $('cond').value, infarct: inf[0], stage: inf[1] || 'acute' };
+    const sc = { engine: $('engine').value, rhythm: $('rhythm').value, rate: +$('rate').value, conduction: $('cond').value, infarct: inf[0], stage: inf[1] || 'acute' };
+    const x = XCTL[sc.rhythm];
+    if (x) {
+      if (x.opts) { const v = $('xSel').value; sc[x.key] = isNaN(+v) ? v : +v; }
+      else sc[x.key] = x.key === 'vfCoarse' ? +$('xRange').value / 100 : +$('xRange').value;
+    }
+    return sc;
   }
 
   function updateRateControl() {
     const r = $('rhythm').value, on = SINUS_DRIVEN.indexOf(r) >= 0;
-    $('rate').disabled = !on;
-    $('rateOut').textContent = on ? $('rate').value + ' /min' : 'set by rhythm';
+    $('rateBox').hidden = !on;
+    $('rateLbl').textContent = r === 'chb' ? 'Atrial (sinus) rate' : 'Sinus rate';
+    $('rateOut').textContent = $('rate').value + ' /min';
+    const x = XCTL[r];
+    $('xBox').hidden = !x;
+    if (x) { $('xLbl').textContent = x.label; if (!x.opts) $('xOut').textContent = x.fmt(+$('xRange').value); }
+  }
+
+  // set up the second control for a newly chosen rhythm
+  function setupXControl() {
+    const x = XCTL[$('rhythm').value];
+    if (!x) return;
+    $('xRangeWrap').hidden = !!x.opts; $('xSel').hidden = !x.opts;
+    if (x.opts) {
+      $('xSel').innerHTML = '';
+      x.opts.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; if (String(v) === String(x.def)) o.selected = true; $('xSel').appendChild(o); });
+    } else {
+      const r = $('xRange'); r.min = x.min; r.max = x.max; r.step = x.step; r.value = x.def;
+    }
   }
 
   // a fresh heart for the picture and monitor, and a fresh 10 s recording for the paper
@@ -260,10 +312,12 @@
     drawPaper(null);
     const E = lab.engine(sc), leads = {};
     LEADS.forEach(l => { leads[l] = new Float32Array(PAPER_MS); });
-    let t = 0;
+    let t = 0, spent = 0;
     const end = PAPER_WARM + PAPER_MS;
+    load.paperPct = 0; load.paperMs = null;
     const slice = () => {
       if (job !== paperJob) return;
+      const s0 = performance.now();
       const t0 = performance.now();
       while (t < end && performance.now() - t0 < 25) {
         const tn = Math.min(t + 250, end);
@@ -271,7 +325,13 @@
         for (let u = Math.max(t, PAPER_WARM); u < tn; u++) { E.leadsAt(u, tmp); for (const l of LEADS) leads[l][u - PAPER_WARM] = tmp[l]; }
         t = tn;
       }
-      if (t < end) { setTimeout(slice, 0); return; }
+      spent += performance.now() - s0;
+      if (t < end) {
+        load.paperPct = Math.floor(100 * t / end);
+        $('meas').innerHTML = '<div><span>Recording 12-lead</span><b>' + load.paperPct + '%</b></div>';
+        setTimeout(slice, 0); return;
+      }
+      load.paperPct = null; load.paperMs = spent;
       const rec = { E, leads };
       showMeasures(lab.measure(rec, PAPER_WARM, PAPER_MS), sc);
       drawPaper(leads);
@@ -525,25 +585,49 @@
   function frame(now) {
     const dt = lastFrame ? Math.min(100, now - lastFrame) : 16; lastFrame = now;
     if (speed > 0) {
+      const before = dispT;
       dispT += dt * speed;
       const t0 = performance.now();
       eng.advance(dispT + eng.LAG + 2);
+      const used = performance.now() - t0;
       // if this device can't keep up, slow the clock rather than freeze
-      if (performance.now() - t0 > 45 && speed > 0.1) dispT -= dt * speed * 0.5;
+      if (used > 45 && speed > 0.1) dispT -= dt * speed * 0.5;
+      load.busy += used; load.sim += dispT - before; load.want += dt * speed;
       advanceStrip();
     }
+    load.wall += dt;
+    if (load.wall >= 1000) showLoad();
     if (autoRot && !dragging) yaw += dt * 0.00012;
     drawHeart();
     requestAnimationFrame(frame);
+  }
+
+  // ---------- how hard the device is working
+  // share of the processor spent running the heart, and whether it keeps up
+  const load = { busy: 0, wall: 0, sim: 0, want: 0, paperMs: null, paperPct: null };
+  function showLoad() {
+    const pct = Math.round(100 * load.busy / load.wall);
+    const msPerSec = load.sim > 0 ? load.busy / (load.sim / 1000) : 0;
+    const name = $('engine').value === 'cell' ? 'Cell model' : 'Rule-based';
+    let h = '<b>' + name + '</b> · processor ' + (speed > 0 ? '<b>' + pct + '%</b>' : 'idle (paused)');
+    if (speed > 0 && load.sim > 0) h += ' · <b>' + Math.round(msPerSec) + ' ms</b> of work per second of heart';
+    if (speed > 0 && load.want > 0 && load.sim < load.want * 0.9) h += ' · <span class="warn">can\'t keep up, running at ' + Math.round(100 * load.sim / load.want) + '% of the chosen speed</span>';
+    if (load.paperPct !== null) h += ' · 12-lead ' + load.paperPct + '%';
+    else if (load.paperMs !== null) h += ' · 12-lead recorded in <b>' + (load.paperMs / 1000).toFixed(1) + ' s</b>';
+    $('load').innerHTML = h;
+    load.busy = 0; load.wall = 0; load.sim = 0; load.want = 0;
   }
 
   // ---------- input
   $('rhythm').addEventListener('change', () => {
     const R = lab.RHYTHMS[$('rhythm').value];
     $('rate').value = R.rate || 75;
-    updateRateControl(); schedule();
+    setupXControl(); updateRateControl(); schedule();
   });
   $('rate').addEventListener('input', () => { updateRateControl(); schedule(); });
+  $('xRange').addEventListener('input', () => { updateRateControl(); schedule(); });
+  $('xSel').addEventListener('change', schedule);
+  $('engine').addEventListener('change', () => { load.paperMs = null; schedule(); });
   $('cond').addEventListener('change', schedule);
   $('inf').addEventListener('change', schedule);
   $('stripLead').addEventListener('change', resetStrip);
