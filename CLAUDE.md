@@ -1945,6 +1945,12 @@ so their docs can't be fetched from there. Paste the model's
   conditions, weight and randomisation. Simulate a fresh heart per patient and
   loop it, not a fixed library of pre-made strips. Prototype: `ecg_lab.html` +
   `ecg_lab_model.js` (not linked from menus).
+- **ECG Lab: Wolff-Parkinson-White (Tim, 18 Dec 2026, to-do, not started).**
+  His words: "Wolf Parkinsons white. Since that requires a whole new set of
+  conduction pathways". Needs an accessory pathway across the AV ring that
+  bypasses the AV node delay, giving a short PR and a delta wave (pre-excited,
+  wide start to the QRS). Later: re-entry through it (AVRT, both directions)
+  and pre-excited AF.
 - **Access levels follow-ups (Dec 2026, from the student version work).**
   (1) Case content is still readable with the public key, so a determined
   student could read a case's answers before running it; locking reads down
