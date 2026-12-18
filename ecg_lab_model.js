@@ -726,13 +726,14 @@
     vt: { name: 'Ventricular tachycardia' },
     vf: { name: 'Ventricular fibrillation' },
     asys: { name: 'Asystole' },
+    quiet: { name: 'Quiet heart (tap to stimulate)' },
   };
 
   // rate-control calibrations (measured on this heart; see the notes)
   const FLUT_ERP = { 2: 0, 3: 275, 4: 480 };            // extra AV-nodal refractory time, ms
   const FLUT_VAR = [2, 4, 2, 3, 4, 2, 2, 3];        // variable block: ratios in turn
   // AF: average ventricular rate against the AV node's APD factor, measured
-  const AF_TABLE = [[70, 3.3], [91, 2.6], [114, 2.0], [135, 1.6], [180, 1.2]];
+  const AF_TABLE = [[50, 3.0], [70, 2.3], [85, 1.95], [100, 1.7], [120, 1.42], [140, 1.24], [160, 1.06], [190, 0.9]];
   const AF_AVN = r => { const T = AF_TABLE; if (r <= T[0][0]) return T[0][1]; for (let k = 1; k < T.length; k++) if (r <= T[k][0]) { const f = (r - T[k - 1][0]) / (T[k][0] - T[k - 1][0]); return T[k - 1][1] + f * (T[k][1] - T[k - 1][1]); } return T[T.length - 1][1]; };
   // SVT: the circuit's cycle (ms) against the slow pathway's extra delay,
   // measured; a delay between about -10 and +2 gives an unsteady 2-beat pattern,
@@ -756,6 +757,7 @@
     const flutRatio = sc.flutRatio || 2;                                       // flutter AV conduction: 2, 3, 4 or 'var'
     const afRate = sc.afRate || 135;                                           // AF: average ventricular rate (set through the AV node)
     const vfCoarse = sc.vfCoarse == null ? 0.6 : sc.vfCoarse;                  // VF: 1 = coarse .. 0 = fine
+    const vfAtria = sc.vfAtria || 'sinus';                                     // VF: atria in sinus rhythm, or 'af' fibrillating too
 
     // ---- per-node state
     const lastAct = new Float64Array(M).fill(-1e9);
@@ -766,13 +768,14 @@
     const prevAct = new Float64Array(N).fill(-1e9), prevRep = new Float64Array(N).fill(-1e9);
     // the last few activations of each muscle cell, so the picture can be drawn
     // a little behind the simulation (in step with the ECG, which lags it)
-    const HN = 4, hAct0 = new Float64Array(M * HN).fill(-1e9), hRep0 = new Float64Array(M * HN).fill(-1e9), hIdx = new Uint8Array(M);   // recent beats of every node (for display)
+    const HN = 8, hAct0 = new Float64Array(M * HN).fill(-1e9), hRep0 = new Float64Array(M * HN).fill(-1e9), hIdx = new Uint8Array(M);   // recent beats of every node (for display)
     const hAct = new Float32Array(N);                 // upstroke height of the latest firing
     const apdF = new Float32Array(M).fill(1);         // local APD factor
     const slow = new Float32Array(M).fill(1);         // local conduction slowing (1 = normal)
     const amp = new Float32Array(N).fill(1);          // action potential height (injury lowers it)
     const dead = new Uint8Array(M);                   // not excitable (scar, cut branch, blocked node)
     const cut = new Uint8Array(eTo.length);           // edges that don't conduct
+    let eJit = null;
 
     // ---- cell health
     // Every cell carries its own settings, and every disease is a change to
@@ -857,15 +860,33 @@
       // on the blood in the cavity), so the network still carries the wave
       // past it; they just have no muscle there to hand it to
     }
+    // infarcts painted on by hand: the same changes as the middle of an
+    // infarct, cell by cell (injury: lower, shorter action potentials and slow
+    // conduction; scar: not excitable)
+    const paint = sc.paint || {};
+    let painted = false;
+    (paint.inj || []).forEach(t => { if (comp[t] !== 2 || infZone[t] === 2) return; infZone[t] = 2; amp[t] = 0.5; apdF[t] *= 0.8; slow[t] = 1.35; });
+    (paint.scar || []).forEach(t => { if (comp[t] !== 2) return; infZone[t] = 2; dead[t] = 1; painted = true; });
 
     // ---- substrate for re-entry
     const patch = (t, s) => { const g = A.gi[t]; return hash01(Math.floor(g[0] / s) * 977 + Math.floor(g[1] / s) * 131 + Math.floor(g[2] / s) * 7); };
-    if (rhythm === 'af') {
-      // remodelled atria: short, patchy action potentials and slow conduction,
-      // so waves block in places, turn and collide
+    // fibrillating atria (AF, and VF with the atria fibrillating too)
+    const atrFib = rhythm === 'af' || (rhythm === 'vf' && vfAtria === 'af');
+    // how unevenly each link between two atrial cells conducts (1 = normal):
+    // patchy fibrosis makes conduction jagged, so waves break up and wander
+    const jag = (a, b) => 1 + 6 * Math.pow(hash01(Math.min(a, b) * 92821 + Math.max(a, b) + 7), 3);
+    if (atrFib) {
+      // remodelled atria: short, patchy action potentials, slow and jagged
+      // conduction, so waves block in places, turn, split and collide
       for (let t = 0; t < N; t++) if (comp[t] === 1) { apdF[t] = 0.5 * (0.6 + 0.8 * patch(t, 3)); slow[t] = 2.2; }
+      eJit = new Float32Array(eTo.length).fill(1);
+      for (let a = 0; a < N; a++) if (comp[a] === 1) for (let e = eStart[a]; e < eStart[a + 1]; e++) { const b = eTo[e]; if (b < N && comp[b] === 1) eJit[e] = jag(a, b); }
+    }
+    if (rhythm === 'af') {
       // the AV node is bombarded and filters most impulses; how long it stays
-      // refractory sets the ventricular rate (drugs, age, tone)
+      // refractory sets the average ventricular rate (drugs, age, tone), and
+      // impulses that half-enter it vary that from beat to beat (concealed
+      // conduction), which makes the rhythm irregularly irregular
       A.AVN.forEach(v => { apdF[v] = AF_AVN(afRate); });
       floorRel = true;
     }
@@ -890,18 +911,18 @@
     }
 
     // ---- electrode weights (scar faces removed)
-    const W = buildWeights(A, inf !== 'none' && stage === 'old' ? dead : null);
+    const W = buildWeights(A, (inf !== 'none' && stage === 'old') || painted ? dead : null);
 
     // ---- pacemakers: each fires a node on its own timer, reset when that node
     // is reached by a wave from elsewhere (as real pacemaker cells are)
     const pms = [];
     const addPM = (node, interval, opts) => { const p = Object.assign({ node, interval, next: 0, jitter: 0 }, opts || {}); pms.push(p); return p; };
-    if (rhythm !== 'asys' && rhythm !== 'vf') addPM(A.sa, 60000 / rate, { next: 20, reset: true });
+    if (rhythm !== 'asys' && rhythm !== 'quiet' && !(rhythm === 'vf' && vfAtria === 'af')) addPM(A.sa, 60000 / rate, { next: 20, reset: true });
     // junctional escape (His) and ventricular escape (Purkinje): slow, and
     // overdriven by any faster rhythm. A suppressed escape pacemaker needs a
     // while to warm up (overdrive suppression), so its first beat after being
     // reset comes later than its steady rate.
-    if (rhythm !== 'asys') {
+    if (rhythm !== 'asys' && rhythm !== 'quiet') {
       // in complete heart block the escape rate can be chosen: 40 and over is
       // taken as a junctional escape, under 40 as a ventricular one
       const jR = rhythm === 'chb' ? (escRate >= 40 ? escRate : 0) : 42;
@@ -924,7 +945,7 @@
       const f = focus(t => -Math.abs(A.sN[t] - 0.55) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * 0.2);
       addPM(f, 60000 / vtRate, { next: 400 });
     }
-    if (rhythm === 'af') {
+    if (atrFib) {
       // several sites (the pulmonary veins, the left atrial appendage, the
       // venae cavae) firing irregularly, so the waves start in a different
       // place each time and collide. This heart's atria are too coarse to hold
@@ -941,6 +962,10 @@
       // there every 200 ms, which gives the saw-tooth in the inferior leads.
       addPM(A.ctiVox, 200, { next: 400 });
     }
+    // pacemakers placed by hand: reset by any wave that reaches them first,
+    // as real pacemaker cells are, so the fastest one takes over
+    const addPacer = (node, perMin, t0) => addPM(node, 60000 / perMin, { next: t0, reset: true });
+    (sc.pacers || []).forEach((p, k) => addPacer(p.node, p.rate, 300 + 97 * k));
     // starting manoeuvres for re-entry (a premature beat), the way these
     // rhythms start in real hearts
     const kicks = [];
@@ -977,7 +1002,7 @@
     let waveStart = -1e9, lastVentFire = -1e9;      // start of the current ventricular wave
 
     // ---- cell model state (second engine)
-    const RINGC = 128;                                  // display history: 128 slots of 2 ms
+    const RINGC = 512;                                  // display history: 512 slots of 4 ms (about 2 s, for scrubbing back)
     let cRep, cV, cH, cTin, cTout, cTopen, cTclose, cAmp, cI, ringV, stimEnd, stimList = [];
     let vCells, aCells, vFa, vFb, vFg, aFa, aFb, aFg, cellT = 0;
     // when every cell of a chamber group is at rest nothing needs computing
@@ -1007,7 +1032,8 @@
         const a = F.a[e], b = F.b[e];
         if (dead[a] || dead[b]) continue;
         const sl = slow[a] * slow[b];
-        if (comp[a] === 1) { aa.push(a); ab.push(b); ag.push(CM.dA / (H * H) / sl); }
+        const jg = atrFib && comp[a] === 1 ? jag(a, b) : 1;
+        if (comp[a] === 1) { aa.push(a); ab.push(b); ag.push(CM.dA / (H * H) / sl / jg); }
         else { va.push(a); vb.push(b); vg.push((CM.dL * F.c2[e] + CM.dT * (1 - F.c2[e])) / (H * H) / sl); }
       }
       vFa = Int32Array.from(va); vFb = Int32Array.from(vb); vFg = Float32Array.from(vg);
@@ -1091,7 +1117,8 @@
       }
       const i0 = T & RM, im = (T - 1) & RM, ip = (T - 2) & RM;
       for (let c = 0; c < NCH; c++) { outBuf[c][i0] = ph[c]; outBuf[c][im] = 0.5 * (ph[c] + outBuf[c][ip]); }
-      const s = (T >> 1) & (RINGC - 1), base = s * N;
+      if (T & 3) return;
+      const s = (T >> 2) & (RINGC - 1), base = s * N;
       for (let i = 0; i < N; i++) { const v = cV[i]; ringV[base + i] = v <= 0 ? 0 : v >= 1 ? 255 : (v * 255) | 0; }
     }
 
@@ -1154,6 +1181,7 @@
         finQ.push(i, t, apd);
         if (k === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
       }
+      if (rhythm === 'af' && i === A.AVN[0]) { const f = AF_AVN(afRate) * (0.7 + 0.6 * hash01(Math.floor(t) * 7 + 3)); A.AVN.forEach(v => { apdF[v] = f; }); }
       if (rhythm === 'aflut' && flutRatio === 'var' && i === A.AVN[0]) { const r = FLUT_VAR[flutK++ % FLUT_VAR.length]; A.AVN.forEach(v => { erpX[v] = FLUT_ERP[r]; }); }
       lastAct[i] = t; trP[i] = t + apd; lastRep[i] = t + apd; refEnd[i] = t + apd + P.margin + erpX[i];
       pend[i] = Infinity;
@@ -1173,6 +1201,7 @@
         if (cut[e]) continue;
         const j = eTo[e]; if (j < minJ || dead[j]) continue;
         let d = eDel[e] * slow[j];
+        if (eJit) d *= eJit[e];
         const kj = kind[j];
         if (t + d < refEnd[j]) continue;                // arrives while still refractory: blocked
         let DIj = t + d - lastRep[j]; if (DIj < 0) DIj = 0;
@@ -1301,7 +1330,7 @@
     }
     function vmAt(i, t) {
       if (dead[i]) return -1;
-      if (CELL && i < N) { const s = (Math.floor(t) >> 1) & (RINGC - 1); return ringV[s * N + i] / 255 * amp[i]; }
+      if (CELL && i < N) { const s = (Math.floor(t) >> 2) & (RINGC - 1); return ringV[s * N + i] / 255 * amp[i]; }
       const k = slotAt(i, t); if (k < 0) return 0;
       const ta = hAct0[i * HN + k], tr = hRep0[i * HN + k];
       if (ta < -1e8) return 0;
@@ -1310,7 +1339,16 @@
     }
     function sinceAct(i, t) { const k = slotAt(i, t); return k < 0 ? 1e9 : t - hAct0[i * HN + k]; }
 
+    // the earliest time a new stimulus can still be shown in step with the
+    // picture: the rule engine can book an event a little behind the
+    // simulation (it waits LAG ms before making the ECG); the cell model can't
+    const nextStimT = () => CELL ? cellT + 1 : Math.max(simT - LAG + 30, outT + 30);
+    // a stimulus to one spot now (a tap on the heart); returns when it happens
+    function poke(i) { const t = nextStimT(); kicks.push({ t, node: i, type: 'pac' }); return t; }
+    function pacer(i, perMin) { const t = nextStimT(); addPacer(i, perMin, t); return t; }
+
     return {
+      poke, pacer,
       rhythm, rate, advance, leadsAt, vecAt, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG,
       get simT() { return simT; }, get outT() { return outT; },
     };
