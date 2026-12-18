@@ -1059,7 +1059,7 @@
       for (let q = 0; q < stimList.length; q++) {
         const i = stimList[q];
         if (stimEnd[i] <= T) { stimList[q] = stimList[stimList.length - 1]; stimList.pop(); q--; continue; }
-        if (cH[i] > thr[i] && cV[i] < CM.stimV) cV[i] = CM.stimV;
+        if (cH[i] > thr[i] && cV[i] < CM.stimV) { if (cV[i] < 0.5) acts.push(i, T); cV[i] = CM.stimV; }
       }
       for (let k = 0; k < cells.length; k++) cI[cells[k]] = 0;
       for (let e = 0; e < Fa.length; e++) {
