@@ -167,7 +167,7 @@
         <button data-k="vec" class="on"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
         <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
         <button data-k="wheel" class="on">Axis wheel</button>
-        <button data-k="cs"><i class="sw" style="background:#2ec4a6"></i>Conduction system</button>
+        <button data-k="cs"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
         <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
         <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
         <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
@@ -179,7 +179,7 @@
         <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
         <span>Loop: <i class="sw" style="background:#7ee081"></i>P <i class="sw" style="background:#4fc3f7"></i>QRS <i class="sw" style="background:#be5aff"></i>T</span>
       </div>
-      <p class="hint">Drag the heart, or the little x y z box in its corner, to turn it; tap an end of the box to look from that side (L and R the patient's left and right, H head, F feet, A front, P back). Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag (turn it with the box while painting); the heart and the 12-lead then start again with it. Tap the chosen tool again to put it down. Stop all activity takes away your pacemakers and stops everything firing (asystole) until you spark it or place a pacemaker; Restart rhythm, or picking a rhythm, goes back. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its loop is coloured by what made it: green for the atria depolarising (P), blue for the ventricles depolarising (QRS), violet for them recovering (T). The axis wheel in the corner shows the same vector on the limb leads' hexaxial circle, with the measured QRS axis dashed. The Show buttons only change what is drawn, never the heart. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches, fascicles and Purkinje fibres light up as each beat passes along them.</p>
+      <p class="hint">Drag the heart, or the little x y z box in its corner, to turn it; tap an end of the box to look from that side (L and R the patient's left and right, H head, F feet, A front, P back). Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag (turn it with the box while painting); the heart and the 12-lead then start again with it. Tap the chosen tool again to put it down. Stop all activity takes away your pacemakers and stops everything firing (asystole) until you spark it or place a pacemaker; Restart rhythm, or picking a rhythm, goes back. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its loop is coloured by what made it: green for the atria depolarising (P), blue for the ventricles depolarising (QRS), violet for them recovering (T). The axis wheel in the corner shows the same vector on the limb leads' hexaxial circle, with the measured QRS axis dashed. The Show buttons only change what is drawn, never the heart. Show the conduction system to fade the muscle and see the SA node, the atrial pathways (Bachmann's bundle to the left atrium and the anterior, middle and posterior internodal tracts down to the AV node, in light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (in teal) light up as each beat passes along them.</p>
     </section>
 
     <section class="panel">
@@ -233,7 +233,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=11"></script>
+<script src="ecg_lab_model.js?v=12"></script>
 <script>
 (function () {
   'use strict';
@@ -307,16 +307,23 @@
     // chains of nodes, each step drawn in the colour of the node it reaches;
     // the Purkinje network is drawn branch by branch
     const C = A.conduction;
-    csSegs = { cab: [], pk: [], lab: {} };
+    csSegs = { cab: [], atr: [], pk: [], lab: {} };
     for (const k in C.cables) {
       const c = C.cables[k];
       for (let j = 1; j < c.ids.length; j++) csSegs.cab.push({ a: c.pts[j - 1], b: c.pts[j], id: c.ids[j] });
+    }
+    // atrial pathways (Bachmann's bundle and the three internodal tracts)
+    for (const k in C.tracts) {
+      const c = C.tracts[k];
+      for (let j = 1; j < c.ids.length; j++) csSegs.atr.push({ a: c.pts[j - 1], b: c.pts[j], id: c.ids[j] });
     }
     for (let k = 0; k < C.pkEdges.length; k += 2) csSegs.pk.push(C.pkEdges[k] - A.N, C.pkEdges[k + 1] - A.N);
     const midOf = pts => pts[Math.floor(pts.length / 2)], endOf = pts => pts[pts.length - 1];
     csSegs.lab = {
       his: midOf(C.cables.his.pts), lb: endOf(C.cables.lb.pts), rb: midOf(C.cables.rb.pts),
       ant: endOf(C.cables.lbAnt.pts), post: endOf(C.cables.lbPost.pts), mod: midOf(C.cables.mod.pts),
+      bach: C.tracts.bach.pts[Math.floor(C.tracts.bach.pts.length * 0.75)],
+      tAnt: midOf(C.tracts.ant.pts), tMid: midOf(C.tracts.mid.pts), tPost: C.tracts.post.pts[Math.floor(C.tracts.post.pts.length * 0.35)],
     };
     { let best = -1, bs = -1e9; A.pkVox.forEach(t => { if (A.sN[t] > bs) { bs = A.sN[t]; best = t; } }); csSegs.lab.pk = A.pos[best]; }
     csSegs.slow = { a: C.spPt, b: C.avPt, node: A.SP[0], off: 0, del: 210 };
@@ -815,7 +822,8 @@
   }
 
   // ---------- conduction system overlay
-  const CS_REST = '#2ec4a6', CS_FRONT = '#fff3a0', CS_ON = '#ff8a3d';
+  // the atrial pathways rest in a bluer teal than the ventricular ones
+  const CS_REST = '#2ec4a6', CS_ATR = '#4fb3e0', CS_FRONT = '#fff3a0', CS_ON = '#ff8a3d';
   function nodeState(i, T) {
     const v = eng.vmAt(i, T); if (v < 0) return -1;      // blocked or cut
     if (v <= 0.15) return 0;
@@ -852,20 +860,25 @@
         }
       }
     }
-    // His bundle and bundle branches, step by step (grey dashes where blocked)
-    const groups = [[], [], [], []];
-    for (const sg of csSegs.cab) {
-      const c = eng.dead[sg.id] ? 3 : Math.max(0, nodeState(sg.id, T));
-      groups[c].push(P(sg.a), P(sg.b));
-    }
-    [CS_REST, CS_ON, CS_FRONT, '#666'].forEach((col, c) => {
-      if (!groups[c].length) return;
-      g.strokeStyle = col; g.lineWidth = c ? 4.5 : 3.5;
-      if (c === 3) g.setLineDash([4, 4]);
-      g.beginPath();
-      for (let k = 0; k < groups[c].length; k += 2) { g.moveTo(groups[c][k][0], groups[c][k][1]); g.lineTo(groups[c][k + 1][0], groups[c][k + 1][1]); }
-      g.stroke(); g.setLineDash([]);
-    });
+    // His bundle and bundle branches, and the atrial pathways, step by step
+    // (grey dashes where blocked)
+    const drawChains = (segs, rest, w) => {
+      const groups = [[], [], [], []];
+      for (const sg of segs) {
+        const c = eng.dead[sg.id] ? 3 : Math.max(0, nodeState(sg.id, T));
+        groups[c].push(P(sg.a), P(sg.b));
+      }
+      [rest, CS_ON, CS_FRONT, '#666'].forEach((col, c) => {
+        if (!groups[c].length) return;
+        g.strokeStyle = col; g.lineWidth = c ? w + 1 : w;
+        if (c === 3) g.setLineDash([4, 4]);
+        g.beginPath();
+        for (let k = 0; k < groups[c].length; k += 2) { g.moveTo(groups[c][k][0], groups[c][k][1]); g.lineTo(groups[c][k + 1][0], groups[c][k + 1][1]); }
+        g.stroke(); g.setLineDash([]);
+      });
+    };
+    drawChains(csSegs.atr, CS_ATR, 3);
+    drawChains(csSegs.cab, CS_REST, 3.5);
     // nodes
     const dot = (p, i, r) => {
       const q = P(p), st = nodeState(i, T);
@@ -891,6 +904,10 @@
     lab(Lb.mod, 'Moderator band', -100, 4);
     if (!eng.dead[A.SP[0]]) lab(C.spPt, 'Slow pathway', -88, 4);
     lab(Lb.pk, 'Purkinje fibres', -40, 22);
+    lab(Lb.bach, "Bachmann's bundle", 8, -8);
+    lab(Lb.tAnt, 'Anterior internodal', 8, 4);
+    lab(Lb.tMid, 'Middle internodal', 8, 4);
+    lab(Lb.tPost, 'Posterior internodal', -128, 4);
   }
 
   // ---------- loop

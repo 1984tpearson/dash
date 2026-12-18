@@ -123,6 +123,11 @@
   const PK_CROSS = 0.6;            // share of touching branches that are linked (making a mesh)
   // His bundle about 1.5 m/s, left bundle and fascicles 4 m/s, right bundle 2.5 m/s
   const CV_HIS = 0.15, CV_BB = 0.4, CV_RB = 0.25;
+  // Atrial pathways: bands of well-aligned atrial muscle that conduct faster
+  // than the rest of the wall. Bachmann's bundle about 1.7 m/s, the internodal
+  // tracts about 1.4 m/s (ordinary atrial muscle about 1 m/s). They touch the
+  // muscle all along their length.
+  const CV_BACH = 0.17, CV_INT = 0.14, TRACT_JUNCTION = 2;
   const CABLE_STEP = 0.25;         // cm between nodes along the His bundle and bundle branches
   const PK_TOP = 0.05;             // Purkinje covers the inner wall below this fraction from base to apex
   // Atrial walls are about 2 mm thick (1.8 mm in the CT heart), thinner than
@@ -130,7 +135,7 @@
   const ATRIAL_WALL_FRACTION = 0.36;
 
   // node kinds
-  const K_ATR = 0, K_VEN = 1, K_PK = 2, K_AVN = 3, K_HIS = 4;
+  const K_ATR = 0, K_VEN = 1, K_PK = 2, K_AVN = 3, K_HIS = 4, K_IT = 5;
   // Action potential duration with restitution: APD = max * (1 - a * exp(-DI / tau)).
   // margin: a cell can fire again once it is this far past the midpoint of
   // repolarisation (about three quarters recovered).
@@ -140,11 +145,12 @@
     { apd: 300, a: 0.6, tau: 150, margin: 10, cvR: 0.3, cvTau: 40 },  // Purkinje
     { apd: 250, a: 0.25, tau: 150, margin: 0, cvR: 0, cvTau: 1 },     // AV node (decremental, see below)
     { apd: 280, a: 0.5, tau: 150, margin: 10, cvR: 0.2, cvTau: 40 },  // His and bundle branches
+    { apd: 185, a: 0.6, tau: 100, margin: 9, cvR: 0.5, cvTau: 40 },   // atrial tracts (Bachmann's bundle, internodal tracts)
   ];
   // Shape of the membrane voltage edges (ms): upstroke and repolarisation.
   // The upstroke is widened to about the time a wave takes to cross one
   // voxel, so the wave front moves smoothly instead of in 2 mm jumps.
-  const UP_S = 1.8, DOWN_TAU = [20, 22, 22, 22, 22];
+  const UP_S = 1.8, DOWN_TAU = [20, 22, 22, 22, 22, 20];
   const PLATEAU_DROP = 0.3;       // ventricular plateau sags by this much before phase 3
   const FIN_DELAY = 60;            // recovery time is settled this long after firing
   const SMOOTH_SIGMA = 0.3;        // cm, electrotonic smoothing of recovery times
@@ -394,6 +400,22 @@
     const modBv = nearest(ps(sAt(0.6), RV_C + RV_CAV.bu, -0.8), t => rvEndo[t] && !rvSeptal[t]);
     const modPts = resample(line(modA, pos[modBv]), CABLE_STEP);
 
+    // Atrial pathways, all starting at the sinus node and running over the
+    // atrial wall. Bachmann's bundle crosses the top of the front of the
+    // interatrial groove to the left atrium, ending by its appendage. The
+    // anterior internodal tract leaves it at the groove and runs down the
+    // front of the septum to the AV node; the middle tract passes behind the
+    // superior vena cava and down the septum; the posterior tract follows the
+    // crista terminalis down the side of the right atrium, past the inferior
+    // vena cava and the coronary sinus, to the AV node.
+    const atrOK = t => comp[t] === 1;
+    const iasTop = [-6.0, 5.2, -0.6];
+    const bachPts = resample(route([pos[sa], iasTop, LM.LAA], atrOK), CABLE_STEP);
+    let bachK = 0; bachPts.forEach((p, k) => { if (len(sub(p, iasTop)) < len(sub(bachPts[bachK], iasTop))) bachK = k; });
+    const antPts = resample([bachPts[bachK]].concat(route([bachPts[bachK], [-5.6, 3.2, -0.6], pos[avVox]], atrOK).slice(1)), CABLE_STEP);
+    const midPts = resample(route([pos[sa], [-7.6, 5.0, -1.2], [-6.5, 4.0, -1.5], [-5.8, 2.2, -1.2], pos[avVox]], atrOK), CABLE_STEP);
+    const postPts = resample(route([pos[sa], [-9.4, 3.0, -0.6], [-9.0, 0.5, -0.4], [-8.4, -1.0, 0.2], pos[spVox], pos[avVox]], atrOK), CABLE_STEP);
+
     // Purkinje fibres: a branching network under the inner surface of both
     // ventricles, grown out from the ends of the bundle branches. It spares
     // the base and the upper right side of the septum.
@@ -453,12 +475,16 @@
     const lbSC = sub1(lbSeptPts, fanId), lbAC = sub1(lbAntPts, fanId), lbPC = sub1(lbPostPts, fanId);
     const rbC = sub1(rbPts, HIS), modC = sub1(modPts, rbC.ids[rbC.ids.length - 1]);
     const LB = lbTC.ids[1], RB = rbC.ids[1];
+    const bachC = chain(bachPts), antC = { ids: [bachC.ids[bachK]].concat(chain(antPts.slice(1)).ids), pts: antPts };
+    const midC = chain(midPts), postC = chain(postPts);
+    const tracts = { bach: bachC, ant: antC, mid: midC, post: postC };
     const M = next;
     const kind = new Uint8Array(M);
     for (let t = 0; t < N; t++) kind[t] = comp[t] === 1 ? K_ATR : K_VEN;
     for (let q = 0; q < NPK; q++) kind[N + q] = K_PK;
     AVN.concat(SP).forEach(v => { kind[v] = K_AVN; });
     for (let v = SP[1] + 1; v < M; v++) kind[v] = K_HIS;
+    Object.values(tracts).forEach(c => c.ids.forEach(v => { kind[v] = K_IT; }));
     const cables = { his: hisC, lb: lbTC, lbSept: lbSC, lbAnt: lbAC, lbPost: lbPC, rb: rbC, mod: modC };
     // positions of the cable nodes (for drawing)
     const nodePos = new Map();
@@ -466,6 +492,7 @@
     const conduction = {
       sa, avPt: pos[avVox], spPt: pos[spVox], hisPt: bif,
       cables: Object.fromEntries(Object.entries(cables).map(([k, c]) => [k, { ids: c.ids, pts: c.pts }])),
+      tracts: Object.fromEntries(Object.entries(tracts).map(([k, c]) => [k, { ids: c.ids, pts: c.pts }])),
       pkEdges: pkEdges.filter((x, k) => k % 3 !== 2), pkEnds: ends.map(t => pkOf[t]),
       delays: { av: 70 },
     };
@@ -528,6 +555,16 @@
     const cvOf = { his: CV_HIS, lb: CV_BB, lbSept: CV_BB, lbAnt: CV_BB, lbPost: CV_BB, rb: CV_RB, mod: CV_RB };
     for (const [k, c] of Object.entries(cables)) for (let j = 1; j < c.ids.length; j++) {
       const d = len(sub(c.pts[j], c.pts[j - 1])) / cvOf[k]; link(c.ids[j - 1], c.ids[j], d); link(c.ids[j], c.ids[j - 1], d);
+    }
+    // atrial pathways: fast along their length, and joined to the muscle under
+    // every node in both directions
+    for (const [k, c] of Object.entries(tracts)) {
+      const cv = k === 'bach' ? CV_BACH : CV_INT;
+      for (let j = 1; j < c.ids.length; j++) { const d = len(sub(c.pts[j], c.pts[j - 1])) / cv; link(c.ids[j - 1], c.ids[j], d); link(c.ids[j], c.ids[j - 1], d); }
+      for (let j = (k === 'ant' ? 1 : 0); j < c.ids.length; j++) {
+        const v = nearest(c.pts[j], atrOK);
+        if (v >= 0 && len(sub(pos[v], c.pts[j])) < 0.45) { link(c.ids[j], v, TRACT_JUNCTION); link(v, c.ids[j], TRACT_JUNCTION); }
+      }
     }
     // the ends of the fascicles and of the right bundle join the Purkinje network
     [lbSC, lbAC, lbPC, rbC, modC].forEach((c, k) => { const e = c.ids[c.ids.length - 1], r = pkOf[pkRoots[k]]; link(e, r, 1); link(r, e, 1); });
@@ -878,6 +915,7 @@
 
     // ---- substrate for re-entry
     const patch = (t, s) => { const g = A.gi[t]; return hash01(Math.floor(g[0] / s) * 977 + Math.floor(g[1] / s) * 131 + Math.floor(g[2] / s) * 7); };
+    const tractIds = [].concat(...Object.values(A.conduction.tracts).map(c => c.ids));
     // fibrillating atria (AF, and VF with the atria fibrillating too)
     const atrFib = rhythm === 'af' || (rhythm === 'vf' && vfAtria === 'af');
     // how unevenly each link between two atrial cells conducts (1 = normal):
@@ -887,6 +925,7 @@
       // remodelled atria: short, patchy action potentials, slow and jagged
       // conduction, so waves block in places, turn, split and collide
       for (let t = 0; t < N; t++) if (comp[t] === 1) { apdF[t] = 0.5 * (0.6 + 0.8 * patch(t, 3)); slow[t] = 2.2; }
+      tractIds.forEach(v => { apdF[v] = 0.5 * (0.6 + 0.8 * hash01(v * 17 + 3)); slow[v] = 2.2; });
       eJit = new Float32Array(eTo.length).fill(1);
       for (let a = 0; a < N; a++) if (comp[a] === 1) for (let e = eStart[a]; e < eStart[a + 1]; e++) { const b = eTo[e]; if (b < N && comp[b] === 1) eJit[e] = jag(a, b); }
     }
@@ -901,6 +940,7 @@
     if (rhythm === 'aflut') {
       // diseased atria: somewhat slower conduction and shorter action potentials
       for (let t = 0; t < N; t++) if (comp[t] === 1) { slow[t] = 1.3; apdF[t] = 0.85; }
+      tractIds.forEach(v => { slow[v] = 1.3; apdF[v] = 0.85; });
       // AV conduction ratio: the longer the AV node stays refractory, the more
       // flutter waves it blocks
       if (flutRatio !== 'var') A.AVN.forEach(v => { erpX[v] = FLUT_ERP[flutRatio] || 0; });
@@ -1235,7 +1275,9 @@
         let DIj = t + d - lastRep[j]; if (DIj < 0) DIj = 0;
         // backwards into the AV node only when it has fully recovered, but a
         // wave from the ventricles always hides in its lowest cell (concealed conduction)
-        if (eFlag[e] === 3 && DIj < retroDI && !(rw[i] && j === A.AVN[2])) continue;
+        // (a wave doesn't turn back up into the slow pathway it came down, so in
+        // AV nodal re-entry the circuit runs one way without echo beats)
+        if (eFlag[e] === 3 && DIj < (j === A.SP[1] ? 600 : retroDI) && !(rw[i] && j === A.AVN[2])) continue;
         if (kj === K_AVN) d += avD1[j] * Math.exp(-DIj / avTau[j]) + avExtra[j];
         else d *= 1 + KIND[kj].cvR * Math.exp(-DIj / KIND[kj].cvTau);
         // a backwards wave leaves the network at only some junctions, late
