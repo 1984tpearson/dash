@@ -1171,7 +1171,17 @@
     dragging = false; onGizmo = false;
   });
   hc.addEventListener('pointercancel', () => { if (painting) schedule(); painting = false; dragging = false; });
-  window.addEventListener('resize', () => { clearTimeout(window._rs); window._rs = setTimeout(resetStrip, 150); });
+  // Phones fire 'resize' whenever the address bar slides in or out while you
+  // scroll. Only start the monitor again when its size really changes (as on
+  // the About page).
+  window.addEventListener('resize', () => {
+    clearTimeout(window._rs);
+    window._rs = setTimeout(() => {
+      const c = $('strip');
+      if (Math.abs(c.clientWidth - strip.w) < 2 && Math.abs(c.clientHeight - strip.h) < 2) return;
+      if (strip.static) drawStripStatic(); else resetStrip();
+    }, 150);
+  });
 
   setTimeout(init, 30);
 })();
