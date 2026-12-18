@@ -34,6 +34,8 @@
   canvas { display:block; width:100%; touch-action: none; }
   #heart { aspect-ratio: 1 / 1; border-radius: 8px; background: radial-gradient(circle at 50% 45%, #16223a, #0a0f1b 70%); }
   #strip { height: 150px; background:#000; border-radius: 8px; }
+  #strip.all { height: 400px; }
+  select.dim { opacity: 0.45; }
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); margin-top:8px; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:4px; }
   .meas { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; }
@@ -150,7 +152,7 @@
         <div class="opt" id="paintOpt" hidden><span>Brush</span>
           <select id="paintKind"><option value="1">Injury (acute)</option><option value="2">Scar (old)</option><option value="0">Rub out</option></select>
         </div>
-        <div class="seg"><button id="csBtn">Show conduction system</button><button id="clearBtn">Clear pacemakers and paint</button></div>
+        <div class="seg"><button id="quietBtn">Quiet heart</button><button id="csBtn">Show conduction system</button><button id="clearBtn">Clear pacemakers and paint</button></div>
       </div>
       <div class="legend">
         <span class="cs-only" hidden><i class="sw" style="background:#2ec4a6"></i>Conduction system</span>
@@ -164,7 +166,7 @@
         <span><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemaker you placed</span>
         <span><i class="sw" style="background:#a04656"></i><i class="sw" style="background:#6a5fa8"></i>Great vessels (for looks only)</span>
       </div>
-      <p class="hint">Drag to turn it. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag; the heart and the 12-lead then start again with it. Pick Quiet heart as the rhythm for a heart with nothing firing. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches, fascicles and Purkinje fibres light up as each beat passes along them.</p>
+      <p class="hint">Drag to turn it. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag; the heart and the 12-lead then start again with it. Quiet heart stops everything firing until you spark it or place a pacemaker; press it again, or pick a rhythm, to go back. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its trail is the loop it draws. Show the conduction system to fade the muscle and see the SA node, AV node, His bundle, bundle branches, fascicles and Purkinje fibres light up as each beat passes along them.</p>
     </section>
 
     <section class="panel">
@@ -173,7 +175,7 @@
         <select id="stripLead"></select>
       </div>
       <canvas id="strip"></canvas>
-      <p class="hint">Runs in step with the heart, at the same speed. The heart keeps running, so irregular rhythms never repeat exactly. Camera lead uses the way you are looking at the heart as the lead, with its positive end where you are: turn the heart and the trace changes as it would moving an electrode round the chest.</p>
+      <p class="hint">Runs in step with the heart, at the same speed. All 12 leads shows every lead live at once, limb leads on the left and chest leads on the right, 2.5 seconds across. The heart keeps running, so irregular rhythms never repeat exactly. Camera lead uses the way you are looking at the heart as the lead, with its positive end where you are: turn the heart and the trace changes as it would moving an electrode round the chest.</p>
     </section>
   </div>
 
@@ -243,6 +245,7 @@
   const tmp = {};
   // time slider, camera lead, and what a tap on the heart does
   let headT = 0, camK = 0.008, curCam = [0, 0, 1];
+  let quiet = false;
   let tool = 'turn', painting = false, downX = 0, downY = 0, moved = false;
   let pacers = [], paintMask = null, sparks = [], paperTimer = 0;
   const scrubWin = () => $('engine').value === 'cell' ? 1800 : 3000;   // how far back the history goes
@@ -289,10 +292,11 @@
     };
     { let best = -1, bs = -1e9; A.pkVox.forEach(t => { if (A.sN[t] > bs) { bs = A.sN[t]; best = t; } }); csSegs.lab.pk = A.pos[best]; }
     csSegs.slow = { a: C.spPt, b: C.avPt, node: A.SP[0], off: 0, del: 210 };
-    LEADS.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = 'Lead ' + l; if (l === 'II') o.selected = true; $('stripLead').appendChild(o); });
+    { const o = document.createElement('option'); o.value = 'ALL'; o.textContent = 'All 12 leads'; o.selected = true; $('stripLead').appendChild(o); }
+    LEADS.forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = 'Lead ' + l; $('stripLead').appendChild(o); });
     { const o = document.createElement('option'); o.value = 'CAM'; o.textContent = 'Camera lead (+ at you)'; $('stripLead').appendChild(o); }
     paintMask = new Uint8Array(A.N);
-    Object.keys(lab.RHYTHMS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = lab.RHYTHMS[k].name; $('rhythm').appendChild(o); });
+    Object.keys(lab.RHYTHMS).filter(k => k !== 'quiet').forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = lab.RHYTHMS[k].name; $('rhythm').appendChild(o); });
     // calibrate the size of the heart-vector arrow on a normal beat
     const e0 = lab.engine({ rhythm: 'nsr', rate: 75 }); e0.advance(1200 + e0.LAG);
     let vm = 0; for (let t = 0; t < 1200; t++) { const v = e0.vecAt(t); vm = Math.max(vm, Math.hypot(v[0], v[1], v[2])); }
@@ -315,7 +319,7 @@
 
   function opts() {
     const inf = $('inf').value.split('|');
-    const sc = { engine: $('engine').value, rhythm: $('rhythm').value, rate: +$('rate').value, conduction: $('cond').value, infarct: inf[0], stage: inf[1] || 'acute' };
+    const sc = { engine: $('engine').value, rhythm: quiet ? 'quiet' : $('rhythm').value, rate: +$('rate').value, conduction: $('cond').value, infarct: inf[0], stage: inf[1] || 'acute' };
     if (sc.rhythm === 'vf') sc.vfAtria = $('vfAtria').value;
     if (pacers.length) sc.pacers = pacers.map(p => ({ node: p.node, rate: p.rate }));
     if (paintMask) {
@@ -332,7 +336,7 @@
   }
 
   function updateRateControl() {
-    const r = $('rhythm').value, on = SINUS_DRIVEN.indexOf(r) >= 0;
+    const r = quiet ? 'quiet' : $('rhythm').value, on = SINUS_DRIVEN.indexOf(r) >= 0;
     $('rateBox').hidden = !on;
     $('rateLbl').textContent = r === 'chb' ? 'Atrial (sinus) rate' : 'Sinus rate';
     $('rateOut').textContent = $('rate').value + ' /min';
@@ -456,16 +460,34 @@
   }
 
   // ---------- monitor strip
-  const strip = { x: 0, lastY: null, pxPerMs: 0, ctx: null, w: 0, h: 0, lastT: 0 };
+  // one lead across the screen, or all 12 at once in two columns (limb leads
+  // left, chest leads right), sweeping together like a 12-lead monitor
+  const strip = { ctx: null, w: 0, h: 0, lastT: 0, off: 0, lay: null, static: false, t0: 0 };
+  const ROWS12 = [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']];
+  function stripLayout() {
+    const sel = $('stripLead').value, w = strip.w, h = strip.h, cells = [];
+    if (sel !== 'ALL') cells.push({ x0: 0, y0: 0, w, h, lead: sel, label: null, mid: h * 0.58, pmv: h * 0.3, lo: -2.5, hi: 2.5 });
+    else {
+      const gap = 8, cw = (w - gap) / 2, rh = h / 6;
+      ROWS12.forEach((r, i) => r.forEach((l, j) => {
+        const y0 = i * rh, mid = y0 + rh * 0.6, pmv = rh * 0.34;
+        cells.push({ x0: j * (cw + gap), y0, w: cw, h: rh, lead: l, label: l, mid, pmv, lo: -(y0 + rh - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
+      }));
+    }
+    const win = sel === 'ALL' ? 2500 : 4000;
+    cells.forEach(c => { c.ppm = c.w / win; c.lastY = null; });
+    return { win, cells, thin: cells.length > 1 };
+  }
   function resetStrip() {
     const c = $('strip'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.classList.toggle('all', $('stripLead').value === 'ALL');
     const w = c.clientWidth || 300, h = c.clientHeight || 150;
     c.width = w * dpr; c.height = h * dpr;
     strip.ctx = c.getContext('2d'); strip.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    strip.w = w; strip.h = h; strip.x = 0; strip.lastY = null; strip.lastT = Math.floor(dispT);
-    strip.pxPerMs = w / 4000;                      // 4 seconds across the screen
+    strip.w = w; strip.h = h; strip.off = 0; strip.lastT = Math.floor(dispT);
+    strip.lay = stripLayout();
     strip.ctx.fillStyle = '#000'; strip.ctx.fillRect(0, 0, w, h);
-    strip.static = false;
+    strip.static = false; stripLabels();
   }
   // the way the camera looks at the heart, from the heart toward you
   const camDir = () => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
@@ -475,39 +497,60 @@
     if (lead === 'CAM') { const v = eng.vecAt(t); return camK * (v[0] * curCam[0] + v[1] * curCam[1] + v[2] * curCam[2]); }
     eng.leadsAt(t, tmp); return tmp[lead];
   }
-  // the last 4 seconds at once, with a line at the moment shown on the heart
+  // every lead the strip needs at time t, worked out once
+  function stripVals(t) {
+    if ($('stripLead').value === 'CAM') tmp.CAM = leadVal(t, 'CAM'); else eng.leadsAt(t, tmp);
+    return tmp;
+  }
+  const yOf = (c, mv) => c.mid - Math.max(c.lo, Math.min(c.hi, mv)) * c.pmv;
+  function stripLabels() {
+    const g = strip.ctx; g.font = '600 11px system-ui, sans-serif';
+    for (const c of strip.lay.cells) if (c.label) {
+      g.fillStyle = '#000'; g.fillRect(c.x0, c.y0 + 1, 28, 13);
+      g.fillStyle = '#8fa0bb'; g.fillText(c.label, c.x0 + 3, c.y0 + 12);
+    }
+  }
+  // the last few seconds at once, with a line at the moment shown on the heart
   function drawStripStatic() {
-    const g = strip.ctx, w = strip.w, h = strip.h, mid = h * 0.58, pxPerMv = h * 0.3, lead = $('stripLead').value;
+    const g = strip.ctx, L = strip.lay;
     curCam = camDir();
-    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    const t1 = Math.min(Math.floor(headT), eng.outT - 1), t0 = t1 - 3990;
-    g.strokeStyle = '#39ff88'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.beginPath();
-    for (let t = t0; t <= t1; t += 2) { const x = (t - t0) * strip.pxPerMs, y = mid - Math.max(-2.5, Math.min(2.5, leadVal(t, lead))) * pxPerMv; t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.fillStyle = '#000'; g.fillRect(0, 0, strip.w, strip.h);
+    const t1 = Math.min(Math.floor(headT), eng.outT - 1), t0 = t1 - L.win + 10, n = Math.floor((t1 - t0) / 2) + 1;
+    const ys = L.cells.map(() => new Float32Array(n));
+    for (let k = 0; k < n; k++) { const v = stripVals(t0 + 2 * k); L.cells.forEach((c, i) => { ys[i][k] = yOf(c, v[c.lead]); }); }
+    g.strokeStyle = '#39ff88'; g.lineWidth = L.thin ? 1.3 : 1.6; g.lineJoin = 'round';
+    L.cells.forEach((c, i) => { g.beginPath(); for (let k = 0; k < n; k++) { const x = c.x0 + 2 * k * c.ppm; k ? g.lineTo(x, ys[i][k]) : g.moveTo(x, ys[i][k]); } g.stroke(); });
+    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1; g.beginPath();
+    for (const c of L.cells) { if (c.x0 > 0 && c.y0 > 0) continue; const xc = c.x0 + (dispT - t0) * c.ppm; g.moveTo(xc, 0); g.lineTo(xc, strip.h); }
     g.stroke();
-    const xc = (dispT - t0) * strip.pxPerMs;
-    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1; g.beginPath(); g.moveTo(xc, 0); g.lineTo(xc, h); g.stroke();
-    strip.static = true; strip.t0 = t0;
+    strip.static = true; strip.t0 = t0; stripLabels();
   }
   // carry on sweeping from the line after a look back
   function resumeStrip() {
     if (!strip.static) return;
-    strip.x = Math.max(0, (dispT - strip.t0) * strip.pxPerMs); strip.lastY = null; strip.lastT = Math.floor(dispT); strip.static = false;
+    strip.off = Math.max(0, dispT - strip.t0); strip.lastT = Math.floor(dispT); strip.static = false;
+    strip.lay.cells.forEach(c => { c.lastY = null; });
   }
   function advanceStrip() {
-    const g = strip.ctx, lead = $('stripLead').value, h = strip.h, mid = h * 0.58, pxPerMv = h * 0.3;
-    g.strokeStyle = '#39ff88'; g.lineWidth = 1.6; g.lineJoin = 'round';
+    const g = strip.ctx, L = strip.lay;
+    g.strokeStyle = '#39ff88'; g.lineWidth = L.thin ? 1.3 : 1.6; g.lineJoin = 'round';
     curCam = camDir();
     const tEnd = Math.min(Math.floor(dispT), eng.outT - 1);
     if (strip.lastT < tEnd - 3000) strip.lastT = tEnd - 3000;
+    if (strip.lastT >= tEnd) return;
     for (let t = strip.lastT; t < tEnd; t += 2) {
-      const y = mid - Math.max(-2.5, Math.min(2.5, leadVal(t, lead))) * pxPerMv;
-      const x = strip.x;
-      g.fillStyle = '#000'; g.fillRect(x, 0, 10, h);
-      if (strip.lastY !== null) { g.beginPath(); g.moveTo(x - 2 * strip.pxPerMs, strip.lastY); g.lineTo(x, y); g.stroke(); }
-      strip.lastY = y; strip.x += 2 * strip.pxPerMs;
-      if (strip.x > strip.w) { strip.x = 0; strip.lastY = null; }
+      const v = stripVals(t);
+      for (const c of L.cells) {
+        const x = c.x0 + strip.off * c.ppm, y = yOf(c, v[c.lead]);
+        g.fillStyle = '#000'; g.fillRect(x, c.y0, Math.min(10, c.x0 + c.w - x), c.h);
+        if (c.lastY !== null) { g.beginPath(); g.moveTo(x - 2 * c.ppm, c.lastY); g.lineTo(x, y); g.stroke(); }
+        c.lastY = y;
+      }
+      strip.off += 2;
+      if (strip.off > L.win) { strip.off = 0; L.cells.forEach(c => { c.lastY = null; }); }
       strip.lastT = t + 2;
     }
+    if (L.thin) stripLabels();
   }
 
   // ---------- heart
@@ -814,8 +857,8 @@
 
   // ---------- input
   $('rhythm').addEventListener('change', () => {
+    if (quiet) setQuiet(false);
     const R = lab.RHYTHMS[$('rhythm').value];
-    if ($('rhythm').value === 'quiet' && tool === 'turn') setTool('spark');
     $('rate').value = R.rate || 75;
     setupXControl(); updateRateControl(); schedule();
   });
@@ -833,6 +876,17 @@
   $('tFwd').addEventListener('click', () => setT(dispT + 4));
   document.querySelectorAll('#tool button').forEach(b => b.addEventListener('click', () => setTool(b.dataset.t)));
   $('pacerRate').addEventListener('input', () => { $('pacerOut').textContent = $('pacerRate').value + ' /min'; });
+  // stop every pacemaker in the heart so nothing fires until you spark it or
+  // place one; press again (or pick a rhythm) to go back to the rhythm chosen
+  function setQuiet(on) {
+    quiet = on;
+    $('quietBtn').classList.toggle('on', on);
+    $('quietBtn').textContent = on ? 'Quiet heart (on)' : 'Quiet heart';
+    $('rhythm').classList.toggle('dim', on);
+    if (on && tool === 'turn') setTool('spark');
+    updateRateControl();
+  }
+  $('quietBtn').addEventListener('click', () => { setQuiet(!quiet); schedule(); });
   $('clearBtn').addEventListener('click', () => { pacers = []; paintMask.fill(0); schedule(); });
   document.querySelectorAll('#speed button').forEach(b => b.addEventListener('click', () => {
     const s = +b.dataset.s;
