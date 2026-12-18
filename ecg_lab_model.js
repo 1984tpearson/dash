@@ -1022,6 +1022,18 @@
     // a premature atrial beat 40% of a cycle after the second sinus beat
     if (rhythm === 'svt') kicks.push({ t: 20 + 1.4 * 60000 / rate, node: A.spVox, type: 'pac' });
     if (rhythm === 'vf') kicks.push({ t: 200, type: 'rotor' }, { t: 260, type: 'rotor2' });
+    // a defibrillator shock at sc.shockAt: every cell that can fire is
+    // depolarised at the same moment, so no wave has anywhere left to go and
+    // whatever was running stops. The heart is silent until then, and the
+    // sinus node (depolarised by the shock too) takes a pause before its first
+    // beat, which is the flat line after a shock.
+    const shockAt = sc.shockAt == null ? null : sc.shockAt, shockPause = sc.shockPause || 1500;
+    const afterShock = T => pms.forEach(p => {
+      if (!isFinite(p.next) || !p.interval) return;
+      p.next = p.node === A.sa ? T + shockPause : Math.max(p.next, T + p.interval * (p.suppress || 1));
+      p.hold = p.next;   // the shock's own wave reaching it doesn't bring its beat forward
+    });
+    if (shockAt !== null) { kicks.push({ t: shockAt, type: 'shock' }); afterShock(shockAt); }
 
     // ---- signal machinery: event bins convolved with the edges of the action potential
     const RING = 4096, RM = RING - 1;
@@ -1129,7 +1141,7 @@
       passOn(i, t, N);
       for (const p of pms) {
         if (p.node !== i) continue;
-        if (p.reset && !(t - (p.lastSelf || -1e9) < 25)) p.next = t + p.interval * (p.suppress || 1);
+        if (p.reset && !(t - (p.lastSelf || -1e9) < 25)) p.next = Math.max(t + p.interval * (p.suppress || 1), p.hold || 0);
         if (p.coupled) { p.count++; if (p.count % p.every === 0) p.next = t + p.coupling; }
       }
     }
@@ -1257,7 +1269,7 @@
       // pacemakers on this node are reset by it
       for (const p of pms) {
         if (p.node !== i) continue;
-        if (p.reset && !p.self) p.next = t + p.interval * (p.suppress || 1);
+        if (p.reset && !p.self) p.next = Math.max(t + p.interval * (p.suppress || 1), p.hold || 0);
         if (p.coupled) { p.count++; if (p.count % p.every === 0) p.next = t + p.coupling; }
       }
       return true;
@@ -1307,6 +1319,7 @@
 
     function doKick(kk) {
       if (kk.type === 'pac') { fire(kk.node, kk.t); return; }
+      if (kk.type === 'shock') { for (let i = 0; i < M; i++) if (!dead[i]) fire(i, kk.t); afterShock(kk.t); return; }
       if (kk.type === 'rotor' || kk.type === 'rotor2') {
         // a premature stimulus meeting the tail of the previous wave: half of
         // a region is still refractory, so the new wave curls round its edge

@@ -67,6 +67,15 @@
   .heartwrap { position: relative; }
   .stopbtn { position:absolute; right:8px; bottom:8px; width:auto; padding:6px 11px; font-size:13px; background:rgba(110,22,34,.88); border-color:#ff6b6b; }
   .stopbtn.on { background:rgba(29,53,87,.92); border-color:var(--accent); }
+  .shockbtn { position:absolute; left:8px; bottom:8px; width:auto; padding:6px 13px; font-size:13px; font-weight:700; background:rgba(150,100,0,.9); border-color:#ffc94d; color:#fff6d8; }
+  .shockbtn:disabled { opacity:.45; }
+  .flash { position:absolute; inset:0; pointer-events:none; background:#fff8d0; opacity:0; border-radius:8px; }
+  .flash.go { animation: flash .45s ease-out; }
+  @keyframes flash { 0% { opacity:.8; } 100% { opacity:0; } }
+  details.howto { margin-top:8px; font-size:12px; color:var(--muted); }
+  details.howto summary { font-size:12.5px; font-weight:600; color:var(--accent); }
+  details.howto ul { margin:6px 0 0; padding-left:18px; }
+  details.howto li { margin:3px 0; }
   .show { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
   .show .showlbl { font-size:12.5px; color:var(--muted); margin-right:2px; }
   .show button { width:auto; padding:4px 9px; font-size:12.5px; border-radius:14px; opacity:.5; }
@@ -139,7 +148,7 @@
           <button data-s="0" id="pause">Pause</button>
         </div>
       </div>
-      <div class="heartwrap"><canvas id="heart"></canvas><button id="stopBtn" class="stopbtn">Stop all activity</button></div>
+      <div class="heartwrap"><canvas id="heart"></canvas><div class="flash" id="flash"></div><button id="shockBtn" class="shockbtn">Defib</button><button id="stopBtn" class="stopbtn">Stop all activity</button></div>
       <div class="scrub">
         <label for="scrub">Time</label>
         <button id="tBack" aria-label="Back a little">&lsaquo;</button>
@@ -178,7 +187,15 @@
         <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
         <span>Loop: <i class="sw" style="background:#7ee081"></i>P <i class="sw" style="background:#4fc3f7"></i>QRS <i class="sw" style="background:#be5aff"></i>T</span>
       </div>
-      <p class="hint">Drag the heart, or the little x y z box in its corner, to turn it; tap an end of the box to look from that side (L and R the patient's left and right, H head, F feet, A front, P back). Spark fires the spot you tap once. Pacemaker puts a pacemaker there at the chosen rate (tap it again to take it away). Paint infarct paints injury or scar through the wall of the ventricles where you drag (turn it with the box while painting); the heart and the 12-lead then start again with it. Tap the chosen tool again to put it down. Stop all activity takes away your pacemakers and stops everything firing (asystole) until you spark it or place a pacemaker; Restart rhythm, or picking a rhythm, goes back. Drag the time slider to go back and forward through the last 2 to 3 seconds (it pauses the heart); the arrows step a few milliseconds. Viewed from the front, so the patient's left is on your right. The arrow is the sum of every cell's current at this moment, and its loop is coloured by what made it: green for the atria depolarising (P), blue for the ventricles depolarising (QRS), violet for them recovering (T). The axis wheel in the corner shows the same vector on the limb leads' hexaxial circle, with the measured QRS axis dashed. The Show buttons only change what is drawn, never the heart. Show the conduction system to fade the muscle and see the SA node, the atrial pathways (Bachmann's bundle to the left atrium and the anterior, middle and posterior internodal tracts down to the AV node, in light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (in teal) light up as each beat passes along them.</p>
+      <details class="howto"><summary>How to use the heart</summary><ul>
+        <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
+        <li><b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. Tap a tool again to put it down.</li>
+        <li><b>Defib</b> shocks the heart: every cell depolarises at once, whatever was running stops, the line stays flat for about a second and a half, then sinus rhythm starts. It also takes away pacemakers you placed. Shocking asystole leaves it flat.</li>
+        <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
+        <li><b>Time slider:</b> drag back and forward through the last 2 to 3 seconds (it pauses the heart). The arrows step a few milliseconds.</li>
+        <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The axis wheel shows it on the hexaxial circle, with the measured QRS axis dashed.</li>
+        <li><b>Show buttons</b> change only what is drawn. Conduction system fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat.</li>
+      </ul></details>
     </section>
 
     <section class="panel">
@@ -194,15 +211,21 @@
         <button data-k="dep" class="on">Depolarisation</button>
         <button data-k="rep" class="on">Repolarisation</button>
       </div>
-      <p class="hint">These buttons change only what the monitor draws, not the heart (the 12-lead below always shows everything). Atrial and Ventricular split the trace into what each one's muscle adds, so you can see the flutter or fibrillation waves under the QRS, or the P waves marching through complete heart block on their own. Depolarisation and Repolarisation show each part only while its muscle is depolarising or recovering, so the QRS and the T wave can be seen apart. While a wave is still spreading (as in VF and AF) the muscle is depolarising the whole time.</p>
-      <p class="hint">Runs in step with the heart, at the same speed. All 12 leads shows every lead live at once, limb leads on the left and chest leads on the right, 2.5 seconds across. The heart keeps running, so irregular rhythms never repeat exactly. Camera lead uses the way you are looking at the heart as the lead, with its positive end where you are: turn the heart and the trace changes as it would moving an electrode round the chest.</p>
+      <details class="howto"><summary>How to use the monitor</summary><ul>
+        <li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
+        <li><b>Camera lead</b> uses the way you are looking at the heart as the lead, positive end toward you. Turn the heart and the trace changes.</li>
+        <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
+      </ul></details>
     </section>
   </div>
 
   <section class="panel">
     <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
     <div class="paperwrap"><canvas id="paper"></canvas></div>
-    <p class="hint">Scroll sideways on a phone. A 10 second recording from the same heart. Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</p>
+    <details class="howto"><summary>About the 12-lead</summary><ul>
+      <li>Scroll sideways on a phone. A 10 second recording from the same heart.</li>
+      <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
+    </ul></details>
   </section>
 
   <section class="panel">
@@ -232,7 +255,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=12"></script>
+<script src="ecg_lab_model.js?v=13"></script>
 <script>
 (function () {
   'use strict';
@@ -273,6 +296,7 @@
   // time slider, camera lead, and what a tap on the heart does
   let headT = 0, camK = 0.008, curCam = [0, 0, 1];
   let quiet = false;
+  let tFloor = -Infinity;   // the time slider can't go back past a shock (the heart before it was another one)
   let tool = null, painting = false, downX = 0, downY = 0, moved = false;
   let pacers = [], paintMask = null, sparks = [], paperTimer = 0;
   const scrubWin = () => $('engine').value === 'cell' ? 1800 : 3000;   // how far back the history goes
@@ -398,7 +422,7 @@
   function restart() {
     const sc = opts();
     eng = lab.engine(sc);
-    dispT = START_AT; headT = dispT; eng.advance(dispT + eng.LAG + 2);
+    dispT = START_AT; headT = dispT; tFloor = -Infinity; eng.advance(dispT + eng.LAG + 2);
     sparks = [];
     $('scrub').min = -scrubWin(); $('scrub').value = 0; $('scrubOut').textContent = 'now';
     resetStrip();
@@ -958,7 +982,7 @@
   }
   function setT(t) {
     pauseNow();
-    dispT = Math.max(headT - scrubWin(), Math.min(headT, t));
+    dispT = Math.max(headT - scrubWin(), tFloor, Math.min(headT, t));
     drawStripStatic(); showScrub();
   }
 
@@ -1066,6 +1090,42 @@
     setQuiet(!quiet); schedule();
   });
   $('clearBtn').addEventListener('click', () => { pacers = []; paintMask.fill(0); schedule(); });
+
+  // ---------- defib
+  // A shock depolarises every cell at once, so whatever was running stops; the
+  // line stays flat while the sinus node recovers, then sinus rhythm starts.
+  // The heart after the shock is a fresh one (same conduction and infarct, no
+  // placed pacemakers); the monitor carries on sweeping from where it was.
+  const SHOCK_PAUSE = 1500;
+  function shockMark() {
+    const g = strip.ctx;
+    g.strokeStyle = '#39ff88'; g.lineWidth = strip.lay.thin ? 1.3 : 1.6; g.lineJoin = 'round';
+    for (const c of strip.lay.cells) {
+      const x = c.x0 + strip.off * c.ppm;
+      g.beginPath(); g.moveTo(Math.max(c.x0, x - 5), c.lastY === null ? c.mid : c.lastY);
+      g.lineTo(x - 4, c.y0 + 2); g.lineTo(x - 2, c.y0 + c.h - 2); g.lineTo(x, c.mid); g.stroke();
+      c.lastY = c.mid;
+    }
+    if (strip.lay.thin) stripLabels();
+  }
+  function shock() {
+    jumpToNow(); playNow();
+    const cur = quiet ? 'quiet' : $('rhythm').value, noRhythm = cur === 'asys' || cur === 'quiet';
+    pacers = []; sparks = [];
+    if (!noRhythm && cur !== 'nsr') {
+      if (SINUS_DRIVEN.indexOf(cur) < 0) $('rate').value = lab.RHYTHMS.nsr.rate || 75;
+      $('rhythm').value = 'nsr'; setupXControl(); updateRateControl();
+    }
+    const sc = opts(); sc.shockAt = START_AT; sc.shockPause = SHOCK_PAUSE;
+    eng = lab.engine(sc);
+    dispT = START_AT - 2; headT = dispT; tFloor = dispT;
+    eng.advance(dispT + eng.LAG + 2);
+    strip.lastT = Math.floor(dispT); shockMark();
+    showScrub();
+    const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    clearTimeout(paperTimer); paperTimer = setTimeout(() => recordPaper(opts()), 400);
+  }
+  $('shockBtn').addEventListener('click', shock);
   document.querySelectorAll('#speed button').forEach(b => b.addEventListener('click', () => {
     const s = +b.dataset.s;
     if (b.id === 'pause') { if (speed === 0) { speed = lastSpeed; b.textContent = 'Pause'; } else { lastSpeed = speed; speed = 0; b.textContent = 'Play'; } }
