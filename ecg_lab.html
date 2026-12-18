@@ -323,7 +323,7 @@
       his: midOf(C.cables.his.pts), lb: endOf(C.cables.lb.pts), rb: midOf(C.cables.rb.pts),
       ant: endOf(C.cables.lbAnt.pts), post: endOf(C.cables.lbPost.pts), mod: midOf(C.cables.mod.pts),
       bach: C.tracts.bach.pts[Math.floor(C.tracts.bach.pts.length * 0.75)],
-      tAnt: midOf(C.tracts.ant.pts), tMid: midOf(C.tracts.mid.pts), tPost: C.tracts.post.pts[Math.floor(C.tracts.post.pts.length * 0.35)],
+      tAnt: C.tracts.ant.pts[Math.floor(C.tracts.ant.pts.length * 0.7)], tMid: C.tracts.mid.pts[Math.floor(C.tracts.mid.pts.length * 0.3)], tPost: C.tracts.post.pts[Math.floor(C.tracts.post.pts.length * 0.35)],
     };
     { let best = -1, bs = -1e9; A.pkVox.forEach(t => { if (A.sN[t] > bs) { bs = A.sN[t]; best = t; } }); csSegs.lab.pk = A.pos[best]; }
     csSegs.slow = { a: C.spPt, b: C.avPt, node: A.SP[0], off: 0, del: 210 };
