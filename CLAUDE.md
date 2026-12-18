@@ -1962,6 +1962,16 @@ so their docs can't be fetched from there. Paste the model's
     `sim_engine.js`: converted, unchanged or post-shock asystole), not always
     convert. The Lab engine already has the pieces: `sc.shockAt` /
     `sc.shockPause` for converted; for unchanged, keep the old rhythm running.
+  - **About page ECG section (Tim, 18 Dec 2026, once the Lab heart is built
+    into the whole site; don't build before).** His words: "add to the about
+    page where the current ECG is. "Have a heart..." - explains and shows this
+    system "...and break it - shows the end result like already exists on that
+    page. The ECG you can change/shock etc, but using the new build". So the
+    ECG section of `about.html` becomes two parts: "Have a heart..." showing
+    and explaining the 3D heart, then "...and break it", the changeable,
+    shockable ECG demo like the current one but driven by the new engine.
+    Keep the About page rules (pitch wording, "Simplified version for
+    demonstration purposes only." under the demo).
 - **ECG Lab: Wolff-Parkinson-White (Tim, 18 Dec 2026, to-do, not started).**
   His words: "Wolf Parkinsons white. Since that requires a whole new set of
   conduction pathways". Needs an accessory pathway across the AV ring that
