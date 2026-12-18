@@ -1945,6 +1945,14 @@ so their docs can't be fetched from there. Paste the model's
   conditions, weight and randomisation. Simulate a fresh heart per patient and
   loop it, not a fixed library of pre-made strips. Prototype: `ecg_lab.html` +
   `ecg_lab_model.js` (not linked from menus).
+  Tim (18 Dec 2026, for once most of the Lab is settled):
+  - **Normal healthy variation** as an option, not disease: slightly different
+    heart size and shape, wall thickness, position and rotation in the chest,
+    and chest shape, as real people differ.
+  - **Normal changes with age**, newborn through children to old age: newborn
+    right ventricle dominance (right axis, tall R in V1), juvenile T wave
+    inversion in V1 to V3, faster rates and shorter intervals in children;
+    in older adults left axis drift, longer PR and lower voltages.
 - **ECG Lab: Wolff-Parkinson-White (Tim, 18 Dec 2026, to-do, not started).**
   His words: "Wolf Parkinsons white. Since that requires a whole new set of
   conduction pathways". Needs an accessory pathway across the AV ring that
@@ -2096,6 +2104,10 @@ until he says.
   "Virtual heart vessels (ie LAD etc) that you can interact with. Give them a
   clot or whatever, that causes infarction." Fits the Lab's existing per-cell
   infarct settings: a blocked vessel would mark the muscle it supplies.
+  - Collateral vessels as part of this (Tim asked, 18 Dec 2026): they grow
+    mostly with long-standing narrowing, not age alone. Good collaterals give
+    a smaller, patchier infarct from the same clot, so one blockage can look
+    different in two patients.
 - **ECG Lab: implanted pacemakers (Tim, 18 Dec 2026).** His words: "virtual
   pacemakers (as in the type that get surgically inserted, not the pacemaker
   points we've added to the manual side) so it would be visible on the 3d
