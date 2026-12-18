@@ -1940,6 +1940,11 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **ECG per patient (Dec 2026, Tim, for later).** If the ECG Lab heart model
+  replaces the current engine, vary each patient's simulated heart by age,
+  conditions, weight and randomisation. Simulate a fresh heart per patient and
+  loop it, not a fixed library of pre-made strips. Prototype: `ecg_lab.html` +
+  `ecg_lab_model.js` (not linked from menus).
 - **Access levels follow-ups (Dec 2026, from the student version work).**
   (1) Case content is still readable with the public key, so a determined
   student could read a case's answers before running it; locking reads down
