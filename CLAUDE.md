@@ -1953,6 +1953,15 @@ so their docs can't be fetched from there. Paste the model's
     right ventricle dominance (right axis, tall R in V1), juvenile T wave
     inversion in V1 to V3, faster rates and shorter intervals in children;
     in older adults left axis drift, longer PR and lower voltages.
+  - **Defib outcome (Tim, 18 Dec 2026).** The Lab's Defib button always
+    converts (shock, about 1.5 s flat, then sinus); his words: "in this version
+    it's fine that it always works but keep in mind we have calculated fail
+    rates of defib over at the live simulation". When the Lab heart drives the
+    live site, a shock's result must come from Live Simulation's existing
+    calculation (`computeShockableOutcome` and the energy factor in
+    `sim_engine.js`: converted, unchanged or post-shock asystole), not always
+    convert. The Lab engine already has the pieces: `sc.shockAt` /
+    `sc.shockPause` for converted; for unchanged, keep the old rhythm running.
 - **ECG Lab: Wolff-Parkinson-White (Tim, 18 Dec 2026, to-do, not started).**
   His words: "Wolf Parkinsons white. Since that requires a whole new set of
   conduction pathways". Needs an accessory pathway across the AV ring that
