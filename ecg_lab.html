@@ -65,9 +65,10 @@
   .tools .opt select { width:auto; }
   .tools .opt input { flex:1; }
   .heartwrap { position: relative; }
-  .stopbtn { position:absolute; right:8px; bottom:8px; width:auto; padding:6px 11px; font-size:13px; background:rgba(110,22,34,.88); border-color:#ff6b6b; }
+  .hbtns { position:absolute; right:8px; bottom:8px; display:flex; gap:6px; }
+  .stopbtn { width:auto; padding:6px 11px; font-size:13px; background:rgba(110,22,34,.88); border-color:#ff6b6b; }
   .stopbtn.on { background:rgba(29,53,87,.92); border-color:var(--accent); }
-  .shockbtn { position:absolute; left:8px; bottom:8px; width:auto; padding:6px 13px; font-size:13px; font-weight:700; background:rgba(150,100,0,.9); border-color:#ffc94d; color:#fff6d8; }
+  .shockbtn { width:auto; padding:6px 13px; font-size:13px; font-weight:700; background:rgba(150,100,0,.9); border-color:#ffc94d; color:#fff6d8; }
   .shockbtn:disabled { opacity:.45; }
   .flash { position:absolute; inset:0; pointer-events:none; background:#fff8d0; opacity:0; border-radius:8px; }
   .flash.go { animation: flash .45s ease-out; }
@@ -148,7 +149,7 @@
           <button data-s="0" id="pause">Pause</button>
         </div>
       </div>
-      <div class="heartwrap"><canvas id="heart"></canvas><div class="flash" id="flash"></div><button id="shockBtn" class="shockbtn">Defib</button><button id="stopBtn" class="stopbtn">Stop all activity</button></div>
+      <div class="heartwrap"><canvas id="heart"></canvas><div class="flash" id="flash"></div><div class="hbtns"><button id="shockBtn" class="shockbtn">Defib</button><button id="stopBtn" class="stopbtn">Stop all activity</button></div></div>
       <div class="scrub">
         <label for="scrub">Time</label>
         <button id="tBack" aria-label="Back a little">&lsaquo;</button>
