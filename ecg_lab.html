@@ -192,6 +192,7 @@
         <li>The heart's shape comes from a CT scan of a real healthy adult heart. Its chamber sizes, wall thickness, valve positions and the angle it sits at in the chest were measured and fitted with simple shapes, then built from about 21,000 small cubes (2.5 mm). The right ventricle's outflow tract rises to the pulmonary valve as it does in a real heart.</li>
         <li>Atria, AV node, His bundle, bundle branches and a network of Purkinje fibres are separate parts, laid out where they sit in a real heart. The His bundle runs along the top of the septum. The right bundle is a thin cord down the right side of the septum that crosses to the free wall in the moderator band. The left bundle fans out over the left side of the septum into septal fibres and anterior and posterior fascicles, which run to the bases of the papillary muscles. The Purkinje fibres branch out from there as a mesh under the inner walls and join the muscle at their ends and at scattered points along the way, so the ventricles fill in from many sites inside out, the septum first from the left. Each part is insulated from the muscle until it reaches those junctions, and its speed comes from its length.</li>
         <li>Ventricular muscle fibres wind round the heart in a spiral that turns through the wall, and a wave runs about 2.5 times faster along them than across them.</li>
+        <li>A beat that starts in the ventricles (a PVC, VT or a pacemaker point) can run backwards into the Purkinje fibres. It still travels through them and up into the lower AV node, but gets back out into the muscle at only some junctions, and late. So it spreads mostly through muscle and comes out wide, as in real hearts.</li>
         <li>Every cell follows a few rules. It fires when a wave reaches it after it has recovered. Its action potential is shorter if it has had little time to rest. A wave that arrives while it is still refractory stops there. The AV node slows more the sooner it is asked to conduct again.</li>
         <li><b>Two engines.</b> The rule-based engine does exactly what the line above says: each cell follows timing rules. The cell model instead gives every muscle cell its own membrane voltage and a recovery gate (a simple two-variable action potential model), and current flows between touching cells every millisecond. Firing, the plateau, recovery, slow conduction into a cell that hasn't fully recovered, and blocked or curling waves then come out of the cells themselves. The SA node, AV node, His bundle, bundles and Purkinje fibres still run on rules in both engines, because at 2.5 mm the grid is far too coarse to carry a 4 m/s Purkinje fibre. The cell model does about 5 to 10 times the work. The line under the measurements shows how hard this device is working.</li>
         <li>Each cell carries its own settings (how long it stays depolarised, how fast a wave crosses it, how high it rises, how far it must recover before it can fire, and a self-firing rate kept for irritable cells). Infarcts already work by changing these in a region; ischaemia, electrolytes and drugs can be added the same way.</li>
@@ -211,7 +212,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=9"></script>
+<script src="ecg_lab_model.js?v=10"></script>
 <script>
 (function () {
   'use strict';

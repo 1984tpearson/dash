@@ -103,12 +103,21 @@
   // ------------------------------------------------------------ physiology
   // Speeds in cm/ms. Ventricular muscle conducts about 2.5 times faster
   // along its fibres than across them.
-  const CV_ATRIA = 0.1, CV_LONG = 0.045, CV_TRANS = 0.018;
+  const CV_ATRIA = 0.1, CV_LONG = 0.07, CV_TRANS = 0.028;
   // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
   // endocardium, so the wave spreads over the inner surface more slowly.
   const CV_PK = 0.4;
   const PMJ_FRACTION = 0.2;        // share of sites along the Purkinje branches that join the muscle (every fibre end does)
   const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 12, PMJ_RETRO_FRACTION = 0.35;
+  // A wave that enters the Purkinje fibres backwards from the muscle (a beat
+  // that starts in the ventricles) still runs through the network and up to
+  // the His bundle and lower AV node, leaving them refractory, but gets back
+  // out into the muscle at only some junctions, and late. So such beats spread
+  // mostly through muscle and come out wide, as they do in real hearts.
+  const RETRO_EXIT = 0.4, RETRO_EXIT_DELAY = 30;
+  // VF's sick muscle is slowed relative to the old muscle speed (0.045/0.018)
+  // it was tuned at, so its wavelets keep the same size
+  const VF_SLOW = 1.55;
   const RVS_PK = 0.3, RVOT_PK = -0.4;
   const PK_SPACING = 0.6;          // cm between Purkinje fibre ends
   const PK_CROSS = 0.6;            // share of touching branches that are linked (making a mesh)
@@ -162,9 +171,9 @@
   // cell's crossing time, and the coupling is set to give the right speeds.
   const CM = {
     dtV: 1, dtA: 0.5,                 // time steps, ms (atria conduct faster, so finer steps)
-    tinV: 1, tinA: 0.5, toutK: 20,    // tauIn, and tauOut as a multiple of it
+    tinV: 0.65, tinA: 0.5, toutK: 20,    // tauIn, and tauOut as a multiple of it
     vGate: 0.13,
-    dL: 0.0076, dT: 0.0015, dA: 0.019, // coupling (cm^2/ms): along fibres, across them, atria
+    dL: 0.012, dT: 0.00234, dA: 0.019, // coupling (cm^2/ms): along fibres, across them, atria
     openK: 0.35, apdK: 0.82,                       // tauClose = APD * apdK / ln(5)
     stimH: 0.3, stimV: 0.7, stimMs: 2,            // a stimulus holds a recovered cell at 0.7 for 2 ms
   };
@@ -765,6 +774,7 @@
     const trP = new Float64Array(M).fill(-1e9);       // recovery time before smoothing
     const refEnd = new Float64Array(M).fill(-1e9);
     const pend = new Float64Array(M).fill(Infinity);
+    const rwPend = new Uint8Array(M), rw = new Uint8Array(M);   // node's latest wave came in backwards from the muscle
     const prevAct = new Float64Array(N).fill(-1e9), prevRep = new Float64Array(N).fill(-1e9);
     // the last few activations of each muscle cell, so the picture can be drawn
     // a little behind the simulation (in step with the ECG, which lags it)
@@ -795,8 +805,6 @@
     //         digoxin, long QT drugs); not used by any rhythm yet.
     const thr = new Float32Array(N).fill(CM.stimH);
     const auto = new Float32Array(N);
-    // an automatic VT focus fires as soon as its cells can
-    if (rhythm === 'vt') thr.fill(0.15);
 
     // ---- intrinsic gradients of action potential duration
     for (let t = 0; t < N; t++) {
@@ -903,7 +911,7 @@
       // coarse VF: a few large wavefronts; fine VF: more, smaller, weaker ones
       const f = 1 - vfCoarse;
       for (let t = 0; t < N; t++) if (comp[t] === 2) {
-        apdF[t] *= 0.9 * (0.7 + 0.6 * patch(t, 4)) * (1 - 0.12 * f); slow[t] = 1.3 + 0.5 * f;
+        apdF[t] *= 0.9 * (0.7 + 0.6 * patch(t, 4)) * (1 - 0.12 * f); slow[t] = (1.3 + 0.5 * f) * VF_SLOW;
         amp[t] *= 0.35 + 0.85 * vfCoarse;
         restA[t] = 0.7 / KIND[K_VEN].a; tauF[t] = 0.5;
       }
@@ -944,6 +952,8 @@
       // automatic focus in the inferolateral left ventricle (170/min unless set)
       const f = focus(t => -Math.abs(A.sN[t] - 0.55) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * 0.2);
       addPM(f, 60000 / vtRate, { next: 400 });
+      // an automatic focus fires as soon as its own cells can
+      thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
     }
     if (atrFib) {
       // several sites (the pulmonary veins, the left atrial appendage, the
@@ -1147,9 +1157,9 @@
       if (refLog.length > 2000) { refLog.splice(0, 1000); }
     }
 
-    function schedule(j, t) {
+    function schedule(j, t, r) {
       if (dead[j] || t < refEnd[j] || t >= pend[j]) return;
-      pend[j] = t; heap.push(t, j);
+      pend[j] = t; rwPend[j] = r ? 1 : 0; heap.push(t, j);
     }
 
     function fire(i, t) {
@@ -1183,6 +1193,7 @@
       }
       if (rhythm === 'af' && i === A.AVN[0]) { const f = AF_AVN(afRate) * (0.7 + 0.6 * hash01(Math.floor(t) * 7 + 3)); A.AVN.forEach(v => { apdF[v] = f; }); }
       if (rhythm === 'aflut' && flutRatio === 'var' && i === A.AVN[0]) { const r = FLUT_VAR[flutK++ % FLUT_VAR.length]; A.AVN.forEach(v => { erpX[v] = FLUT_ERP[r]; }); }
+      rw[i] = rwPend[i]; rwPend[i] = 0;
       lastAct[i] = t; trP[i] = t + apd; lastRep[i] = t + apd; refEnd[i] = t + apd + P.margin + erpX[i];
       pend[i] = Infinity;
       passOn(i, t, 0);
@@ -1205,10 +1216,14 @@
         const kj = kind[j];
         if (t + d < refEnd[j]) continue;                // arrives while still refractory: blocked
         let DIj = t + d - lastRep[j]; if (DIj < 0) DIj = 0;
-        if (eFlag[e] === 3 && DIj < retroDI) continue;
+        // backwards into the AV node only when it has fully recovered, but a
+        // wave from the ventricles always hides in its lowest cell (concealed conduction)
+        if (eFlag[e] === 3 && DIj < retroDI && !(rw[i] && j === A.AVN[2])) continue;
         if (kj === K_AVN) d += avD1[j] * Math.exp(-DIj / avTau[j]) + avExtra[j];
         else d *= 1 + KIND[kj].cvR * Math.exp(-DIj / KIND[kj].cvTau);
-        schedule(j, t + d);
+        // a backwards wave leaves the network at only some junctions, late
+        if (rw[i] && eFlag[e] === 1) { if (hash01(e * 3 + 1) >= RETRO_EXIT) continue; d += RETRO_EXIT_DELAY * (0.3 + 1.4 * hash01(e * 5 + 2)); }
+        schedule(j, t + d, eFlag[e] === 2 || (rw[i] && i >= N && j >= N));
       }
     }
 

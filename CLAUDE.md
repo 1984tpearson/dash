@@ -2081,6 +2081,20 @@ so their docs can't be fetched from there. Paste the model's
     or a flag to leave them out in hospital mode.
   - Verbal Scenarios only need the setting and opening presentation changed.
 
+## Maybe
+
+Ideas Tim has floated but doesn't want built yet. Don't start any of these
+until he says.
+
+- **ECG Lab: virtual coronary arteries (Tim, 18 Dec 2026).** His words:
+  "Virtual heart vessels (ie LAD etc) that you can interact with. Give them a
+  clot or whatever, that causes infarction." Fits the Lab's existing per-cell
+  infarct settings: a blocked vessel would mark the muscle it supplies.
+- **ECG Lab: implanted pacemakers (Tim, 18 Dec 2026).** His words: "virtual
+  pacemakers (as in the type that get surgically inserted, not the pacemaker
+  points we've added to the manual side) so it would be visible on the 3d
+  model and show their conduction etc."
+
 ## Gotchas
 
 - **AI and voice keys never reach a browser (Dec 2026).** The Anthropic,
