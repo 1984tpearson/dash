@@ -1989,6 +1989,15 @@ so their docs can't be fetched from there. Paste the model's
   from the left atrium to the base of the left ventricle, which misses the AV
   node, so the short PR and delta wave come out of the anatomy (PR 86 ms,
   QRS 112 ms, positive V1, the old "Type A").
+- **ECG Lab: the cell model was removed (Tim, 19 Dec 2026).** His words: "lets
+  get rid of the cell model idea, thats a dead end i think, we can come back to
+  it later if we want but it causes lag, doesnt work well and i dont see much
+  value in it." The second engine (every muscle cell with its own membrane
+  voltage, Mitchell-Schaeffer) is gone from `ecg_lab_model.js`, with the Engine
+  picker and the face list it needed. Commit `de8b262` is the last one that
+  has it, so `git show de8b262:ecg_lab_model.js` brings it back if we ever
+  want it. The rule engine is unchanged: every rhythm measures the same
+  before and after.
 - **ECG Lab: patients and randomisation (Tim, 19 Dec 2026). First pass DONE.**
   His words: the heart should have "slightly different shape/s as is normal
   across humans", "the changes with age stuff", and "randomisation across

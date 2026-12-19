@@ -161,29 +161,6 @@
   // each ms of later activation in human hearts). Applied per ventricular wave.
   const ET_K = 0.45, ET_MAX = 90;
 
-  // ---------------------------------------------------- cell model (second engine)
-  // Each muscle cell carries its own membrane voltage v (0 at rest, 1 at the
-  // top of the upstroke) and a gate h (how far its sodium channels have
-  // recovered, 0 to 1), following the two-current model of Mitchell and
-  // Schaeffer (2003):
-  //   dv/dt = h v^2 (1 - v) / tauIn  -  v / tauOut  +  current from neighbours
-  //   dh/dt = (1 - h) / tauOpen while v is below the gate, -h / tauClose above it
-  // The first term is the fast inward (sodium-like) current that makes the
-  // upstroke, the second the outward (potassium-like) current that brings the
-  // cell back. Current flows between touching cells in proportion to their
-  // voltage difference. Nothing else is imposed: activation, recovery, block
-  // and re-entry all come out of these few lines.
-  // The grid is coarse (2.5 mm), so the upstroke is slowed to span about one
-  // cell's crossing time, and the coupling is set to give the right speeds.
-  const CM = {
-    dtV: 1, dtA: 0.5,                 // time steps, ms (atria conduct faster, so finer steps)
-    tinV: 0.65, tinA: 0.5, toutK: 20,    // tauIn, and tauOut as a multiple of it
-    vGate: 0.13,
-    dL: 0.012, dT: 0.00234, dA: 0.019, // coupling (cm^2/ms): along fibres, across them, atria
-    openK: 0.35, apdK: 0.82,                       // tauClose = APD * apdK / ln(5)
-    stimH: 0.3, stimV: 0.7, stimMs: 2,            // a stimulus holds a recovered cell at 0.7 for 2 ms
-  };
-
   function heartCoords(p) { return { s: dot(p, AX), u: dot(p, RV), w: dot(p, QV) }; }
   const inEll = (s, r, a, b) => (s * s) / (a * a) + (r * r) / (b * b) <= 1;
   const inEll3 = (s, u, w, a, bu, bw) => (s * s) / (a * a) + (u * u) / (bu * bu) + (w * w) / (bw * bw) <= 1;
@@ -604,30 +581,8 @@
     // atrial cells on the edge of the valve ring (next to the insulating gap)
     let sMaxA = -1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) sMaxA = Math.max(sMaxA, S[t]);
     const atrialRim = []; for (let t = 0; t < N; t++) if (comp[t] === 1 && S[t] > sMaxA - 0.25) atrialRim.push(t);
-    // ---- touching faces between muscle cells, for the cell model: each face
-    // carries current between two cells. In the ventricles it carries more
-    // along the fibres than across them, so each face is given the share of
-    // the fibre direction that lies along it (cos^2 of the angle).
-    const fcA = [], fcB = [], fcC2 = [];
-    for (let t = 0; t < N; t++) {
-      const F = faceNb[t];
-      for (let q = 0; q < F.length; q += 2) {
-        const m = F[q], ax = F[q + 1];
-        let c2 = 1;
-        if (comp[t] === 2) {
-          let fx = fib[3 * m], fy = fib[3 * m + 1], fz = fib[3 * m + 2];
-          if (fx * fib[3 * t] + fy * fib[3 * t + 1] + fz * fib[3 * t + 2] < 0) { fx = -fx; fy = -fy; fz = -fz; }
-          fx += fib[3 * t]; fy += fib[3 * t + 1]; fz += fib[3 * t + 2];
-          const fl = Math.hypot(fx, fy, fz) || 1, c = [fx, fy, fz][ax] / fl;
-          c2 = c * c;
-        }
-        fcA.push(t); fcB.push(m); fcC2.push(c2);
-      }
-    }
-    const faces = { a: Int32Array.from(fcA), b: Int32Array.from(fcB), c2: Float32Array.from(fcC2) };
-
     const vessels = buildVessels(pos, comp, label, lo, inside, idx);
-    return { N, NPK, M, pos, comp, kind, faceNb, faces, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex,
+    return { N, NPK, M, pos, comp, kind, faceNb, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex,
       sa, avVox, spVox, pvVox, ctiVox, fib, pkOf, pkVox, conduction, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim, elec: placeElectrodes(pos, comp) };
   }
 
@@ -928,7 +883,6 @@
     const rhythm = sc.rhythm || 'nsr';
     const R = RHYTHMS[rhythm] || RHYTHMS.nsr;
     const rate = sc.rate || R.rate || 75;
-    const CELL = sc.engine === 'cell';
     // the patient: who this heart belongs to (see makePatient)
     const pt = sc.patient ? makePatient(sc.patient) : null;
     // how far a muscle cell must have recovered before a stimulus can fire it
@@ -971,7 +925,7 @@
 
     // ---- cell health
     // Every cell carries its own settings, and every disease is a change to
-    // them in some region, never to the trace. Both engines read:
+    // them in some region, never to the trace:
     //   apdF  how long the action potential lasts (ischaemia, drugs and
     //         potassium shorten or lengthen it)
     //   slow  how slowly the wave crosses the cell (ischaemia, scar border,
@@ -979,14 +933,9 @@
     //   amp   how high the action potential rises (injury lowers it)
     //   dead  not excitable at all (scar)
     //   restA, tauF  how strongly a short rest shortens the next beat
-    // The cell model also reads:
     //   thr   how far a cell must have recovered before it can be fired
-    //         (low = irritable, high = sluggish, as with high potassium)
-    //   auto  spontaneous firing rate, /min (0 = none). Kept for irritable
-    //         cells and afterdepolarisations (low potassium or magnesium,
-    //         digoxin, long QT drugs); not used by any rhythm yet.
-    const thr = new Float32Array(N).fill(CM.stimH);
-    const auto = new Float32Array(N);
+    //         (low = irritable, as an automatic focus is)
+    const thr = new Float32Array(N).fill(0.3);
 
     // ---- this patient's own heart: how fast it conducts, how long its cells
     // stay depolarised, how much muscle there is and how the right ventricle
@@ -1078,7 +1027,7 @@
 
     // ---- whole-heart conditions: changes to the cells' own settings
     // (etK: how much later-activated ventricular cells recover sooner, the main
-    // source of the T wave in the first engine)
+    // source of the T wave)
     const HOK = Object.assign({}, HOK0, sc.tune), HK = Object.assign({}, HK0, sc.tune);
     const etK = ET_K * (rhythm === 'hypok' ? HOK.et : rhythm === 'hyperk' ? HK.et : 1);
     const ven = t => comp[t] === 2, isLV = t => comp[t] === 2 && !A.isRV[t];
@@ -1367,163 +1316,12 @@
     let hisCount = 0, flutK = 0;
     let waveStart = -1e9, lastVentFire = -1e9;      // start of the current ventricular wave
 
-    // ---- cell model state (second engine)
-    const RINGC = 512;                                  // display history: 512 slots of 4 ms (about 2 s, for scrubbing back)
-    let cRep, cV, cH, cTin, cTout, cTopen, cTclose, cAmp, cI, ringV, stimEnd, stimList = [];
-    let vCells, aCells, vFa, vFb, vFg, aFa, aFb, aFg, cellT = 0;
-    // when every cell of a chamber group is at rest nothing needs computing
-    // except the gates recovering, which is done in one go when it wakes
-    const quiet = { 1: -1, 2: -1 };                     // time each group went quiet (-1 = active)
-    if (CELL) {
-      cV = new Float32Array(N); cH = new Float32Array(N).fill(1); cI = new Float32Array(N);
-      cTin = new Float32Array(N); cTout = new Float32Array(N); cTopen = new Float32Array(N); cTclose = new Float32Array(N);
-      cAmp = new Float32Array(N); stimEnd = new Float64Array(N).fill(-1e9); cRep = new Float64Array(N).fill(-1e9);
-      ringV = new Uint8Array(RINGC * N);
-      const L5 = Math.log(5);
-      const vc = [], ac = [];
-      for (let t = 0; t < N; t++) {
-        const k = kind[t], P = KIND[k], atr = k === K_ATR;
-        cTin[t] = atr ? CM.tinA : CM.tinV; cTout[t] = CM.toutK * cTin[t];
-        // full-length action potential from the same settings as the first engine
-        cTclose[t] = P.apd * apdF[t] * CM.apdK / L5;
-        cTopen[t] = P.tau * tauF[t] * CM.openK;
-        cAmp[t] = amp[t] * (atr ? ATRIAL_WALL_FRACTION : 1);
-        if (!dead[t]) (atr ? ac : vc).push(t);
-      }
-      vCells = Int32Array.from(vc); aCells = Int32Array.from(ac);
-      for (let t = 0; t < N; t++) { cTin[t] = 1 / cTin[t]; cTout[t] = 1 / cTout[t]; cTopen[t] = 1 / cTopen[t]; cTclose[t] = 1 / cTclose[t]; }
-      // coupling of each face: slowed tissue (disease) couples less, scar not at all
-      const F = A.faces, va = [], vb = [], vg = [], aa = [], ab = [], ag = [];
-      for (let e = 0; e < F.a.length; e++) {
-        const a = F.a[e], b = F.b[e];
-        if (dead[a] || dead[b]) continue;
-        const sl = slow[a] * slow[b];
-        const jg = atrFib && comp[a] === 1 ? jag(a, b) : 1;
-        if (comp[a] === 1) { aa.push(a); ab.push(b); ag.push(CM.dA / (H * H) / sl / jg); }
-        else { va.push(a); vb.push(b); vg.push((CM.dL * F.c2[e] + CM.dT * (1 - F.c2[e])) / (H * H) / sl); }
-      }
-      vFa = Int32Array.from(va); vFb = Int32Array.from(vb); vFg = Float32Array.from(vg);
-      aFa = Int32Array.from(aa); aFb = Int32Array.from(ab); aFg = Float32Array.from(ag);
-    }
-
-    function stimulate(i, t) {
-      const one = j => { if (dead[j]) return; wake(comp[j], t); if (stimEnd[j] < t) stimList.push(j); stimEnd[j] = t + CM.stimMs; };
-      one(i);
-      // the cells touching it too: a stimulus excites a small patch, not one cube
-      const L = A.faceNb[i]; for (let q = 0; q < L.length; q += 2) one(L[q]);
-    }
-
-    // a muscle cell's upstroke crossed half way: hand the wave to any
-    // conduction-system node it touches, log it and reset pacemakers on it
-    function onMuscleAct(i, t) {
-      lastAct[i] = t;
-      // rate adaptation: a cell that has had little rest has a shorter action
-      // potential (in real cells, slow potassium current left over from the
-      // last beat). The same rule as the first engine sets how fast its
-      // gate closes this beat, allowing for how far the gate had reopened.
-      {
-        const k = kind[i], P = KIND[k];
-        const DI = Math.max(0, t - cRep[i]);
-        let apd = P.apd * apdF[i] * (1 - P.a * restA[i] * Math.exp(-DI / (P.tau * tauF[i])));
-        const fl = floorRel ? Math.max(60, 0.35 * P.apd * Math.min(1, apdF[i])) : 0.35 * P.apd; if (apd < fl) apd = fl;
-        cTclose[i] = Math.log(Math.max(1.5, 5 * cH[i])) / (apd * CM.apdK);
-      }
-      { const k = (hIdx[i] + 1) % HN; hIdx[i] = k; hAct0[i * HN + k] = t; hRep0[i * HN + k] = t + 300; }
-      markAct(t, kind[i] === K_VEN);
-      if (kind[i] === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
-      passOn(i, t, N);
-      pmsOnFire(i, t, p => t - (p.lastSelf || -1e9) < 25);
-    }
-
-    function wake(g, t) {
-      if (quiet[g] < 0) return;
-      const cells = g === 1 ? aCells : vCells, el = Math.max(0, t - quiet[g]);
-      for (let k = 0; k < cells.length; k++) { const i = cells[k]; cH[i] = 1 - (1 - cH[i]) * Math.exp(-el * cTopen[i]); }
-      quiet[g] = -1;
-    }
-
-    const acts = [];
-    function integrate(cells, Fa, Fb, Fg, dt, T) {
-      // stimuli: a recovered cell is held just above threshold
-      for (let q = 0; q < stimList.length; q++) {
-        const i = stimList[q];
-        if (stimEnd[i] <= T) { stimList[q] = stimList[stimList.length - 1]; stimList.pop(); q--; continue; }
-        if (cH[i] > thr[i] && cV[i] < CM.stimV) { if (cV[i] < 0.5) acts.push(i, T); cV[i] = CM.stimV; }
-      }
-      for (let k = 0; k < cells.length; k++) cI[cells[k]] = 0;
-      for (let e = 0; e < Fa.length; e++) {
-        const a = Fa[e], b = Fb[e], c = Fg[e] * (cV[b] - cV[a]);
-        cI[a] += c; cI[b] -= c;
-      }
-      const vg = CM.vGate;
-      let busy = 0;
-      for (let k = 0; k < cells.length; k++) {
-        const i = cells[k], v = cV[i], h = cH[i];
-        // (the four time constants are stored as their inverses)
-        let nv = v + dt * (h * v * v * (1 - v) * cTin[i] - v * cTout[i] + cI[i]);
-        if (stimEnd[i] > T && h > thr[i] && nv < CM.stimV) nv = CM.stimV;
-        cH[i] = v < vg ? h + dt * (1 - h) * cTopen[i] : h - dt * h * cTclose[i];
-        if (v < 0.5 && nv >= 0.5) acts.push(i, T + dt * (0.5 - v) / (nv - v));
-        else if (v >= vg && nv < vg) cRep[i] = T + dt;
-        cV[i] = nv;
-        if (nv > 1e-3 || nv < -1e-3) busy++;
-      }
-      return busy;
-    }
-
-    function ecgSample(T) {
-      const pa = new Float64Array(NCH), pv = new Float64Array(NCH);
-      for (let i = 0; i < N; i++) {
-        const v = cV[i]; if (v < 1e-3 && v > -1e-3) continue;
-        const x = v * cAmp[i], ph = comp[i] === 1 ? pa : pv;
-        for (let c = 0; c < NCH; c++) ph[c] += W[c][i] * x;
-      }
-      const i0 = T & RM, im = (T - 1) & RM, ip = (T - 2) & RM;
-      for (let c = 0; c < NCH; c++) {
-        outA[c][i0] = pa[c]; outA[c][im] = 0.5 * (pa[c] + outA[c][ip]);
-        outV[c][i0] = pv[c]; outV[c][im] = 0.5 * (pv[c] + outV[c][ip]);
-        outBuf[c][i0] = pa[c] + pv[c]; outBuf[c][im] = 0.5 * (pa[c] + pv[c] + outBuf[c][ip]);
-      }
-      addSpikeOut(i0); addSpikeOut(im);
-      if (T & 3) return;
-      const s = (T >> 2) & (RINGC - 1), base = s * N;
-      for (let i = 0; i < N; i++) { const v = cV[i]; ringV[base + i] = v <= 0 ? 0 : v >= 1 ? 255 : (v * 255) | 0; }
-    }
-
-    function advanceCell(tEnd) {
-      while (cellT + 1 <= tEnd) {
-        runEvents(cellT + 1);
-        const T = cellT;
-        acts.length = 0;
-        if (quiet[2] < 0 && !integrate(vCells, vFa, vFb, vFg, CM.dtV, T) && !stimList.length) quiet[2] = T + 1;
-        if (quiet[1] < 0) {
-          let b = 0;
-          for (let s2 = 0; s2 < 1; s2 += CM.dtA) b = integrate(aCells, aFa, aFb, aFg, CM.dtA, T + s2);
-          if (!b && !stimList.length) quiet[1] = T + 1;
-        }
-        if (acts.length) {
-          const ord = []; for (let q = 0; q < acts.length; q += 2) ord.push(q);
-          ord.sort((x, y) => acts[x + 1] - acts[y + 1]);
-          for (const q of ord) onMuscleAct(acts[q], acts[q + 1]);
-        }
-        cellT = T + 1;
-        if ((cellT & 1) === 0) { ecgSample(cellT); outT = cellT + 1; }
-      }
-      simT = tEnd;
-      if (ventLog.length > 200000) { ventLog.splice(0, 100000); }
-      if (atrLog.length > 200000) { atrLog.splice(0, 100000); }
-      if (refLog.length > 2000) { refLog.splice(0, 1000); }
-    }
-
     function schedule(j, t, r) {
       if (dead[j] || t < refEnd[j] || t >= pend[j]) return;
       pend[j] = t; rwPend[j] = r ? 1 : 0; heap.push(t, j);
     }
 
     function fire(i, t) {
-      // cell model: a muscle cell is only given a stimulus; whether it fires
-      // is up to its own membrane
-      if (CELL && i < N) { if (!dead[i]) stimulate(i, t); return true; }
       if (dead[i] || t < refEnd[i]) return false;
       const k = kind[i], P = KIND[k];
       let DI = t - lastRep[i]; if (DI < 0) DI = 0;
@@ -1614,7 +1412,7 @@
         for (let t = 0; t < N; t++) if (comp[t] === kc && !dead[t]) {
           const d = sub(A.pos[t], c); if (len(d) > kr) continue;
           if (d[1] > 0) { if (d[0] > 0) fire(t, kk.t); }
-          else { refEnd[t] = kk.t + (kk.hold || 120); if (CELL) cH[t] = 0.25; }
+          else { refEnd[t] = kk.t + (kk.hold || 120); }
         }
       }
     }
@@ -1637,9 +1435,6 @@
         if (which === 1) {
           const p = pms[pmI];
           if (p.coupled) { p.next = Infinity; p.lastFire = tn; fire(p.node, tn); continue; }
-          // cell model: a focus in the muscle can't fire until its own cell
-          // has recovered enough, so it waits a little and tries again
-          if (CELL && p.node < N && cH[p.node] < thr[p.node] && !dead[p.node]) { p.next = tn + 4; continue; }
           let iv = p.interval;
           if (p.jitter) iv += (hash01(Math.floor(tn) * 31 + p.node) - 0.5) * 2 * p.jitter;
           p.next = tn + iv;
@@ -1657,7 +1452,6 @@
 
     // advance the simulation to time tEnd (ms)
     function advance(tEnd) {
-      if (CELL) { advanceCell(tEnd); return; }
       runEvents(tEnd);
       simT = tEnd;
       // produce ECG samples that can no longer change
@@ -1733,7 +1527,6 @@
     }
     function vmAt(i, t) {
       if (dead[i]) return -1;
-      if (CELL && i < N) { const s = (Math.floor(t) >> 2) & (RINGC - 1); return ringV[s * N + i] / 255 * amp[i]; }
       const k = slotAt(i, t); if (k < 0) return 0;
       const ta = hAct0[i * HN + k], tr = hRep0[i * HN + k];
       if (ta < -1e8) return 0;
@@ -1743,9 +1536,9 @@
     function sinceAct(i, t) { const k = slotAt(i, t); return k < 0 ? 1e9 : t - hAct0[i * HN + k]; }
 
     // the earliest time a new stimulus can still be shown in step with the
-    // picture: the rule engine can book an event a little behind the
-    // simulation (it waits LAG ms before making the ECG); the cell model can't
-    const nextStimT = () => CELL ? cellT + 1 : Math.max(simT - LAG + 30, outT + 30);
+    // picture: an event can be booked a little behind the simulation, which
+    // waits LAG ms before making the ECG
+    const nextStimT = () => Math.max(simT - LAG + 30, outT + 30);
     // a stimulus to one spot now (a tap on the heart); returns when it happens
     function poke(i) { const t = nextStimT(); kicks.push({ t, node: i, type: 'pac' }); return t; }
     function pacer(i, perMin) { const t = nextStimT(); addPacer(i, perMin, t); return t; }
