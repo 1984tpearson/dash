@@ -323,7 +323,7 @@
         <li><b>Conditions are changes to the cells, not to the trace.</b> High potassium slows conduction everywhere (wide QRS, small flat P) and makes the ventricles recover sooner and more together (tall narrow T). Low potassium stretches recovery and leaves the inner wall recovering last (flat T running into a U wave). Prolonged QT lengthens every ventricular action potential. Pericarditis lowers the outer layer's action potential (ST elevation almost everywhere) and the top of the atria's (PR depression). NSTEMI does the same to the inner layer of the left ventricle, so the ST segment goes down instead. Pulmonary embolism slows the right bundle and lengthens the right ventricle's recovery. Brugada takes the dome off the outer layer of the right ventricular outflow tract. Tricyclic overdose blocks the sodium channel, so every cell that carries a wave carries it slowly and the His-Purkinje system worst of all, the right bundle most: the QRS comes out about 120 ms with a tall terminal R in aVR, the PR runs long and so does the QT. Wellens is the LAD open again after an occlusion, with the outer layer of the front wall now recovering last, which turns the T wave over in V2 to V4 with the ST segment back on the line. Hypothermia holds the top of each action potential down for longer before the dome brings it back, and the outer layer holds it down much further than the inner: that difference, in the moment right after the QRS, is the J (Osborn) wave, up in II, V5 and V6 and down in aVR. Cold muscle conducts slowly and recovers slowly with it, so the PR, QRS and QT all run long. Digoxin shortens every ventricular action potential (short QT) and slows the AV node (long PR), and the plateau of the inner layer falls away instead of holding, which is the ST segment sagging down from the J point into a flat or slightly inverted T. The short action potential and the slow AV node are what digoxin is known to do; which layer's plateau gives the sag is not settled, so the inner layer is this model's assumption, the same one it makes for ischaemia there. Torsades de pointes runs on that same long QT, with the source of each beat travelling: it moves one step round the ventricles every beat, right round a ring of 24 places, so the heart's vector turns with it and the complexes grow, shrink and flip over about a dozen beats, twisting about the baseline. The AV node is blocked with it, which is the slow long QT heart torsades classically happens in. Two sources at different rates were tried first: the faster one captures the slower within about six seconds and the run goes monomorphic, so a travelling source it is. Polymorphic VT is the other kind, on a heart whose QT is normal: a wave circles the muscle and comes out somewhere different each time round, so every beat has its own shape and the rate wanders, without the steady twist. Both run on while you watch them, because the Lab shows you what a rhythm looks like; whether a real one stops on its own is for the simulator to decide. WPW adds an accessory pathway from atrium to ventricle that misses the AV node, so the ventricles start early through ordinary muscle (short PR, delta wave). Where it crosses the ring decides the pattern across the leads, so each person gets their own site: left free wall about half the time, then posteroseptal, then the right free wall, with anteroseptal rare. The reference heart keeps a left free wall pathway (tall R in V1, the old Type A); a right-sided one gives a negative delta in V1 instead.</li>
         <li><b>These are partly set by hand:</b> Mobitz II is the His bundle failing every 2nd, 3rd or 4th beat by rule. VT is a single fast focus at the chosen rate. The flutter conduction ratio is set by how long the AV node stays refractory, and the AF ventricular rate the same way. The SVT rate is set by how slowly the slow pathway conducts. Atrial flutter is driven at 300/min from the low right atrium rather than circling the tricuspid valve, so its flutter waves are smaller than real ones. AF is also fed by several sites round the veins and appendage firing irregularly, because this heart's atria are coarse. VF can be set with the atria still in sinus rhythm or fibrillating as well. SVT and VF are started by an early beat placed on purpose. The Wenckebach AV node's recovery time is set to suit the chosen rate.</li>
         <li>The electrodes sit on a chest of typical adult size built around the heart: V1 and V2 either side of the breastbone in the 4th space, V4 to V6 level with the apex, and the limb leads far away on the arms and leg.</li>
-        <li><b>Depth on the heart:</b> each cube is shaded by which way its face points, dimmed as it goes further from you, and darkened where the surface folds in on itself, so you can read the shape without losing the see-through. The shading is worked out when you turn the heart, not every frame, so it costs a phone nothing to draw.</li>
+        <li><b>Depth on the heart:</b> each cube is shaded by which way its face points, dimmed as it goes further from you, and darkened where the surface folds in on itself, so you can read the shape without losing the see-through. Each cube's facing and fold depth are averaged with its neighbours, so the brightness runs in a gradient across a curved wall rather than in flat patches. The cubes keep their size and their see-through, so the outline is still made of small steps. The shading is worked out when you turn the heart, not every frame, so it costs a phone nothing to draw.</li>
         <li>Age and build always apply. With the person box on <b>default</b> you get the reference heart at that age and build, with nothing drawn at random; type a number and that person's own variation goes on top. A person's heart is the same heart with a body round it: the age table sets heart and chest size, conduction speed, action potential length and how heavy the right ventricle is, and the seed sets build, how the heart sits and is turned, how thick the chest wall is, where the six chest electrodes really landed, and where a focus sits in each rhythm. The gain is fixed on the reference heart, so when a person's trace is bigger or smaller, that is the body, not the scale. Known gaps: a newborn's QRS comes out about 80 ms, a little wide, and some newborns land further to the right than life allows, past +160. Through childhood the axis moves less than it should. The conditions above are a first pass, tuned by eye, and the U wave in low potassium runs into the T wave rather than standing apart. A posterior infarct shows mostly as the mirror image in V1 to V3, as in life, which is easy to miss. V1's first upward wave is taller than usual. The axis sits a little to the left (lead I taller than II). Flutter waves are small. In hypothermia the J wave comes out the right way up in II, V5 and V6 and the wrong way up in III and V3, where real strips usually show it upright. VF is fine VF (about 0.3 mV) because the many wavelets partly cancel; it is a little coarser in its first seconds. In VF with the atria in sinus rhythm, waves can still spread back into the atria now and then. RBBB comes out about 115 ms wide, a little narrow. The body is treated as an even conductor with no lungs or chest wall.</li>
         <li>Heart shape adapted from Rodero et al. 2021, "Linking statistical shape models and simulated function in the healthy adult human heart", PLoS Comput Biol (<a href="https://doi.org/10.1371/journal.pcbi.1008851">doi 10.1371/journal.pcbi.1008851</a>). Data: <a href="https://doi.org/10.5281/zenodo.4590294">zenodo 4590294</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changes made: one heart was measured and its chambers refitted as simple shapes at a coarser size; no mesh is copied.</li>
         <li><b>Playing with it.</b> The time slider reads back through the last 3 seconds the heart keeps. Spark and Pacemaker give one spot the same stimulus a pacemaker cell gives; a pacemaker you place is reset by any wave that reaches it first, so the fastest one in the heart takes over. Painted injury and scar change those cells exactly as the middle of an infarct does. The camera lead is the heart vector seen from where you look, so it is a perfect, far-away electrode; real chest leads sit close to the heart and see the nearest muscle more strongly, which is why the camera lead looking from the front won't exactly match V2. Cells are drawn orange while depolarised and violet while repolarising (their voltage falling).</li>
@@ -424,6 +424,29 @@
       const L = Math.hypot(vx, vy, vz) || 1;
       surfN[k * 3] = vx / L; surfN[k * 3 + 1] = vy / L; surfN[k * 3 + 2] = vz / L;
       surfAO[k] = cnt / 26;
+    }
+    // Average the facing and the fold depth with the neighbouring cubes, twice.
+    // The cubes keep their size and their see-through, so nothing is covered
+    // up; what changes is that the brightness now runs in a gradient across a
+    // curved wall instead of one flat tone per cube face.
+    {
+      const at = new Map();
+      for (let k = 0; k < nHeart; k++) { const q = g(surf[k]); at.set(key(q[0], q[1], q[2]), k); }
+      for (let pass = 0; pass < 2; pass++) {
+        const nx = new Float32Array(nHeart * 3), na = new Float32Array(nHeart);
+        for (let k = 0; k < nHeart; k++) {
+          const [x, y, z] = g(surf[k]);
+          let sx = surfN[k * 3] * 1.4, sy2 = surfN[k * 3 + 1] * 1.4, sz2 = surfN[k * 3 + 2] * 1.4, sa = surfAO[k] * 1.4, w = 1.4;
+          for (const d of D26) {
+            const m = at.get(key(x + d[0], y + d[1], z + d[2]));
+            if (m === undefined) continue;
+            sx += surfN[m * 3]; sy2 += surfN[m * 3 + 1]; sz2 += surfN[m * 3 + 2]; sa += surfAO[m]; w++;
+          }
+          const L2 = Math.hypot(sx, sy2, sz2) || 1;
+          nx[k * 3] = sx / L2; nx[k * 3 + 1] = sy2 / L2; nx[k * 3 + 2] = sz2 / L2; na[k] = sa / w;
+        }
+        surfN = nx; surfAO = na;
+      }
     }
     drawPos = []; for (let k = 0; k < nHeart; k++) drawPos.push(A.pos[surf[k]]);
     for (let k = 0; k < nVes; k++) drawPos.push(A.vessels.pos[k]);
@@ -793,7 +816,7 @@
   // towards the light, how far away it is, and how far into a fold it sits.
   // The levels are worked out only when the view turns, so a phone draws the
   // same number of squares as before.
-  const SHADES = 12, SH_LO = 0.46, SH_HI = 1.18;
+  const SHADES = 24, SH_LO = 0.46, SH_HI = 1.18;
   const shadeOf = si => SH_LO + (SH_HI - SH_LO) * si / (SHADES - 1);
   const ramp = (a, rgbAt) => Array.from({ length: SHADES }, (_, si) => { const s = shadeOf(si);
     return Array.from({ length: 33 }, (_, q) => { const c = rgbAt(q);
@@ -836,7 +859,7 @@
         let sh = 0.76 + 0.24 * dz;                                  // nearer is brighter
         if (k < nHeart && surfN) {
           const lam = surfN[k * 3] * Lx + surfN[k * 3 + 1] * Ly + surfN[k * 3 + 2] * Lz;
-          sh *= (0.58 + 0.42 * Math.max(0, lam)) * (1 - 0.34 * surfAO[k]);
+          sh *= (0.58 + 0.42 * Math.max(0, lam)) * (1 - 0.48 * surfAO[k]);
         }
         let si = Math.round((sh - 0.29) / 0.71 * (SHADES - 1));     // 0.29 is as dark as it goes
         order.sh[k] = si < 0 ? 0 : si > SHADES - 1 ? SHADES - 1 : si;
