@@ -2061,6 +2061,24 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: the QT now shortens with rate (Tim, 19 Dec 2026). DONE.** His
+  words: "Okay well address that once the torsades is sorted". Ventricular
+  muscle and Purkinje in `KIND` went from `{apd 270, a 0.6, tau 150}` and
+  `{apd 300, ...}` to `{apd 310, a 0.8, tau 300}` and `{apd 340, ...}`:
+  a longer action potential at rest, shortening further and from longer
+  diastolic intervals when the beats come fast. Measured on the reference
+  heart in sinus: QT 384 ms at 45/min, 368 at 60, 346 at 75, 314 at 100, 281
+  at 130 (QTc 333, 368, 387, 405, 414). Before it was 350/348/343/332/311
+  (QTc 303 to 458), which is 11% shortening across that range against a real
+  heart's 25 to 30%; it is 27% now, and the Bazett QTc rises gently with rate
+  the way it does in life instead of swinging 155 ms. Every other rhythm's
+  rate, PR and QRS came out unchanged (AF's QRS 71 to 70). Checked as well:
+  torsades still polymorphic at 30 s, VF still running at 20 s, polymorphic
+  VT unchanged.
+  The depth of restitution is what killed the two-source torsades: at `a` 0.85
+  the ventricle recovers early enough for the faster source to capture the
+  slower every beat. The travelling source does not care, which is why this
+  change went in after that rebuild and not before.
 - **ECG Lab: polymorphic VT (Tim, 19 Dec 2026). DONE.** His words: "Also we
   should add polymorphic vt to the lab". `pvt`, in the Wide group. The
   migrating-source mechanism that was built for torsades and set aside: a wave

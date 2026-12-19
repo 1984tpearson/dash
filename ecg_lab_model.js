@@ -158,8 +158,8 @@
   // repolarisation (about three quarters recovered).
   const KIND = [
     { apd: 175, a: 0.6, tau: 100, margin: 9, cvR: 0.6, cvTau: 40 },   // atrial muscle
-    { apd: 270, a: 0.6, tau: 150, margin: 14, cvR: 0.6, cvTau: 50 },  // ventricular muscle
-    { apd: 300, a: 0.6, tau: 150, margin: 10, cvR: 0.3, cvTau: 40 },  // Purkinje
+    { apd: 310, a: 0.8, tau: 300, margin: 14, cvR: 0.6, cvTau: 50 },  // ventricular muscle
+    { apd: 340, a: 0.8, tau: 300, margin: 10, cvR: 0.3, cvTau: 40 },  // Purkinje
     { apd: 250, a: 0.25, tau: 150, margin: 0, cvR: 0, cvTau: 1 },     // AV node (decremental, see below)
     { apd: 280, a: 0.5, tau: 150, margin: 10, cvR: 0.2, cvTau: 40 },  // His and bundle branches
     { apd: 185, a: 0.6, tau: 100, margin: 9, cvR: 0.5, cvTau: 40 },   // atrial tracts (Bachmann's bundle, internodal tracts)
