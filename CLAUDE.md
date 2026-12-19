@@ -2001,20 +2001,28 @@ so their docs can't be fetched from there. Paste the model's
   axis, right free wall negative V1, posteroseptal negative inferior leads
   with a superior axis, anteroseptal negative V1 with positive inferior leads.
   Multiple pathways (about 1 in 10 people) are not built.
-- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026). DONE.** His words: "No
-  put torsades on the site", after "Torsades should definitely be on the list".
-  The `tdp` rhythm runs sinus on a long QT heart (the same `LQT`), with
-  restitution turned up (`restA` 0.72, `tauF` 1.6) so the action potentials
-  shorten when the beats come fast, which is what lets a fast run hold. A
-  `tdpwait` kick watches for 470 ms after a sinus beat, ie the T wave, then
-  starts a burst of 8 to 23 beats at about 230/min; each beat starts at the
+- **ECG Lab: what the Lab is for (Tim, 19 Dec 2026).** His words: "the lab
+  builds the rythms, other parts of dash decide how they behave long term. Ie
+  the live simulator builds a patient that goes into vt if untreated etc. so
+  the lab is just to build what they look like". So a rhythm picked in the Lab
+  shows itself, continuously. Bursts, self-termination, degenerating into
+  something else and untreated progression are the simulator's business, not
+  the Lab's. Torsades was rebuilt on this basis, and self-terminating VF is a
+  simulator item, not a Lab one.
+- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026). DONE, rebuilt same day.**
+  His words: "No put torsades on the site", then, of the first attempt, "the
+  end result with torsades isn't looking like what I was lead to believe it
+  would look like" (it was bursts out of sinus; the reference strips are a
+  continuous fast polymorphic run). The `tdp` rhythm now: the long QT
+  substrate (`LQT`) with restitution turned up (`restA` 0.78, `tauF` 2.0) so
+  action potentials shorten when beats come fast; the AV node held closed, so
+  nothing from the atria breaks into the run; and a `tdp` kick that fires the
   next of `TDP_SITES` (12) places on an even ring round the middle of the
-  ventricles, square to the long axis, so the heart's vector sweeps round and
-  the complexes grow, shrink and flip. After the burst it drops back to sinus
-  and waits for the next T wave. The ring's starting angle and which way it
-  turns come from the seed, as does the run's rate. The twist is steppier than
-  a textbook strip, and single beats can be dropped when the tissue is still
-  refractory, which reads as the irregularity real torsades has.
+  ventricles every 60000/`TDP_RATE` (200) ms. Where a place is still
+  refractory the wave starts at the next one 70 ms later, so the run never
+  falls over. Measured across seeds it comes out at 196 to 222/min, wide, with
+  the amplitude waxing and waning as the vector sweeps round. The ring's start
+  angle, direction and the run's rate come from the seed.
 - **ECG Lab: the rhythm picker, grouped and searchable, with conditions on
   their own (Tim, 19 Dec 2026). DONE.** His words: "Sounds like a good plan but
   I don't agree with all of your grading in what's important... any other
@@ -2051,8 +2059,9 @@ so their docs can't be fetched from there. Paste the model's
   varying by seed, pushing each batch to main. Pre-excited AF, the fascicular
   blocks and self-terminating VF stay on this list unless a batch picks them
   up naturally.
-- **ECG Lab: self-terminating VF as an option (Tim, 19 Dec 2026, to-do, not
-  started).** His words: "Add it to the list", after we talked about VF dying
+- **ECG Lab: self-terminating VF (Tim, 19 Dec 2026, to-do, NOT a Lab item).**
+  This is behaviour over time, so under the rule above it belongs to the live
+  simulator, not the Lab. The Lab holds VF until it is shocked. Original note:** His words: "Add it to the list", after we talked about VF dying
   out on its own. Since the fix below, VF is held until it is shocked, which is
   the right default for teaching, because VF in a sick heart usually keeps
   going. But non-sustained VF is real, so offer it as a choice: switch off the

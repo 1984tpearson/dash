@@ -117,12 +117,13 @@
   const RETRO_EXIT = 0.4, RETRO_EXIT_DELAY = 30;
   // VF's sick muscle is slowed relative to the old muscle speed (0.045/0.018)
   // it was tuned at, so its wavelets keep the same size
-  // torsades de pointes: the run travels between places around the ventricles,
-  // so the QRS axis swings round and the complexes twist about the baseline
+  // Torsades de pointes: a run that travels between places around the
+  // ventricles, so the heart's vector swings round with it and the complexes
+  // grow, shrink and flip over about a dozen beats: the twist. The Lab shows
+  // the rhythm itself, so it runs on; whether a real one stops on its own,
+  // or degenerates, belongs to the simulator, not here.
   const TDP_SITES = 12;
-  const TDP_RT = 470;        // how long after a sinus beat the run starts, ie on the T wave
-  const TDP_GAP = 700;       // quiet after a burst before looking for the next T wave
-  const TDP_RATE = 230;      // beats a minute inside a burst
+  const TDP_RATE = 200;      // how fast the run steps round the ring
   const VF_SLOW = 1.55;
   // places to start a wave again if VF dies out (see the vfwatch kick)
   const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
@@ -1037,7 +1038,9 @@
     // the paced hearts have block below the atria, which is why they were
     // paced. A box that can't see the patient's own beats is shown on a heart
     // whose own conduction is working, so its beats and the spikes compete.
-    if (rhythm === 'chb' || ((rhythm === 'vvi' || rhythm === 'ddd') && fault !== 'sense')) { A.AVN.forEach(v => { dead[v] = 1; }); }
+    // In torsades the ventricles are taken over by the run, so nothing from
+    // the atria gets a look in: the AV node is held closed while it runs.
+    if (rhythm === 'chb' || rhythm === 'tdp' || ((rhythm === 'vvi' || rhythm === 'ddd') && fault !== 'sense')) { A.AVN.forEach(v => { dead[v] = 1; }); }
     if (rhythm === 'svt') {
       // dual AV-nodal pathways: the fast one recovers slowly, the slow one quickly
       apdF[A.AVN[0]] = 1.25; apdF[A.AVN[1]] = 1.25; apdF[A.SP[0]] = 0.6; apdF[A.SP[1]] = 0.6;
@@ -1096,7 +1099,7 @@
     if (rhythm === 'tdp') {
       // the same long QT, with action potentials that shorten sharply when
       // the beats come fast, which is what lets the run keep going
-      for (let t = 0; t < N; t++) if (ven(t)) { apdF[t] *= LQT; restA[t] = 0.72 / KIND[K_VEN].a; tauF[t] = 1.6; }
+      for (let t = 0; t < N; t++) if (ven(t)) { apdF[t] *= LQT; restA[t] = 0.78 / KIND[K_VEN].a; tauF[t] = 2.0; }
     }
     if (cnd === 'peri') {
       // inflamed outer layer of both ventricles (diffuse ST elevation) and of
@@ -1329,7 +1332,7 @@
     // a premature atrial beat 40% of a cycle after the second sinus beat
     if (rhythm === 'svt') kicks.push({ t: 20 + 1.4 * 60000 / rate, node: A.spVox, type: 'pac' });
     // torsades: start watching for a beat that lands on a T wave
-    if (rhythm === 'tdp') kicks.push({ t: 600, type: 'tdpwait', after: -1e9 });
+    if (rhythm === 'tdp') kicks.push({ t: 260, type: 'tdp', i: 0, cyc: 60000 / tdpRate });
     if (rhythm === 'vf') {
       // where the first two spinning waves start, which sets how this VF runs
       const j = k => pt ? spread(pt.seed, 110 + k, 0.5) : 0;
@@ -1527,19 +1530,12 @@
     function doKick(kk) {
       if (kk.type === 'pac') { fire(kk.node, kk.t); return; }
       if (kk.type === 'shock') { for (let i = 0; i < M; i++) if (!dead[i]) fire(i, kk.t); afterShock(kk.t); return; }
-      if (kk.type === 'tdpwait') {
-        // wait for a beat to land on the T wave of the last sinus beat
-        if (lastVentFire > kk.after && kk.t - lastVentFire >= TDP_RT) {
-          const h = hash01(Math.floor(kk.t) * 7919 + 13), h2 = hash01(Math.floor(kk.t) * 104729 + 7);
-          doKick({ t: kk.t, type: 'tdp', i: 0, n: 0, len: 8 + Math.floor(h * 16), cyc: 60000 / (tdpRate * (0.9 + 0.2 * h2)) });
-        } else kicks.push({ t: kk.t + 40, type: 'tdpwait', after: kk.after });
-        return;
-      }
       if (kk.type === 'tdp') {
-        fire(tdpRing[kk.i % tdpRing.length], kk.t);
-        const n = (kk.n | 0) + 1;
-        if (n >= kk.len) kicks.push({ t: kk.t + TDP_GAP, type: 'tdpwait', after: kk.t + 150 });
-        else kicks.push({ t: kk.t + kk.cyc, type: 'tdp', i: kk.i + 1, n, len: kk.len, cyc: kk.cyc });
+        // the run keeps going, each beat starting a step further round the
+        // ring. Where that place is still refractory the wave simply starts
+        // at the next one a moment later, so the run never falls over.
+        const ok = fire(tdpRing[kk.i % tdpRing.length], kk.t);
+        kicks.push({ t: kk.t + (ok ? kk.cyc : 70), type: 'tdp', i: kk.i + 1, cyc: kk.cyc });
         return;
       }
       if (kk.type === 'vfwatch') {
