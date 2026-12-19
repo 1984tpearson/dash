@@ -1983,12 +1983,22 @@ so their docs can't be fetched from there. Paste the model's
     shockable ECG demo like the current one but driven by the new engine.
     Keep the About page rules (pitch wording, "Simplified version for
     demonstration purposes only." under the demo).
-- **ECG Lab: Wolff-Parkinson-White (Tim, 18 Dec 2026, to-do, not started).**
+- **ECG Lab: Wolff-Parkinson-White (Tim, 18 Dec 2026). DONE 19 Dec 2026.**
   His words: "Wolf Parkinsons white. Since that requires a whole new set of
-  conduction pathways". Needs an accessory pathway across the AV ring that
-  bypasses the AV node delay, giving a short PR and a delta wave (pre-excited,
-  wide start to the QRS). Later: re-entry through it (AVRT, both directions)
-  and pre-excited AF.
+  conduction pathways". The `wpw` rhythm adds a left-sided accessory pathway
+  from the left atrium to the base of the left ventricle, which misses the AV
+  node, so the short PR and delta wave come out of the anatomy (PR 86 ms,
+  QRS 112 ms, positive V1, the old "Type A").
+- **ECG Lab: pre-excited atrial fibrillation (Tim, 19 Dec 2026, to-do, not
+  started).** His words: "Add it to the list", after we talked through how WPW
+  varies. AF conducting down the accessory pathway instead of the AV node:
+  fast, irregular, wide, with the QRS shape changing beat to beat, and it can
+  degenerate into VF. The teaching point is that AV node blockers are
+  dangerous in it. The pieces are already there (the `af` substrate and the
+  `wpw` pathway), so it is mostly letting the fibrillating atria drive the
+  pathway. The other two WPW rhythms, orthodromic and antidromic AVRT, are
+  still on the later list, as are concealed and intermittent pathways and
+  right-sided or septal ones.
 - **Access levels follow-ups (Dec 2026, from the student version work).**
   (1) Case content is still readable with the public key, so a determined
   student could read a case's answers before running it; locking reads down
