@@ -231,10 +231,10 @@
         <span class="showlbl">Show</span>
         <button data-k="front" class="on"><i class="sw" style="background:#fff3a0"></i>Wave arriving</button>
         <button data-k="repol" class="on"><i class="sw" style="background:#be5aff"></i>Repolarising</button>
-        <button data-k="vec" class="on"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
+        <button data-k="vec"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
         <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
         <button data-k="cs" class="on"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
-        <button data-k="cslab" class="on">Pathway names</button>
+        <button data-k="cslab">Pathway names</button>
         <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
         <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
         <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
@@ -258,7 +258,7 @@
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
         <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
-        <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. Pathway names turns their names on or off.</li>
+        <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. Pathway names turns their names on or off; it starts off, and so does the heart vector arrow.</li>
       </ul></details>
     </section>
 
@@ -374,7 +374,7 @@
   let paperJob = 0;
   let csSegs = null;
   // what the heart picture draws (display only, never changes the heart)
-  const show = { front: true, repol: true, vec: true, loop: true, cs: true, cslab: true, scar: true, inj: true, pacer: true, ves: true, labels: true };
+  const show = { front: true, repol: true, vec: false, loop: true, cs: true, cslab: false, scar: true, inj: true, pacer: true, ves: true, labels: true };
   // which parts of the ECG the monitor draws
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
