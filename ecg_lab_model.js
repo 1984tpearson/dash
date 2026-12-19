@@ -861,6 +861,16 @@
   const PACE_AV = 160;       // DDD: paced AV delay, ms
   const RAA_PT = [-6.0, 3.6, 2.6];   // right atrial appendage (pacing lead)
   const AP_DIR = norm([1, 0.1, -0.15]);   // WPW pathway: the most left-lateral point of the mitral ring
+  // WPW: where the accessory pathway crosses the valve ring. A left free wall
+  // pathway is much the commonest, then posteroseptal, then the right free
+  // wall, with anteroseptal rare. dir points from the middle of the heart out
+  // towards the site; side says which ring, mitral (left) or tricuspid (right).
+  const AP_SITES = [
+    { name: 'left free wall', p: 0.50, side: 'l', dir: [1, 0.1, -0.15] },
+    { name: 'posteroseptal', p: 0.25, side: 'l', dir: [-0.3, 0.05, -0.95] },
+    { name: 'right free wall', p: 0.18, side: 'r', dir: [-1, 0.05, 0.25] },
+    { name: 'anteroseptal', p: 0.07, side: 'r', dir: [-0.35, 0.1, 0.95] },
+  ];
   const SPIKE_MV = 1.6;      // pacing spike, tallest lead, mV
   // condition settings (multipliers on the cells' own settings; tuned on this heart)
   const HK0 = { slowV: 1.9, slowA: 1.4, ampA: 0.35, apd: 0.72, grad: 3.0, et: 1.3 };
@@ -1183,17 +1193,35 @@
     // DDD: the ventricular lead paces a set time after each atrial beat
     // (paced or sensed) unless the ventricles get there first
     if (rhythm === 'ddd') addPM(rvApex, Infinity, { next: Infinity, trig: raa, delay: PACE_AV, spike: true });
-    // WPW: an accessory pathway joining the left atrium to the left
-    // ventricle across the mitral ring, left laterally. It conducts with no
-    // AV-nodal delay, so the ventricles start early (short PR) from there and
-    // the wave creeps through ordinary muscle (the slurred delta wave) until
-    // the normal wave arrives through the His-Purkinje system.
-    let apA = -1, apV = -1;
+    // WPW: an accessory pathway joining an atrium to a ventricle across one of
+    // the valve rings. It conducts with no AV-nodal delay, so the ventricles
+    // start early (short PR) from there and the wave creeps through ordinary
+    // muscle (the slurred delta wave) until the normal wave arrives through
+    // the His-Purkinje system. Where it crosses decides the delta wave's
+    // pattern across the leads, so each person gets their own site: the
+    // reference heart keeps the left free wall, and a seed picks one of the
+    // four, turned a little way around the ring either side.
+    let apA = -1, apV = -1, apSite = 'left free wall';
     if (rhythm === 'wpw') {
+      let dir = AP_DIR, side = 'l';
+      if (pt && pt.seed) {
+        const u = rnd(pt.seed, 108);
+        let acc = 0;
+        for (const st of AP_SITES) { acc += st.p; if (u < acc || st === AP_SITES[AP_SITES.length - 1]) { dir = st.dir; side = st.side; apSite = st.name; break; } }
+        const a = spread(pt.seed, 109, 0.42);    // turn around the ring, radians
+        const c = Math.cos(a), sn = Math.sin(a);
+        dir = [dir[0] * c + dir[2] * sn, dir[1] + spread(pt.seed, 110, 0.1), -dir[0] * sn + dir[2] * c];
+      }
+      dir = norm(dir);
+      const onSide = side === 'r' ? (t => A.isRV[t] || A.rvSeptal[t]) : (t => !A.isRV[t]);
       let bs = -1e9;
-      for (let t = 0; t < N; t++) if (comp[t] === 2 && !A.isRV[t] && A.sN[t] < 0.12 && A.tf[t] > 0.5) { const s2 = dot(A.pos[t], AP_DIR); if (s2 > bs) { bs = s2; apV = t; } }
+      for (let t = 0; t < N; t++) if (comp[t] === 2 && onSide(t) && A.sN[t] < 0.12 && A.tf[t] > 0.5) { const s2 = dot(A.pos[t], dir); if (s2 > bs) { bs = s2; apV = t; } }
+      // the strand crosses the groove at a slant, so the atrial end sits a
+      // little way around the ring from the ventricular end
+      const tan = norm(cross([0, 1, 0], dir));
+      const aim = add(A.pos[apV], mul(tan, pt && pt.seed ? spread(pt.seed, 111, 0.9) : 0));
       let bd = 1e9;
-      for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], A.pos[apV])); if (d < bd) { bd = d; apA = t; } }
+      for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], aim)); if (d < bd) { bd = d; apA = t; } }
     }
     if (atrFib) {
       // several sites (the pulmonary veins, the left atrial appendage, the
@@ -1552,7 +1580,7 @@
       poke, pacer,
       rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG, patient: pt, elec,
       // WPW: where the accessory pathway runs, for the picture
-      ap: apA >= 0 ? { a: apA, v: apV, delay: AP_DELAY } : null,
+      ap: apA >= 0 ? { a: apA, v: apV, delay: AP_DELAY, site: apSite } : null,
       get simT() { return simT; }, get outT() { return outT; },
     };
   }

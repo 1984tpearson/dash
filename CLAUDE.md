@@ -1988,7 +1988,19 @@ so their docs can't be fetched from there. Paste the model's
   conduction pathways". The `wpw` rhythm adds a left-sided accessory pathway
   from the left atrium to the base of the left ventricle, which misses the AV
   node, so the short PR and delta wave come out of the anatomy (PR 86 ms,
-  QRS 112 ms, positive V1, the old "Type A").
+  QRS 112 ms, positive V1, the old "Type A"). The pathway is drawn on the
+  conduction view in violet, lighting up as it conducts, labelled with where
+  it crosses. Where it crosses now varies by seed (Tim, 19 Dec 2026: "Yes,
+  vary it by seed"): `AP_SITES` in `ecg_lab_model.js` holds left free wall
+  0.50, posteroseptal 0.25, right free wall 0.18, anteroseptal 0.07, each a
+  direction out to the valve ring, turned up to about 24 degrees around the
+  ring per seed, with the atrial end offset along the ring so the strand
+  crosses at a slant. The reference heart (no patient, or seed 0) keeps the
+  left free wall pathway, so the reviewed WPW is unchanged. Measured on 120
+  seeds the patterns come out right: left free wall positive V1 with a right
+  axis, right free wall negative V1, posteroseptal negative inferior leads
+  with a superior axis, anteroseptal negative V1 with positive inferior leads.
+  Multiple pathways (about 1 in 10 people) are not built.
 - **ECG Lab: the cell model was removed (Tim, 19 Dec 2026).** His words: "lets
   get rid of the cell model idea, thats a dead end i think, we can come back to
   it later if we want but it causes lag, doesnt work well and i dont see much
