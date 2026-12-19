@@ -2061,6 +2061,23 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: the ectopic patterns get their own entries (Tim, 19 Dec 2026).
+  DONE.** His words: "as is its not intuitive to find where bigemini etc is as
+  its hidden in the pvc rythm settings", then "Build both". `RHYTHMS` has a
+  new Ectopy group holding Sinus with PVCs, Bigeminy, Trigeminy, Couplets and
+  R on T. The four new ones are the PVC rhythm with its settings already made,
+  through an `ECTOPY` table in `makeEngine` (bigem every 2, trigem every 3,
+  couplet 'occ' with pair, ront 'occ' with coupling `RONT_GAP` 350 ms so the
+  beat lands while the T wave is still going). A scene can still override any
+  of it, and Sinus with PVCs keeps the How often control for custom work, so
+  the named four carry no second control of their own.
+  Couplets needed one new thing in the engine: a coupled pacemaker with
+  `pair` goes again once, `PAIR_GAP` (340 ms) after itself. 430 ms was tried
+  first and the second beat was blocked by the next sinus beat.
+- **ECG Lab: pathway names and the heart vector start off (Tim, 19 Dec
+  2026). DONE.** His words: "pathway names and heart vector (on the heart
+  model) need to be off by default". `show.vec` and `show.cslab` start false
+  and their buttons start without `on`.
 - **ECG Lab: dashed lines on paced beats (Tim, 19 Dec 2026). DONE.** His
   words: "can we give paced rhythms dashed vertical lines like some monitors
   do?". The engine keeps `paceLog`, the time of every pacing spike it puts

@@ -247,7 +247,7 @@
         <span>Loop: <i class="sw" style="background:#7ee081"></i>P <i class="sw" style="background:#4fc3f7"></i>QRS <i class="sw" style="background:#be5aff"></i>T</span>
       </div>
       <details class="howto"><summary>How to use the heart</summary><ul>
-        <li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through slow, fast and narrow, wide, arrest and paced. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
+        <li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through ectopy, slow, fast and narrow, wide, arrest and paced. Bigeminy, trigeminy, couplets and R on T each sit in the list in their own right; Sinus with PVCs is the one to pick when you want to set the pattern and the coupling yourself. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
         <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
         <li><b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
         <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
@@ -333,7 +333,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=30"></script>
+<script src="ecg_lab_model.js?v=31"></script>
 <script>
 (function () {
   'use strict';
@@ -343,7 +343,7 @@
 
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   // rhythms where the slider sets the sinus rate
-  const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'chb', 'wpw', 'junct', 'aivr',
+  const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'bigem', 'trigem', 'couplet', 'ront', 'chb', 'wpw', 'junct', 'aivr',
     'tdp', 'aai', 'vvi', 'ddd', 'sarrh', 'spause', 'avb2', 'agonal'];
   // rhythms whose rate slider is not the sinus rate
   const RATE_LBL = { chb: 'Atrial (sinus) rate', junct: 'Junctional rate', aivr: 'Ventricular focus rate',
@@ -1297,7 +1297,9 @@
   // search, because the list is long: type "brug" and Brugada comes up.
   // Each rhythm carries a few words you might search for as well as its name.
   const FIND_WORDS = {
-    nsr: 'normal regular', pvc: 'ectopic ectopics bigeminy trigeminy premature',
+    nsr: 'normal regular', pvc: 'ectopic ectopics premature pattern how often',
+    bigem: 'ectopic premature every other alternating pvc', trigem: 'ectopic premature every third pvc',
+    couplet: 'ectopic premature pair two in a row pvc doublet', ront: 'ectopic premature early vulnerable t wave pvc',
     sbrady: 'slow brady', avb1: 'first degree block long pr', wenck: 'wenckebach second degree block',
     mobitz2: 'second degree block dropped', avb2: 'two to one high grade block dropped',
     sarrh: 'sinus arrhythmia breathing variation normal child', spause: 'pause arrest sinus node sick escape',

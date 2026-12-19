@@ -846,7 +846,11 @@
   // plus how it starts. Nothing here shapes a wave.
   const RHYTHMS = {
     nsr: { name: 'Sinus rhythm' },
-    pvc: { name: 'Sinus with PVCs' },
+    pvc: { name: 'Sinus with PVCs', group: 'Ectopy' },
+    bigem: { name: 'Bigeminy', group: 'Ectopy' },
+    trigem: { name: 'Trigeminy', group: 'Ectopy' },
+    couplet: { name: 'Couplets', group: 'Ectopy' },
+    ront: { name: 'R on T', group: 'Ectopy' },
     sbrady: { name: 'Sinus bradycardia', rate: 45, group: 'Slow' },
     avb1: { name: '1st degree AV block', group: 'Slow' },
     wenck: { name: '2nd degree, Mobitz I (Wenckebach)', group: 'Slow' },
@@ -892,6 +896,8 @@
   // underlying sinus rate (/min) for rhythms whose own rate is set elsewhere
   const SA_UNDER = { aivr: 50, aai: 45, vvi: 80, ddd: 50 };
   const AP_DELAY = 15;       // WPW: atrial to ventricular end of the accessory pathway, ms
+  const RONT_GAP = 350;      // R on T: the ectopic comes this soon, while the T wave is still going
+  const PAIR_GAP = 340;      // couplets: the second of the pair, after the first
   const PACE_AV = 160;       // DDD: paced AV delay, ms
   const RAA_PT = [-6.0, 3.6, 2.6];   // right atrial appendage (pacing lead)
   const AP_DIR = norm([1, 0.1, -0.15]);   // WPW pathway: the most left-lateral point of the mitral ring
@@ -949,6 +955,11 @@
     // rhythm still works: it becomes sinus with that condition.
     let cnd = sc.condition && sc.condition !== 'none' ? sc.condition : null;
     if (CONDITIONS[rhythm] && rhythm !== 'none') { cnd = rhythm; rhythm = 'nsr'; }
+    // the named ectopic patterns are sinus with PVCs, with the settings the
+    // name stands for already made: how often, and how early
+    const ECTOPY = { bigem: { every: 2 }, trigem: { every: 3 }, couplet: { every: 'occ', pair: true }, ront: { every: 'occ', coupling: RONT_GAP } };
+    let ectopy = null;
+    if (ECTOPY[rhythm]) { ectopy = ECTOPY[rhythm]; rhythm = 'pvc'; }
     const R = RHYTHMS[rhythm] || RHYTHMS.nsr;
     const rate = sc.rate || R.rate || 75;
     // the patient: who this heart belongs to (see makePatient)
@@ -959,7 +970,9 @@
     const fault = sc.fault || 'none';                                         // pacing: none, capture (no capture), sense (no sensing), over (oversensing)
     const BREATH = 4000;                                                      // one breath, ms: sinus arrhythmia follows it
     const escRate = sc.escape || 42;                                           // complete heart block: escape rate
-    const pvcEvery = sc.every == null || sc.every === 'occ' ? 'occ' : Math.max(2, Math.round(sc.every));   // PVC after every nth beat (2 = bigeminy), or 'occ' now and then
+    const every0 = sc.every == null && ectopy ? ectopy.every : sc.every;
+    const pvcEvery = every0 == null || every0 === 'occ' ? 'occ' : Math.max(2, Math.round(every0));   // PVC after every nth beat (2 = bigeminy), or 'occ' now and then
+    const pvcPair = !!(ectopy && ectopy.pair);                                 // couplets: a second PVC straight after the first
     // Within one rhythm, no two patients are the same: where a focus sits,
     // how fast a circuit runs, how coarse the fibrillation is. Anything the
     // scenario sets by hand stands; the rest comes from this patient's seed.
@@ -972,7 +985,7 @@
     const tdpRate = TDP_RATE * vary(8, 0.08);                                 // torsades: how fast the travelling source fires
     const pvtRate = PVT_RATE * vary(10, 0.12);                                // polymorphic VT: how often it breaks out
     const vfCoarse = sc.vfCoarse == null ? 0.6 * vary(5, 0.35) : sc.vfCoarse;  // VF: 1 = coarse .. 0 = fine
-    const pvcEarly = sc.coupling || 400 * vary(6, 0.15);                       // PVC: how early it comes after the sinus beat
+    const pvcEarly = sc.coupling || (ectopy && ectopy.coupling ? ectopy.coupling * vary(6, 0.06) : 400 * vary(6, 0.15));   // PVC: how early it comes after the sinus beat
     const focusPick = pt ? rnd(pt.seed, 107) : 0.5;                            // which spot a ventricular focus sits in
     const vfAtria = sc.vfAtria || 'sinus';                                     // VF: atria in sinus rhythm, or 'af' fibrillating too
 
@@ -1297,7 +1310,7 @@
       // a ventricular focus that fires early after a sinus beat: every nth
       // beat, or now and then at random
       const f = focus(t => -Math.abs(A.sN[t] - (0.55 + 0.35 * focusPick)) * 3 - Math.abs(A.tf[t] - 0.5) + (A.pos[t][0] > 1.5 ? 1 : 0) - Math.abs(A.pos[t][2] + 1.5) * 0.5);
-      pms.push({ node: f, coupled: true, coupling: pvcEarly, every: pvcEvery, count: 0, next: Infinity });
+      pms.push({ node: f, coupled: true, coupling: pvcEarly, every: pvcEvery, pair: pvcPair, pairGap: PAIR_GAP * vary(7, 0.08), count: 0, next: Infinity });
     }
     if (rhythm === 'vt') {
       // automatic focus in the inferolateral left ventricle (170/min unless set)
@@ -1716,7 +1729,13 @@
         if (which === 2) { doKick(kicks.splice(kI, 1)[0]); continue; }
         if (which === 1) {
           const p = pms[pmI];
-          if (p.coupled) { p.next = Infinity; p.lastFire = tn; fire(p.node, tn); continue; }
+          if (p.coupled) {
+            p.next = Infinity; p.lastFire = tn; fire(p.node, tn);
+            // couplets: the focus goes again once, straight after itself
+            if (p.pair && !p.inPair) { p.inPair = true; p.next = tn + p.pairGap; }
+            else if (p.pair) { p.inPair = false; p.next = Infinity; }
+            continue;
+          }
           let iv = p.interval;
           if (p.jitter) iv += (hash01(Math.floor(tn) * 31 + p.node) - 0.5) * 2 * p.jitter;
           // sinus arrhythmia: the rate rises and falls with the breath
