@@ -248,6 +248,7 @@
       </div>
       <details class="howto"><summary>How to use the heart</summary><ul>
         <li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through slow, fast and narrow, wide, arrest and paced. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
+        <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
         <li><b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
         <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
         <li><b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. Tap a tool again to put it down.</li>
@@ -331,7 +332,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=22"></script>
+<script src="ecg_lab_model.js?v=23"></script>
 <script>
 (function () {
   'use strict';
@@ -342,13 +343,19 @@
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   // rhythms where the slider sets the sinus rate
   const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'chb', 'wpw', 'junct', 'aivr',
-    'tdp', 'aai', 'vvi', 'ddd'];
+    'tdp', 'aai', 'vvi', 'ddd', 'sarrh', 'spause', 'avb2', 'agonal'];
   // rhythms whose rate slider is not the sinus rate
   const RATE_LBL = { chb: 'Atrial (sinus) rate', junct: 'Junctional rate', aivr: 'Ventricular focus rate',
-    aai: 'Paced rate', vvi: 'Paced rate', ddd: 'Paced rate' };
+    aai: 'Paced rate', vvi: 'Paced rate', ddd: 'Paced rate', agonal: 'Rate', avb2: 'Atrial (sinus) rate' };
   // the second control each rhythm gets, for whatever sets its rate
   const XCTL = {
     mobitz2: { label: 'AV conduction', key: 'ratio', opts: [[2, '2:1'], [3, '3:2'], [4, '4:3']], def: 4 },
+    avb2: { label: 'How many get through', key: 'ratio', opts: [[2, '2:1'], [3, '3:1 (high grade)'], [4, '4:1 (high grade)']], def: 2 },
+    sarrh: { label: 'How much it swings', key: 'swing', min: 5, max: 40, step: 1, def: 22, fmt: v => v + '%' },
+    spause: { label: 'How often it pauses', key: 'pauseOdds', min: 4, max: 40, step: 2, def: 12, fmt: v => 'about 1 beat in ' + Math.round(100 / v) },
+    aai: { label: 'Pacemaker', key: 'fault', opts: [['none', 'Working'], ['capture', 'Failure to capture'], ['sense', 'Failure to sense'], ['over', 'Oversensing']], def: 'none' },
+    vvi: { label: 'Pacemaker', key: 'fault', opts: [['none', 'Working'], ['capture', 'Failure to capture'], ['sense', 'Failure to sense'], ['over', 'Oversensing']], def: 'none' },
+    ddd: { label: 'Pacemaker', key: 'fault', opts: [['none', 'Working'], ['capture', 'Failure to capture'], ['sense', 'Failure to sense'], ['over', 'Oversensing']], def: 'none' },
     chb: { label: 'Escape rate', key: 'escape', min: 20, max: 60, step: 2, def: 42, fmt: v => v + ' /min ' + (v >= 40 ? '(junctional)' : '(ventricular)') },
     pvc: { label: 'How often', key: 'every', opts: [['occ', 'Now and then'], [2, 'Every 2nd beat (bigeminy)'], [3, 'Every 3rd beat (trigeminy)'], [4, 'Every 4th beat'], [8, 'Every 8th beat']], def: 'occ' },
     svt: { label: 'Circuit rate', key: 'svtRate', min: 150, max: 230, step: 5, def: 190, fmt: v => v + ' /min' },
@@ -498,7 +505,7 @@
     const x = XCTL[sc.rhythm];
     if (x) {
       if (x.opts) { const v = $('xSel').value; sc[x.key] = isNaN(+v) ? v : +v; }
-      else sc[x.key] = x.key === 'vfCoarse' ? +$('xRange').value / 100 : +$('xRange').value;
+      else sc[x.key] = ['vfCoarse', 'swing', 'pauseOdds'].indexOf(x.key) >= 0 ? +$('xRange').value / 100 : +$('xRange').value;
     }
     return sc;
   }
@@ -1257,7 +1264,9 @@
   const FIND_WORDS = {
     nsr: 'normal regular', pvc: 'ectopic ectopics bigeminy trigeminy premature',
     sbrady: 'slow brady', avb1: 'first degree block long pr', wenck: 'wenckebach second degree block',
-    mobitz2: 'second degree block dropped', chb: 'third degree complete block dissociation',
+    mobitz2: 'second degree block dropped', avb2: 'two to one high grade block dropped',
+    sarrh: 'sinus arrhythmia breathing variation normal child', spause: 'pause arrest sinus node sick escape',
+    agonal: 'dying arrest terminal slow wide', chb: 'third degree complete block dissociation',
     junct: 'nodal escape', aivr: 'slow vt escape rosc', stach: 'fast tachy',
     svt: 'avnrt narrow complex tachycardia', aflut: 'flutter sawtooth', af: 'irregular fibrillation',
     vt: 'broad wide monomorphic', tdp: 'torsade polymorphic twisting long qt',

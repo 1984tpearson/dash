@@ -2032,6 +2032,19 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: missing rhythms, batch 1 (Tim, 19 Dec 2026). DONE.** Agonal
+  rhythm (`agonal`, one slow deep ventricular focus, no atrial activity, broad
+  low complexes, rate control from 6/min up), 2:1 and high-grade AV block
+  (`avb2`, only every nth impulse gets through the His, 2:1, 3:1 or 4:1; at
+  3:1 and worse the junctional escape usually takes over, which is what
+  happens in real life), sinus arrhythmia (`sarrh`, the sinus interval rises
+  and falls with a 4 s breath, swing adjustable and varied by seed), sinus
+  pause and arrest (`spause`, the sinus node misses a beat now and then; two
+  in a row leave a gap long enough for an escape beat), and the three
+  pacemaker faults as a control on AAI, VVI and DDD: failure to capture (spike
+  with nothing after it), failure to sense (shown on a heart whose own
+  conduction works, so the AV node is left alive and the beats compete) and
+  oversensing (the box holds its beat, leaving pauses).
 - **ECG Lab: the rest of the missing rhythms (Tim, 19 Dec 2026, to-do,
   started after the picker).** His words: "Start them after". The list of 24
   gaps is in the thread; build them in batches, each into its type group,

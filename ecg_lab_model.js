@@ -840,7 +840,10 @@
     avb1: { name: '1st degree AV block', group: 'Slow' },
     wenck: { name: '2nd degree, Mobitz I (Wenckebach)', group: 'Slow' },
     mobitz2: { name: '2nd degree, Mobitz II', group: 'Slow' },
+    avb2: { name: '2:1 or high-grade AV block', group: 'Slow' },
     chb: { name: 'Complete heart block', group: 'Slow' },
+    sarrh: { name: 'Sinus arrhythmia', rate: 70, group: 'Slow' },
+    spause: { name: 'Sinus pause and arrest', rate: 65, group: 'Slow' },
     junct: { name: 'Junctional rhythm', rate: 50, group: 'Slow' },
     aivr: { name: 'Idioventricular rhythm (AIVR)', rate: 65, group: 'Slow' },
     stach: { name: 'Sinus tachycardia', rate: 130, group: 'Fast, narrow' },
@@ -851,6 +854,7 @@
     tdp: { name: 'Torsades de pointes', rate: 60, group: 'Wide' },
     wpw: { name: 'WPW (pre-excitation)', group: 'Wide' },
     vf: { name: 'Ventricular fibrillation', group: 'Arrest' },
+    agonal: { name: 'Agonal rhythm', rate: 18, group: 'Arrest' },
     asys: { name: 'Asystole', group: 'Arrest' },
     aai: { name: 'Atrial pacing (AAI)', rate: 70, group: 'Paced' },
     vvi: { name: 'Ventricular pacing (VVI)', rate: 70, group: 'Paced' },
@@ -921,6 +925,8 @@
     // how far a muscle cell must have recovered before a stimulus can fire it
     // rate controls (each rhythm uses the one that fits how its rate is set)
     const mzRatio = Math.max(2, Math.min(6, Math.round(sc.ratio || 4)));      // Mobitz II: every nth impulse fails (2 = 2:1, 4 = 4:3)
+    const fault = sc.fault || 'none';                                         // pacing: none, capture (no capture), sense (no sensing), over (oversensing)
+    const BREATH = 4000;                                                      // one breath, ms: sinus arrhythmia follows it
     const escRate = sc.escape || 42;                                           // complete heart block: escape rate
     const pvcEvery = sc.every == null || sc.every === 'occ' ? 'occ' : Math.max(2, Math.round(sc.every));   // PVC after every nth beat (2 = bigeminy), or 'occ' now and then
     // Within one rhythm, no two patients are the same: where a focus sits,
@@ -1028,7 +1034,10 @@
       avD1[v] = 200; avTau[v] = 150; avExtra[v] = 40; erpX[v] = 105;
       apdF[v] = (C - 205) / KIND[K_AVN].apd;
     }
-    if (rhythm === 'chb' || rhythm === 'vvi' || rhythm === 'ddd') { A.AVN.forEach(v => { dead[v] = 1; }); }
+    // the paced hearts have block below the atria, which is why they were
+    // paced. A box that can't see the patient's own beats is shown on a heart
+    // whose own conduction is working, so its beats and the spikes compete.
+    if (rhythm === 'chb' || ((rhythm === 'vvi' || rhythm === 'ddd') && fault !== 'sense')) { A.AVN.forEach(v => { dead[v] = 1; }); }
     if (rhythm === 'svt') {
       // dual AV-nodal pathways: the fast one recovers slowly, the slow one quickly
       apdF[A.AVN[0]] = 1.25; apdF[A.AVN[1]] = 1.25; apdF[A.SP[0]] = 0.6; apdF[A.SP[1]] = 0.6;
@@ -1167,12 +1176,20 @@
     // is reached by a wave from elsewhere (as real pacemaker cells are)
     const pms = [];
     const addPM = (node, interval, opts) => { const p = Object.assign({ node, interval, next: 0, jitter: 0 }, opts || {}); pms.push(p); return p; };
-    if (rhythm !== 'asys' && rhythm !== 'quiet' && rhythm !== 'junct' && !(rhythm === 'vf' && vfAtria === 'af')) addPM(A.sa, 60000 / (SA_UNDER[rhythm] || rate), { next: 20, reset: true });
+    // the sinus node. In sinus arrhythmia its rate rises and falls with the
+    // breath; in sinus pause it simply misses a beat now and then, and if the
+    // gap runs long enough the junction below escapes on its own.
+    if (rhythm !== 'asys' && rhythm !== 'quiet' && rhythm !== 'junct' && rhythm !== 'agonal' && !(rhythm === 'vf' && vfAtria === 'af')) {
+      const o = { next: 20, reset: true };
+      if (rhythm === 'sarrh') o.breathe = sc.swing == null ? 0.22 * vary(9, 0.25) : sc.swing;
+      if (rhythm === 'spause') o.skipP = sc.pauseOdds == null ? 0.12 : sc.pauseOdds;
+      addPM(A.sa, 60000 / (SA_UNDER[rhythm] || rate), o);
+    }
     // junctional escape (His) and ventricular escape (Purkinje): slow, and
     // overdriven by any faster rhythm. A suppressed escape pacemaker needs a
     // while to warm up (overdrive suppression), so its first beat after being
     // reset comes later than its steady rate.
-    if (rhythm !== 'asys' && rhythm !== 'quiet') {
+    if (rhythm !== 'asys' && rhythm !== 'quiet' && rhythm !== 'agonal') {
       // in complete heart block the escape rate can be chosen: 40 and over is
       // taken as a junctional escape, under 40 as a ventricular one
       const jR = rhythm === 'chb' ? (escRate >= 40 ? escRate : 0) : rhythm === 'junct' ? rate : 42;
@@ -1198,6 +1215,14 @@
       addPM(f, 60000 / vtRate, { next: 400 });
       // an automatic focus fires as soon as its own cells can
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+    }
+    if (rhythm === 'agonal') {
+      // a dying heart: nothing above the ventricles is firing, and one slow
+      // focus deep in the muscle sends a broad, low complex every few seconds
+      const f = focus(t => -Math.abs(A.sN[t] - 0.75) * 2 - Math.abs(A.tf[t] - 0.5) - Math.abs(A.pos[t][0] + 0.5) * 0.2);
+      addPM(f, 60000 / Math.max(6, rate), { next: 500 });
+      thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+      for (let t = 0; t < N; t++) if (comp[t] === 2) { slow[t] *= 1.5; amp[t] *= 0.55; apdF[t] *= 1.1; }
     }
     // torsades: a ring of places around the ventricles. Each beat of a run
     // starts at the next one along, so the heart's vector sweeps round and the
@@ -1237,11 +1262,16 @@
     // it) and paces with a spike when nothing has come in time.
     const raa = (() => { let b = -1, bd = 1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], RAA_PT)); if (d < bd) { bd = d; b = t; } } return b; })();
     const rvApex = (() => { let b = -1, bs = -1e9; for (let t = 0; t < N; t++) if (A.rvEndo[t] && !dead[t] && A.sN[t] > bs) { bs = A.sN[t]; b = t; } return b; })();
-    if (rhythm === 'aai' || rhythm === 'ddd') addPM(raa, 60000 / rate, { next: 300, reset: true, spike: true });
-    if (rhythm === 'vvi') addPM(rvApex, 60000 / rate, { next: 500, reset: true, spike: true });
+    // what can go wrong with a pacemaker: the spike lands but the chamber
+    // doesn't follow (no capture), the box can't see the patient's own beats
+    // so it paces on top of them (no sensing), or it sees noise as beats and
+    // holds its own, leaving pauses (oversensing)
+    const PF = { noCapture: fault === 'capture', reset: fault !== 'sense', skipP: fault === 'over' ? 0.45 : 0 };
+    if (rhythm === 'aai' || rhythm === 'ddd') addPM(raa, 60000 / rate, Object.assign({ next: 300, spike: true }, PF));
+    if (rhythm === 'vvi') addPM(rvApex, 60000 / rate, Object.assign({ next: 500, spike: true }, PF));
     // DDD: the ventricular lead paces a set time after each atrial beat
     // (paced or sensed) unless the ventricles get there first
-    if (rhythm === 'ddd') addPM(rvApex, Infinity, { next: Infinity, trig: raa, delay: PACE_AV, spike: true });
+    if (rhythm === 'ddd') addPM(rvApex, Infinity, Object.assign({ next: Infinity, trig: raa, delay: PACE_AV, spike: true }, PF, { reset: fault !== 'sense' }));
     // WPW: an accessory pathway joining an atrium to a ventricle across one of
     // the valve rings. It conducts with no AV-nodal delay, so the ventricles
     // start early (short PR) from there and the wave creeps through ordinary
@@ -1416,8 +1446,10 @@
       if (dead[i] || t < refEnd[i]) return false;
       const k = kind[i], P = KIND[k];
       let DI = t - lastRep[i]; if (DI < 0) DI = 0;
-      // Mobitz II: the diseased His bundle fails to conduct every fourth time
+      // Mobitz II: the diseased His bundle fails every nth time (4 = 4:3).
+      // 2:1 and high-grade block: only every nth impulse gets through.
       if (rhythm === 'mobitz2' && i === A.HIS) { hisCount++; if (hisCount % mzRatio === 0) { refEnd[i] = t + 50; pend[i] = Infinity; return false; } }
+      if (rhythm === 'avb2' && i === A.HIS) { hisCount++; if (hisCount % mzRatio !== 0) { refEnd[i] = t + 50; pend[i] = Infinity; return false; } }
       let apd = P.apd * apdF[i] * (1 - P.a * restA[i] * Math.exp(-DI / (P.tau * tauF[i])));
       if (k === K_VEN) {
         if (t - lastVentFire > 120) waveStart = t;
@@ -1553,9 +1585,14 @@
           if (p.coupled) { p.next = Infinity; p.lastFire = tn; fire(p.node, tn); continue; }
           let iv = p.interval;
           if (p.jitter) iv += (hash01(Math.floor(tn) * 31 + p.node) - 0.5) * 2 * p.jitter;
+          // sinus arrhythmia: the rate rises and falls with the breath
+          if (p.breathe) iv *= 1 + p.breathe * Math.sin(2 * Math.PI * tn / BREATH);
           p.next = tn + iv;
           p.lastSelf = tn;
+          // a sinus pause, or a pacemaker that sees noise and holds its beat
+          if (p.skipP && hash01(Math.floor(tn) * 17 + 3 + p.node) < p.skipP) continue;
           if (p.spike) addSpike(p.node, tn);
+          if (p.noCapture) continue;          // the spike lands but nothing follows it
           p.self = true; fire(p.node, tn); p.self = false;
           continue;
         }
