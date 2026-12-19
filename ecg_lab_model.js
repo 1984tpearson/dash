@@ -751,6 +751,19 @@
       if (c > 0.35 && sN > 0.15) return c > 0.6 ? 2 : 1;
       return 0;
     }
+    if (which === 'lateral') {
+      // circumflex: the left free wall, facing the patient's left and a little forward
+      const c = dot(rd, perpTo([1, 0.15, 0.35], AX));
+      if (c > 0.4 && sN < 0.9) return c > 0.65 ? 2 : 1;
+      return 0;
+    }
+    if (which === 'posterior') {
+      // the back of the left ventricle, below and behind: seen only as a
+      // mirror image in V1 to V3
+      const c = dot(rd, perpTo([0.5, -0.4, -1], AX));
+      if (c > 0.45 && sN < 0.85) return c > 0.68 ? 2 : 1;
+      return 0;
+    }
     return 0;
   }
 
@@ -761,19 +774,47 @@
     nsr: { name: 'Sinus rhythm' },
     sbrady: { name: 'Sinus bradycardia', rate: 45 },
     stach: { name: 'Sinus tachycardia', rate: 130 },
+    junct: { name: 'Junctional rhythm', rate: 50 },
     avb1: { name: '1st degree AV block' },
     wenck: { name: '2nd degree, Mobitz I (Wenckebach)' },
     mobitz2: { name: '2nd degree, Mobitz II' },
     chb: { name: 'Complete heart block' },
     pvc: { name: 'Sinus with PVCs' },
     svt: { name: 'SVT (AV nodal re-entry)' },
+    wpw: { name: 'WPW (pre-excitation)' },
     aflut: { name: 'Atrial flutter' },
     af: { name: 'Atrial fibrillation' },
+    aivr: { name: 'Idioventricular rhythm (AIVR)', rate: 65 },
     vt: { name: 'Ventricular tachycardia' },
     vf: { name: 'Ventricular fibrillation' },
     asys: { name: 'Asystole' },
+    aai: { name: 'Atrial pacing (AAI)', rate: 70, group: 'Paced' },
+    vvi: { name: 'Ventricular pacing (VVI)', rate: 70, group: 'Paced' },
+    ddd: { name: 'AV sequential pacing (DDD)', rate: 70, group: 'Paced' },
+    hyperk: { name: 'Hyperkalaemia', rate: 70, group: 'Conditions' },
+    hypok: { name: 'Hypokalaemia', rate: 72, group: 'Conditions' },
+    longqt: { name: 'Prolonged QT', rate: 65, group: 'Conditions' },
+    peri: { name: 'Pericarditis', rate: 90, group: 'Conditions' },
+    nstemi: { name: 'NSTEMI (subendocardial ischaemia)', rate: 85, group: 'Conditions' },
+    pe: { name: 'Pulmonary embolism', rate: 110, group: 'Conditions' },
+    brugada: { name: 'Brugada (type 1)', rate: 72, group: 'Conditions' },
     quiet: { name: 'Quiet heart (tap to stimulate)' },
   };
+  // underlying sinus rate (/min) for rhythms whose own rate is set elsewhere
+  const SA_UNDER = { aivr: 50, aai: 45, vvi: 80, ddd: 50 };
+  const AP_DELAY = 15;       // WPW: atrial to ventricular end of the accessory pathway, ms
+  const PACE_AV = 160;       // DDD: paced AV delay, ms
+  const RAA_PT = [-6.0, 3.6, 2.6];   // right atrial appendage (pacing lead)
+  const AP_DIR = norm([1, 0.1, -0.15]);   // WPW pathway: the most left-lateral point of the mitral ring
+  const SPIKE_MV = 1.6;      // pacing spike, tallest lead, mV
+  // condition settings (multipliers on the cells' own settings; tuned on this heart)
+  const HK0 = { slowV: 1.9, slowA: 1.4, ampA: 0.35, apd: 0.72, grad: 3.0, et: 1.3 };
+  const HOK0 = { apd: 1.08, grad: 0.15, endoTf: 0.25, endo: 1.15, et: 0.35 };
+  const LQT = 1.55;
+  const PERI = { tf: 0.7, ampV: 0.75, atrY: 3.0, ampA: 0.6 };
+  const NST = { tf: 0.4, amp: 0.88, apd: 0.92 };
+  const PE = { rb: 2.2, apdRV: 1.15 };
+  const BRU = { tf: 0.5, sN: 0.45, z: 1.0, amp: 0.7, apd: 1.4 };
 
   // rate-control calibrations (measured on this heart; see the notes)
   const FLUT_ERP = { 2: 0, 3: 275, 4: 480 };            // extra AV-nodal refractory time, ms
@@ -797,7 +838,7 @@
     // rate controls (each rhythm uses the one that fits how its rate is set)
     const mzRatio = Math.max(2, Math.min(6, Math.round(sc.ratio || 4)));      // Mobitz II: every nth impulse fails (2 = 2:1, 4 = 4:3)
     const escRate = sc.escape || 42;                                           // complete heart block: escape rate
-    const pvcEvery = Math.max(2, Math.round(sc.every || 3));                   // PVC after every nth beat (2 = bigeminy)
+    const pvcEvery = sc.every == null || sc.every === 'occ' ? 'occ' : Math.max(2, Math.round(sc.every));   // PVC after every nth beat (2 = bigeminy), or 'occ' now and then
     const svtRate = sc.svtRate || 190;                                         // SVT circuit rate
     const vtRate = sc.vtRate || 170;                                           // VT focus rate
     const flutRatio = sc.flutRatio || 2;                                       // flutter AV conduction: 2, 3, 4 or 'var'
@@ -882,7 +923,7 @@
       avD1[v] = 200; avTau[v] = 150; avExtra[v] = 40; erpX[v] = 105;
       apdF[v] = (C - 205) / KIND[K_AVN].apd;
     }
-    if (rhythm === 'chb') { A.AVN.forEach(v => { dead[v] = 1; }); }
+    if (rhythm === 'chb' || rhythm === 'vvi' || rhythm === 'ddd') { A.AVN.forEach(v => { dead[v] = 1; }); }
     if (rhythm === 'svt') {
       // dual AV-nodal pathways: the fast one recovers slowly, the slow one quickly
       apdF[A.AVN[0]] = 1.25; apdF[A.AVN[1]] = 1.25; apdF[A.SP[0]] = 0.6; apdF[A.SP[1]] = 0.6;
@@ -912,6 +953,56 @@
     let painted = false;
     (paint.inj || []).forEach(t => { if (comp[t] !== 2 || infZone[t] === 2) return; infZone[t] = 2; amp[t] = 0.5; apdF[t] *= 0.8; slow[t] = 1.35; });
     (paint.scar || []).forEach(t => { if (comp[t] !== 2) return; infZone[t] = 2; dead[t] = 1; painted = true; });
+
+    // ---- whole-heart conditions: changes to the cells' own settings
+    // (etK: how much later-activated ventricular cells recover sooner, the main
+    // source of the T wave in the first engine)
+    const HOK = Object.assign({}, HOK0, sc.tune), HK = Object.assign({}, HK0, sc.tune);
+    const etK = ET_K * (rhythm === 'hypok' ? HOK.et : rhythm === 'hyperk' ? HK.et : 1);
+    const ven = t => comp[t] === 2, isLV = t => comp[t] === 2 && !A.isRV[t];
+    if (rhythm === 'hyperk') {
+      // high potassium: slower conduction everywhere (wide QRS, flat P), and
+      // shorter, more synchronous ventricular action potentials whose
+      // recovery is steeper, so the T wave is tall and narrow
+      for (let t = 0; t < N; t++) {
+        if (ven(t)) { slow[t] *= HK.slowV; apdF[t] = HK.apd * (1 + HK.grad * (apdF[t] - 1)); }
+        else if (comp[t] === 1) { slow[t] *= HK.slowA; amp[t] *= HK.ampA; }
+      }
+      [].concat(...Object.values(A.conduction.tracts).map(c => c.ids)).forEach(v => { slow[v] *= HK.slowA; });
+    }
+    if (rhythm === 'hypok') {
+      // low potassium: longer, flatter recovery (low T wave) and the inner
+      // wall recovering well after the rest (a U wave)
+      for (let t = 0; t < N; t++) if (ven(t)) {
+        apdF[t] = HOK.apd * (1 + HOK.grad * (apdF[t] - 1));
+        if (A.tf[t] < HOK.endoTf) apdF[t] *= HOK.endo;
+      }
+    }
+    if (rhythm === 'longqt') { for (let t = 0; t < N; t++) if (ven(t)) apdF[t] *= LQT; }
+    if (rhythm === 'peri') {
+      // inflamed outer layer of both ventricles (diffuse ST elevation) and of
+      // the atria (PR segment depression)
+      for (let t = 0; t < N; t++) {
+        if (ven(t) && A.tf[t] > PERI.tf) amp[t] *= PERI.ampV;
+        else if (comp[t] === 1 && A.pos[t][1] > PERI.atrY) amp[t] *= PERI.ampA;
+      }
+    }
+    if (rhythm === 'nstemi') {
+      // ischaemic inner layer of the left ventricle: ST depression
+      for (let t = 0; t < N; t++) if (isLV(t) && A.tf[t] < NST.tf) { amp[t] *= NST.amp; apdF[t] *= NST.apd; }
+    }
+    if (rhythm === 'pe') {
+      // strained right ventricle: slow right bundle (incomplete RBBB) and
+      // longer right ventricular action potentials (T inversion V1 to V3)
+      A.conduction.cables.rb.ids.forEach(v => { slow[v] *= PE.rb; });
+      for (let t = 0; t < N; t++) if (ven(t) && (A.isRV[t] || A.rvEndo[t])) apdF[t] *= PE.apdRV;
+    }
+    if (rhythm === 'brugada') {
+      // outer layer of the right ventricular outflow tract: its action
+      // potential loses its dome (low) and recovers late, so V1 and V2 show
+      // coved ST elevation running into an inverted T wave
+      for (let t = 0; t < N; t++) if (ven(t) && A.tf[t] > BRU.tf && (A.isRV[t] || segD(A.pos[t], RVOT_A, RVOT_B) < RVOT_R + 0.4) && A.sN[t] < BRU.sN && A.pos[t][2] > BRU.z) { amp[t] *= BRU.amp; apdF[t] *= BRU.apd; }
+    }
 
     // ---- substrate for re-entry
     const patch = (t, s) => { const g = A.gi[t]; return hash01(Math.floor(g[0] / s) * 977 + Math.floor(g[1] / s) * 131 + Math.floor(g[2] / s) * 7); };
@@ -965,7 +1056,7 @@
     // is reached by a wave from elsewhere (as real pacemaker cells are)
     const pms = [];
     const addPM = (node, interval, opts) => { const p = Object.assign({ node, interval, next: 0, jitter: 0 }, opts || {}); pms.push(p); return p; };
-    if (rhythm !== 'asys' && rhythm !== 'quiet' && !(rhythm === 'vf' && vfAtria === 'af')) addPM(A.sa, 60000 / rate, { next: 20, reset: true });
+    if (rhythm !== 'asys' && rhythm !== 'quiet' && rhythm !== 'junct' && !(rhythm === 'vf' && vfAtria === 'af')) addPM(A.sa, 60000 / (SA_UNDER[rhythm] || rate), { next: 20, reset: true });
     // junctional escape (His) and ventricular escape (Purkinje): slow, and
     // overdriven by any faster rhythm. A suppressed escape pacemaker needs a
     // while to warm up (overdrive suppression), so its first beat after being
@@ -973,9 +1064,9 @@
     if (rhythm !== 'asys' && rhythm !== 'quiet') {
       // in complete heart block the escape rate can be chosen: 40 and over is
       // taken as a junctional escape, under 40 as a ventricular one
-      const jR = rhythm === 'chb' ? (escRate >= 40 ? escRate : 0) : 42;
+      const jR = rhythm === 'chb' ? (escRate >= 40 ? escRate : 0) : rhythm === 'junct' ? rate : 42;
       const vR = rhythm === 'chb' && escRate < 40 ? escRate : 30;
-      if (jR) addPM(A.HIS, 60000 / jR, { next: 60000 / jR, reset: true, suppress: 1.35 });
+      if (jR) addPM(A.HIS, 60000 / jR, rhythm === 'junct' ? { next: 300, reset: true } : { next: 60000 / jR, reset: true, suppress: 1.35 });
       // ventricular escape from the end of the left posterior fascicle, where
       // it joins the Purkinje network
       const lpf = A.conduction.cables.lbPost.ids;
@@ -984,7 +1075,8 @@
     // focal sites in the ventricles
     const focus = (score) => { let best = -1, bs = -1e9; for (let t = 0; t < N; t++) { if (comp[t] !== 2 || dead[t]) continue; const s = score(t); if (s > bs) { bs = s; best = t; } } return best; };
     if (rhythm === 'pvc') {
-      // a ventricular focus that fires early after every third sinus beat
+      // a ventricular focus that fires early after a sinus beat: every nth
+      // beat, or now and then at random
       const f = focus(t => -Math.abs(A.sN[t] - 0.75) * 3 - Math.abs(A.tf[t] - 0.5) + (A.pos[t][0] > 1.5 ? 1 : 0) - Math.abs(A.pos[t][2] + 1.5) * 0.5);
       pms.push({ node: f, coupled: true, coupling: 400, every: pvcEvery, count: 0, next: Infinity });
     }
@@ -994,6 +1086,36 @@
       addPM(f, 60000 / vtRate, { next: 400 });
       // an automatic focus fires as soon as its own cells can
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+    }
+    if (rhythm === 'aivr') {
+      // a slow automatic focus in the left ventricle, a little faster than
+      // the sinus node, so it takes over; sinus beats that get in first
+      // reset it (capture and fusion beats)
+      const f = focus(t => -Math.abs(A.sN[t] - 0.55) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * 0.2);
+      addPM(f, 60000 / rate, { next: 500, reset: true });
+      thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+    }
+    // implanted pacemaker leads: right atrial appendage and right ventricular
+    // apex. Each senses its own chamber (a beat reaching the lead tip resets
+    // it) and paces with a spike when nothing has come in time.
+    const raa = (() => { let b = -1, bd = 1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], RAA_PT)); if (d < bd) { bd = d; b = t; } } return b; })();
+    const rvApex = (() => { let b = -1, bs = -1e9; for (let t = 0; t < N; t++) if (A.rvEndo[t] && !dead[t] && A.sN[t] > bs) { bs = A.sN[t]; b = t; } return b; })();
+    if (rhythm === 'aai' || rhythm === 'ddd') addPM(raa, 60000 / rate, { next: 300, reset: true, spike: true });
+    if (rhythm === 'vvi') addPM(rvApex, 60000 / rate, { next: 500, reset: true, spike: true });
+    // DDD: the ventricular lead paces a set time after each atrial beat
+    // (paced or sensed) unless the ventricles get there first
+    if (rhythm === 'ddd') addPM(rvApex, Infinity, { next: Infinity, trig: raa, delay: PACE_AV, spike: true });
+    // WPW: an accessory pathway joining the left atrium to the left
+    // ventricle across the mitral ring, left laterally. It conducts with no
+    // AV-nodal delay, so the ventricles start early (short PR) from there and
+    // the wave creeps through ordinary muscle (the slurred delta wave) until
+    // the normal wave arrives through the His-Purkinje system.
+    let apA = -1, apV = -1;
+    if (rhythm === 'wpw') {
+      let bs = -1e9;
+      for (let t = 0; t < N; t++) if (comp[t] === 2 && !A.isRV[t] && A.sN[t] < 0.12 && A.tf[t] > 0.5) { const s2 = dot(A.pos[t], AP_DIR); if (s2 > bs) { bs = s2; apV = t; } }
+      let bd = 1e9;
+      for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], A.pos[apV])); if (d < bd) { bd = d; apA = t; } }
     }
     if (atrFib) {
       // several sites (the pulmonary veins, the left atrial appendage, the
@@ -1035,6 +1157,24 @@
     });
     if (shockAt !== null) { kicks.push({ t: shockAt, type: 'shock' }); afterShock(shockAt); }
 
+    // PVCs now and then: after a sinus beat, about one time in six, never
+    // within 3 s of the last one, at random
+    const occPVC = (p, t) => !(t - (p.lastFire || -1e9) < 3000) && hash01(Math.floor(t) * 7 + 13) < 0.18;
+    const pvcDue = (p, t) => p.every === 'occ' ? occPVC(p, t) : p.count % p.every === 0;
+    // what happens to pacemakers and pacing leads when node i fires at t
+    // (self: the pacemaker on it just fired it)
+    function pmsOnFire(i, t, isSelf) {
+      for (const p of pms) {
+        if (p.trig === i) p.next = t + p.delay;                   // DDD: atrial beat starts the AV delay
+        if (p.node !== i) continue;
+        if (p.reset && !isSelf(p)) p.next = Math.max(t + p.interval * (p.suppress || 1), p.hold || 0);
+        if (p.trig !== undefined && !isSelf(p)) p.next = Infinity;   // ventricular beat sensed: no pacing this time
+        if (p.coupled) { p.count++; if (pvcDue(p, t)) p.next = t + p.coupling; }
+      }
+      // WPW: the accessory pathway hands the atrial wave straight to the ventricle
+      if (i === apA) kicks.push({ t: t + AP_DELAY, node: apV, type: 'pac' });
+    }
+
     // ---- signal machinery: event bins convolved with the edges of the action potential
     const RING = 4096, RM = RING - 1;
     // upstrokes are kept apart for atria and ventricles, as are recoveries, so
@@ -1052,6 +1192,30 @@
     const phiA = new Float64Array(NCH), phiV = new Float64Array(NCH), slope = new Float64Array(NCH);
     const outBuf = [], outA = [], outV = [];
     for (let c = 0; c < NCH; c++) { outBuf.push(new Float32Array(RING)); outA.push(new Float32Array(RING)); outV.push(new Float32Array(RING)); }
+    // pacing spikes: a 2 ms pulse from the lead tip, seen at each electrode
+    // as that spot's weight (so its size and sign differ from lead to lead),
+    // scaled so the tallest lead shows about SPIKE_MV
+    const spkA = [], spkV = [];
+    for (let c = 0; c < NCH; c++) { spkA.push(new Float32Array(RING)); spkV.push(new Float32Array(RING)); }
+    const spkK = new Map();
+    function addSpike(node, t) {
+      let k = spkK.get(node);
+      if (k === undefined) {
+        const w = c => W[c][node], RA = w(0), LA = w(1), LL = w(2), wct = (RA + LA + LL) / 3;
+        const L = [LA - RA, LL - RA, LL - LA, RA - (LA + LL) / 2, LA - (RA + LL) / 2, LL - (RA + LA) / 2];
+        for (let c = 3; c < 9; c++) L.push(w(c) - wct);
+        const mx = Math.max(...L.map(Math.abs)) || 1;
+        k = SPIKE_MV / ((gainRef.gain || 1) * mx); spkK.set(node, k);
+      }
+      const B = kind[node] === K_ATR ? spkA : spkV, f = Math.floor(t);
+      for (let c = 0; c < 9; c++) { const v = W[c][node] * k; B[c][f & RM] += v; B[c][(f + 1) & RM] += v; }
+    }
+    const addSpikeOut = ti => {
+      for (let c = 0; c < 9; c++) {
+        const a = spkA[c][ti], v = spkV[c][ti];
+        if (a || v) { outA[c][ti] += a; outV[c][ti] += v; outBuf[c][ti] += a + v; spkA[c][ti] = 0; spkV[c][ti] = 0; }
+      }
+    };
     // how many atrial and ventricular muscle cells started their upstroke in
     // each ms (tagged with the ms, so old laps of the ring don't count)
     const actTag = new Int32Array(RING).fill(-1), actA = new Uint16Array(RING), actV = new Uint16Array(RING);
@@ -1139,11 +1303,7 @@
       markAct(t, kind[i] === K_VEN);
       if (kind[i] === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
       passOn(i, t, N);
-      for (const p of pms) {
-        if (p.node !== i) continue;
-        if (p.reset && !(t - (p.lastSelf || -1e9) < 25)) p.next = Math.max(t + p.interval * (p.suppress || 1), p.hold || 0);
-        if (p.coupled) { p.count++; if (p.count % p.every === 0) p.next = t + p.coupling; }
-      }
+      pmsOnFire(i, t, p => t - (p.lastSelf || -1e9) < 25);
     }
 
     function wake(g, t) {
@@ -1195,6 +1355,7 @@
         outV[c][i0] = pv[c]; outV[c][im] = 0.5 * (pv[c] + outV[c][ip]);
         outBuf[c][i0] = pa[c] + pv[c]; outBuf[c][im] = 0.5 * (pa[c] + pv[c] + outBuf[c][ip]);
       }
+      addSpikeOut(i0); addSpikeOut(im);
       if (T & 3) return;
       const s = (T >> 2) & (RINGC - 1), base = s * N;
       for (let i = 0; i < N; i++) { const v = cV[i]; ringV[base + i] = v <= 0 ? 0 : v >= 1 ? 255 : (v * 255) | 0; }
@@ -1243,7 +1404,7 @@
       if (k === K_VEN) {
         if (t - lastVentFire > 120) waveStart = t;
         lastVentFire = t;
-        apd -= ET_K * Math.min(ET_MAX, t - waveStart);
+        apd -= etK * Math.min(ET_MAX, t - waveStart);
       }
       // no cell repolarises faster than about a third of its full duration
       { const fl = floorRel ? Math.max(60, 0.35 * P.apd * Math.min(1, apdF[i])) : 0.35 * P.apd; if (apd < fl) apd = fl; }
@@ -1267,11 +1428,7 @@
       pend[i] = Infinity;
       passOn(i, t, 0);
       // pacemakers on this node are reset by it
-      for (const p of pms) {
-        if (p.node !== i) continue;
-        if (p.reset && !p.self) p.next = Math.max(t + p.interval * (p.suppress || 1), p.hold || 0);
-        if (p.coupled) { p.count++; if (p.count % p.every === 0) p.next = t + p.coupling; }
-      }
+      pmsOnFire(i, t, p => p.self);
       return true;
     }
 
@@ -1350,7 +1507,7 @@
         if (which === 2) { doKick(kicks.splice(kI, 1)[0]); continue; }
         if (which === 1) {
           const p = pms[pmI];
-          if (p.coupled) { p.next = Infinity; fire(p.node, tn); continue; }
+          if (p.coupled) { p.next = Infinity; p.lastFire = tn; fire(p.node, tn); continue; }
           // cell model: a focus in the muscle can't fire until its own cell
           // has recovered enough, so it waits a little and tries again
           if (CELL && p.node < N && cH[p.node] < thr[p.node] && !dead[p.node]) { p.next = tn + 4; continue; }
@@ -1358,6 +1515,7 @@
           if (p.jitter) iv += (hash01(Math.floor(tn) * 31 + p.node) - 0.5) * 2 * p.jitter;
           p.next = tn + iv;
           p.lastSelf = tn;
+          if (p.spike) addSpike(p.node, tn);
           p.self = true; fire(p.node, tn); p.self = false;
           continue;
         }
@@ -1391,6 +1549,7 @@
         phiA[c] += da; phiV[c] += dv + slope[c];
         const ti = t & RM;
         outA[c][ti] = phiA[c]; outV[c][ti] = phiV[c]; outBuf[c][ti] = phiA[c] + phiV[c];
+        if (c === NCH - 1) addSpikeOut(ti);
         // clear bins no longer needed
         const old = (t - KMAX - 2) & RM; UA[old] = 0; UV[old] = 0; DA[old] = 0; DV[old] = 0; slB[c][(t - 2) & RM] = 0;
         phiA[c] *= LEAK; phiV[c] *= LEAK;
