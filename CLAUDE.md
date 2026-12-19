@@ -1989,6 +1989,24 @@ so their docs can't be fetched from there. Paste the model's
   from the left atrium to the base of the left ventricle, which misses the AV
   node, so the short PR and delta wave come out of the anatomy (PR 86 ms,
   QRS 112 ms, positive V1, the old "Type A").
+- **ECG Lab: patients and randomisation (Tim, 19 Dec 2026). First pass DONE.**
+  His words: the heart should have "slightly different shape/s as is normal
+  across humans", "the changes with age stuff", and "randomisation across
+  rythms (for example not every VT looks the same)", so that scenarios can
+  "create ecgs that reflect the age etc of the patient", randomised within the
+  rhythm and then fixed for that patient. `ecg_lab_model.js` now has
+  `makePatient({seed, age, sex, weight})` and `lab.forPatient(p)`, which
+  returns `{info, rate, engine, record}` with the patient folded into every
+  call. One seed fixes everything, so a patient's ECG stays theirs. The
+  variation is the body around the heart (how far the electrodes sit, chest
+  wall thickness, how the heart is turned and tilted, where V1 to V6 really
+  landed) plus the cells themselves (conduction speed, action potential
+  length, muscle mass, the right ventricle's share), and each rhythm's own
+  settings (focus position, circuit rate, VF coarseness, PVC coupling). The
+  anatomy is never rebuilt, so a patient costs nothing. With no `patient` in
+  the scene the reference heart is used, unchanged. Still to do: hook it up
+  when the Lab heart drives the rest of dash, so a scenario's patient id
+  becomes the seed.
 - **ECG Lab: pre-excited atrial fibrillation (Tim, 19 Dec 2026, to-do, not
   started).** His words: "Add it to the list", after we talked through how WPW
   varies. AF conducting down the accessory pathway instead of the AV node:

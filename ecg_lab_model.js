@@ -684,14 +684,96 @@
   // V4's level in the anterior and mid axillary lines. With no boundary in
   // the model, the limb electrodes sit at an "effective" distance where the
   // limbs join the trunk.
-  function placeElectrodes(pos, comp) {
+  // ------------------------------------------------------------- patients
+  // Real hearts differ, and so do the bodies around them. None of that is
+  // drawn: a patient is a handful of numbers that move the electrodes
+  // relative to the heart, or change the cells' own settings. The trace
+  // follows from there.
+  // One seed fixes the whole patient, so the same seed always gives the same
+  // heart and the same ECG.
+  const rnd = (seed, k) => hash01((seed | 0) * 2654435761 + (k | 0) * 40503);
+  const spread = (seed, k, amt) => (rnd(seed, k) * 2 - 1) * amt;   // -amt .. +amt
+  const lerp = (a, b, f) => a + (b - a) * f;
+  // How a heart changes from newborn to old age. Each row is an age in years
+  // with: heart size against an adult's, chest size, how fast the muscle
+  // conducts, how long its action potential lasts, the right ventricle's
+  // share of the muscle, and the usual resting rate.
+  const AGE_ROWS = [
+    //  age   heart  chest  cond   apd    rv    rate  weight (kg)
+    [0, 0.30, 0.30, 1.0, 0.60, 3.1, 130, 3.5],
+    [0.25, 0.36, 0.36, 1.0, 0.66, 2.5, 125, 6],
+    [1, 0.44, 0.45, 1.0, 0.75, 1.8, 115, 10],
+    [3, 0.54, 0.56, 0.98, 0.82, 1.35, 100, 14],
+    [6, 0.64, 0.67, 0.99, 0.87, 1.18, 90, 21],
+    [10, 0.74, 0.78, 1.0, 0.91, 1.08, 80, 32],
+    [14, 0.88, 0.9, 1.0, 0.95, 1.03, 75, 50],
+    [20, 1.0, 1.0, 1.0, 1.0, 1.0, 72, 73],
+    [50, 1.03, 1.02, 0.98, 1.03, 0.99, 70, 78],
+    [70, 1.05, 1.02, 0.94, 1.07, 0.97, 70, 76],
+    [90, 1.06, 1.02, 0.88, 1.1, 0.95, 68, 70],
+  ];
+  const AGE_KEYS = ['heart', 'chest', 'cond', 'apd', 'rv', 'rate', 'wt'];
+  function ageRow(years) {
+    const R = AGE_ROWS, y = Math.max(0, Math.min(90, years == null ? 20 : years));
+    let k = 1; while (k < R.length - 1 && R[k][0] < y) k++;
+    const f = (y - R[k - 1][0]) / (R[k][0] - R[k - 1][0]);
+    const o = {}; AGE_KEYS.forEach((n, j) => { o[n] = lerp(R[k - 1][j + 1], R[k][j + 1], f); });
+    return o;
+  }
+  // Build a patient from what a scenario knows: a seed, and optionally age in
+  // years, sex and weight in kg. Everything else is drawn from the seed
+  // within the range healthy people cover.
+  function makePatient(p) {
+    p = p || {};
+    const seed = (p.seed == null ? 1 : p.seed) | 0;
+    const age = p.age == null ? 20 : p.age, R = ageRow(age);
+    const sex = p.sex === 'f' ? 'f' : p.sex === 'm' ? 'm' : null;
+    // build: how much bigger the chest is than the heart it holds. Weight
+    // moves it, and without a weight the seed picks one.
+    const wRef = R.wt * (sex === 'f' ? 0.93 : 1.04), w = p.weight || wRef * (1 + spread(seed, 1, 0.1));
+    const build = Math.pow(Math.max(0.4, w / wRef), 0.33);
+    return {
+      seed, age, sex, rate: Math.round(R.rate), weightRef: Math.round(wRef), weight: Math.round(w),
+      // how far the electrodes sit from the heart (1 = this heart's own chest)
+      dist: (R.chest / R.heart) * build * (1 + spread(seed, 2, 0.05)),
+      // extra skin-to-heart distance in front, from the chest wall (cm)
+      fat: (w / wRef - 1) * 4 + (sex === 'f' ? 1.2 : 0) + spread(seed, 3, 0.8),
+      // how the heart sits: twist about its own long axis, and tilt in the
+      // frontal plane (a vertical heart in a tall thin chest, a horizontal
+      // one in a short wide chest or a raised diaphragm)
+      twist: spread(seed, 4, 14) * Math.PI / 180,
+      // a heavier build sits the heart more across the chest (the raised
+      // diaphragm), which swings the axis to the left
+      tilt: (spread(seed, 5, 10) + (build - 1) * 40) * Math.PI / 180,
+      shift: [spread(seed, 6, 0.8), spread(seed, 7, 1.2), spread(seed, 8, 0.6)],
+      // where the chest electrodes actually land: a space too high or low, and
+      // a little off sideways, which is as common as getting them right
+      vOff: [0, 1, 2, 3, 4, 5].map(k => [spread(seed, 20 + k, 0.9), spread(seed, 30 + k, 1.6), 0]),
+      // the muscle itself
+      cond: R.cond * (1 + spread(seed, 9, 0.06)),
+      apd: R.apd * (1 + spread(seed, 10, 0.05)),
+      rv: (p.rvMul || R.rv) * (1 + spread(seed, 11, 0.05)),
+      // how much muscle there is to make the signal
+      mass: Math.pow(R.heart, 0.55) * (1 + spread(seed, 12, 0.08)),
+    };
+  }
+
+  // turn v about an axis through the origin (Rodrigues)
+  function turn(v, ax, ang) {
+    const c = Math.cos(ang), s2 = Math.sin(ang), k = norm(ax);
+    const cr = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+    const d = dot(k, v) * (1 - c);
+    return [v[0] * c + cr[0] * s2 + k[0] * d, v[1] * c + cr[1] * s2 + k[1] * d, v[2] * c + cr[2] * s2 + k[2] * d];
+  }
+
+  function placeElectrodes(pos, comp, pt) {
     let zf = -1e9, apex = null, sMax = -1e9;
     for (let t = 0; t < pos.length; t++) {
       if (comp[t] !== 2) continue;
       zf = Math.max(zf, pos[t][2]);
       const s = dot(pos[t], AX); if (s > sMax) { sMax = s; apex = pos[t]; }
     }
-    const A_LAT = CHEST_W, A_AP = 11, zc = zf + CHEST_GAP - A_AP;
+    const A_LAT = CHEST_W, A_AP = 11, zc = zf + CHEST_GAP + ((pt && pt.fat) || 0) - A_AP;
     const skin = (dx, y) => [MID_X + dx, y, zc + A_AP * Math.sqrt(Math.max(0, 1 - (dx / A_LAT) * (dx / A_LAT)))];
     const y4 = apex[1], y12 = y4 + 3;
     const V2 = skin(2.5, y12), V4 = skin(0.6 * A_LAT, y4);
@@ -699,11 +781,24 @@
     const c = [0, 0, 0]; let nv = 0;
     for (let t = 0; t < pos.length; t++) if (comp[t] === 2) { for (let k = 0; k < 3; k++) c[k] += pos[t][k]; nv++; }
     for (let k = 0; k < 3; k++) c[k] /= nv;
-    return {
+    const E = {
       RA: add(c, [-0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LA: add(c, [0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LL: add(c, [0, -LIMB_R, 0]),
       V1: skin(-2.5, y12), V2, V3: skin((2.5 + 0.6 * A_LAT) / 2, (y12 + y4) / 2), V4,
       V5: skin(0.85 * A_LAT, y4), V6: skin(A_LAT, y4),
     };
+    if (!pt) return E;
+    // The heart stays as it is and the body moves around it, which comes to
+    // the same thing: a heart sitting lower and turned is the electrodes
+    // sitting higher and turned the other way.
+    ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].forEach((n, k) => { E[n] = add(E[n], pt.vOff[k]); });
+    const sh = pt.shift;
+    for (const n of ENAMES) {
+      let v = sub(E[n], c);
+      v = turn(v, AX, -pt.twist);
+      v = turn(v, [0, 0, 1], -pt.tilt);
+      E[n] = add(add(c, mul(v, pt.dist)), [-sh[0], -sh[1], -sh[2]]);
+    }
+    return E;
   }
 
   // ------------------------------------------------------ electrode weights
@@ -712,10 +807,10 @@
   // -(Vm_j - Vm_i) * e_a * H^2 at the face midpoint m; so
   // W_e[i] += g, W_e[j] -= g with g = e_a . (r_e - m) / |r_e - m|^3.
   // Faces touching dead (scar) muscle carry no current and are left out.
-  function buildWeights(A, dead) {
+  function buildWeights(A, dead, elec) {
     const { N, pos, faceNb } = A;
     const W = []; for (let c = 0; c < NCH; c++) W.push(new Float32Array(N));
-    const ep = ENAMES.map(e => A.elec[e]);
+    const ep = ENAMES.map(e => (elec || A.elec)[e]);
     for (let i = 0; i < N; i++) {
       const f = faceNb[i];
       for (let q = 0; q < f.length; q += 2) {
@@ -834,16 +929,25 @@
     const R = RHYTHMS[rhythm] || RHYTHMS.nsr;
     const rate = sc.rate || R.rate || 75;
     const CELL = sc.engine === 'cell';
+    // the patient: who this heart belongs to (see makePatient)
+    const pt = sc.patient ? makePatient(sc.patient) : null;
     // how far a muscle cell must have recovered before a stimulus can fire it
     // rate controls (each rhythm uses the one that fits how its rate is set)
     const mzRatio = Math.max(2, Math.min(6, Math.round(sc.ratio || 4)));      // Mobitz II: every nth impulse fails (2 = 2:1, 4 = 4:3)
     const escRate = sc.escape || 42;                                           // complete heart block: escape rate
     const pvcEvery = sc.every == null || sc.every === 'occ' ? 'occ' : Math.max(2, Math.round(sc.every));   // PVC after every nth beat (2 = bigeminy), or 'occ' now and then
-    const svtRate = sc.svtRate || 190;                                         // SVT circuit rate
-    const vtRate = sc.vtRate || 170;                                           // VT focus rate
+    // Within one rhythm, no two patients are the same: where a focus sits,
+    // how fast a circuit runs, how coarse the fibrillation is. Anything the
+    // scenario sets by hand stands; the rest comes from this patient's seed.
+    const vary = (k, amt) => pt ? 1 + spread(pt.seed, 100 + k, amt) : 1;
+    const svtRate = sc.svtRate || 190 * vary(1, 0.14);                         // SVT circuit rate
+    const vtRate = sc.vtRate || 170 * vary(2, 0.16);                           // VT focus rate
     const flutRatio = sc.flutRatio || 2;                                       // flutter AV conduction: 2, 3, 4 or 'var'
-    const afRate = sc.afRate || 135;                                           // AF: average ventricular rate (set through the AV node)
-    const vfCoarse = sc.vfCoarse == null ? 0.6 : sc.vfCoarse;                  // VF: 1 = coarse .. 0 = fine
+    const flutRate = sc.flutRate || 300 * vary(3, 0.07);                       // flutter: the circuit's own rate
+    const afRate = sc.afRate || 135 * vary(4, 0.18);                           // AF: average ventricular rate (set through the AV node)
+    const vfCoarse = sc.vfCoarse == null ? 0.6 * vary(5, 0.35) : sc.vfCoarse;  // VF: 1 = coarse .. 0 = fine
+    const pvcEarly = sc.coupling || 400 * vary(6, 0.15);                       // PVC: how early it comes after the sinus beat
+    const focusPick = pt ? rnd(pt.seed, 107) : 0.5;                            // which spot a ventricular focus sits in
     const vfAtria = sc.vfAtria || 'sinus';                                     // VF: atria in sinus rhythm, or 'af' fibrillating too
 
     // ---- per-node state
@@ -884,6 +988,23 @@
     const thr = new Float32Array(N).fill(CM.stimH);
     const auto = new Float32Array(N);
 
+    // ---- this patient's own heart: how fast it conducts, how long its cells
+    // stay depolarised, how much muscle there is and how the right ventricle
+    // compares with the left. A newborn's right ventricle is nearly as heavy
+    // as the left, so V1 is tall and the axis points right; that falls out of
+    // these numbers rather than being drawn.
+    if (pt) {
+      for (let t = 0; t < N; t++) {
+        slow[t] /= pt.cond; amp[t] *= pt.mass;
+        // the two ventricles pull the vector opposite ways, so a heavier
+        // right ventricle shows as much by the left being lighter
+        // a thicker right ventricle also takes longer to cross, so its wave
+        // finishes last and the late forces point right (the newborn's right
+        // axis and tall R in V1)
+        if (comp[t] === 2) { amp[t] *= A.isRV[t] ? pt.rv : 1 / Math.sqrt(pt.rv); if (A.isRV[t]) slow[t] *= 1 + 0.3 * (pt.rv - 1); }
+      }
+    }
+
     // ---- intrinsic gradients of action potential duration
     for (let t = 0; t < N; t++) {
       if (comp[t] !== 2) continue;
@@ -891,6 +1012,7 @@
       // right ventricle a little sooner than left
       apdF[t] = 1 + 0.05 * (1 - 2 * A.tf[t]) + 0.05 * (1 - 2 * A.sN[t]) - (A.isRV[t] ? 0.04 : 0);
     }
+    if (pt) for (let t = 0; t < N; t++) apdF[t] *= pt.apd;
 
     // ---- conduction disease
     const cond = sc.conduction || 'normal';
@@ -1050,7 +1172,8 @@
     }
 
     // ---- electrode weights (scar faces removed)
-    const W = buildWeights(A, (inf !== 'none' && stage === 'old') || painted ? dead : null);
+    const elec = pt ? placeElectrodes(A.pos, comp, pt) : A.elec;
+    const W = buildWeights(A, (inf !== 'none' && stage === 'old') || painted ? dead : null, elec);
 
     // ---- pacemakers: each fires a node on its own timer, reset when that node
     // is reached by a wave from elsewhere (as real pacemaker cells are)
@@ -1077,12 +1200,13 @@
     if (rhythm === 'pvc') {
       // a ventricular focus that fires early after a sinus beat: every nth
       // beat, or now and then at random
-      const f = focus(t => -Math.abs(A.sN[t] - 0.75) * 3 - Math.abs(A.tf[t] - 0.5) + (A.pos[t][0] > 1.5 ? 1 : 0) - Math.abs(A.pos[t][2] + 1.5) * 0.5);
-      pms.push({ node: f, coupled: true, coupling: 400, every: pvcEvery, count: 0, next: Infinity });
+      const f = focus(t => -Math.abs(A.sN[t] - (0.55 + 0.35 * focusPick)) * 3 - Math.abs(A.tf[t] - 0.5) + (A.pos[t][0] > 1.5 ? 1 : 0) - Math.abs(A.pos[t][2] + 1.5) * 0.5);
+      pms.push({ node: f, coupled: true, coupling: pvcEarly, every: pvcEvery, count: 0, next: Infinity });
     }
     if (rhythm === 'vt') {
       // automatic focus in the inferolateral left ventricle (170/min unless set)
-      const f = focus(t => -Math.abs(A.sN[t] - 0.55) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * 0.2);
+      // where the focus sits decides what the VT looks like, so no two are alike
+      const f = focus(t => -Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
       addPM(f, 60000 / vtRate, { next: 400 });
       // an automatic focus fires as soon as its own cells can
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
@@ -1091,7 +1215,7 @@
       // a slow automatic focus in the left ventricle, a little faster than
       // the sinus node, so it takes over; sinus beats that get in first
       // reset it (capture and fusion beats)
-      const f = focus(t => -Math.abs(A.sN[t] - 0.55) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * 0.2);
+      const f = focus(t => -Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
       addPM(f, 60000 / rate, { next: 500, reset: true });
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
     }
@@ -1132,7 +1256,7 @@
       // the circuit's exit point, low in the right atrium by the septum, is
       // driven at the circuit's rate: the atria are then activated upward from
       // there every 200 ms, which gives the saw-tooth in the inferior leads.
-      addPM(A.ctiVox, 200, { next: 400 });
+      addPM(A.ctiVox, 60000 / flutRate, { next: 400 });
     }
     // pacemakers placed by hand: reset by any wave that reaches them first,
     // as real pacemaker cells are, so the fastest one takes over
@@ -1143,7 +1267,12 @@
     const kicks = [];
     // a premature atrial beat 40% of a cycle after the second sinus beat
     if (rhythm === 'svt') kicks.push({ t: 20 + 1.4 * 60000 / rate, node: A.spVox, type: 'pac' });
-    if (rhythm === 'vf') kicks.push({ t: 200, type: 'rotor' }, { t: 260, type: 'rotor2' });
+    if (rhythm === 'vf') {
+      // where the first two spinning waves start, which sets how this VF runs
+      const j = k => pt ? spread(pt.seed, 110 + k, 0.5) : 0;
+      kicks.push({ t: 200, type: 'rotor', c: [1.5 + j(0), -1.0 + j(1), 1.2 + j(2)] },
+        { t: 260, type: 'rotor2', c: [-0.5 + j(3), -2.0 + j(4), -1.0 + j(5)] });
+    }
     // a defibrillator shock at sc.shockAt: every cell that can fire is
     // depolarised at the same moment, so no wave has anywhere left to go and
     // whatever was running stops. The heart is silent until then, and the
@@ -1623,7 +1752,7 @@
 
     return {
       poke, pacer,
-      rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG,
+      rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG, patient: pt, elec,
       get simT() { return simT; }, get outT() { return outT; },
     };
   }
@@ -1697,19 +1826,29 @@
     const gainRef = { gain: 1 };
     // Calibrate once on a normal heart at 75/min so lead II's QRS is about
     // 1.1 mV. The same gain is used for every rhythm, so changes are real.
-    const rec = recordLeads(A, gainRef, { rhythm: 'nsr', rate: 75 }, 2000, 1600);
+    const rec = recordLeads(A, gainRef, { rhythm: 'nsr', rate: 75, patient: null }, 2000, 1600);
     const m = measure(rec, 2000, 1600);
     let mx = 0; for (let t = m.q0; t <= m.q1 + 10; t++) mx = Math.max(mx, Math.abs(rec.leads.II[t]));
     gainRef.gain = 1.1 / mx;
     return {
-      anatomy: A, LEADS, ELECTRODES: A.elec, RHYTHMS, AX, RV,
+      anatomy: A, LEADS, ELECTRODES: A.elec, RHYTHMS, AX, RV, makePatient,
       get gain() { return gainRef.gain; },
       engine: sc => makeEngine(A, gainRef, sc),
       record: (sc, warmMs, durMs) => recordLeads(A, gainRef, sc, warmMs, durMs),
       measure,
+      // One call for the rest of the site: give it what a scenario knows
+      // about its patient (a seed, and age, sex and weight if it has them)
+      // and it hands back that patient's heart. The same seed always gives
+      // the same heart, so one patient's ECG stays theirs, and their resting
+      // rate comes back with it.
+      forPatient: p => {
+        const patient = Object.assign({ seed: 1 }, p), info = makePatient(patient);
+        const put = sc => Object.assign({ rate: info.rate }, sc, { patient });
+        return { info, rate: info.rate, engine: sc => makeEngine(A, gainRef, put(sc)), record: (sc, w, d) => recordLeads(A, gainRef, put(sc), w, d) };
+      },
     };
   }
 
-  const api = { create, LEADS, RHYTHMS };
+  const api = { create, LEADS, RHYTHMS, makePatient };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ECGLabModel = api;
 })(typeof window !== 'undefined' ? window : this);
