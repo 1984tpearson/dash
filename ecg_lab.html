@@ -16,8 +16,11 @@
   h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   .sub { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-  .controls { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  @media (min-width: 700px) { .controls { grid-template-columns: 1.2fr 1.2fr 1fr 1fr; } }
+  .topbar { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: end; }
+  @media (min-width: 740px) { .topbar { grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 1.5fr) minmax(0, 1.3fr) auto; } }
+  .setupcell { min-width: 150px; }
+  .setupbtn { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .setupbtn.on { border-color: var(--accent); background: #16263f; }
   .who { font-size:12.5px; color:var(--muted); margin-top:6px; }
   .pickwrap { position: relative; }
   .hidesel { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -53,7 +56,7 @@
   .seg button { width:auto; flex:1; padding:7px 8px; font-size: 13.5px; }
   .seg button.on { background: #1d3557; border-color: var(--accent); }
   .grid2 { display:grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
-  @media (min-width: 860px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1000px) { .grid2 { grid-template-columns: 1fr 1fr; } }
   canvas { display:block; width:100%; touch-action: none; }
   #heart { aspect-ratio: 1 / 1; border-radius: 8px; background: radial-gradient(circle at 50% 45%, #16223a, #0a0f1b 70%); }
   #axis { height: 260px; border-radius: 8px; background: radial-gradient(circle at 50% 50%, #16223a, #0a0f1b 75%); }
@@ -64,11 +67,11 @@
   select.dim { opacity: 0.45; }
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); margin-top:8px; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:4px; }
-  .meas { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; }
-  @media (min-width: 700px) { .meas { grid-template-columns: repeat(6, 1fr); } }
-  .meas div { background:#0e1626; border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
-  .meas span { display:block; font-size:12px; color:var(--muted); }
-  .meas b { font-size:17px; font-variant-numeric: tabular-nums; }
+  .meas { display:flex; flex-wrap:wrap; gap:2px 16px; background:#0e1626; border:1px solid var(--line);
+    border-radius:8px; padding:6px 10px; margin-bottom:8px; min-height:31px; }
+  .meas div { display:flex; align-items:baseline; gap:6px; }
+  .meas span { font-size:12px; color:var(--muted); }
+  .meas b { font-size:14px; font-variant-numeric: tabular-nums; }
   .paperwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 6px; background:#fff8f6; }
   #paper { width: 1000px; max-width: none; }
   .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
@@ -79,9 +82,25 @@
   .stripbar { display:flex; justify-content: space-between; align-items:center; gap:8px; margin-bottom:6px; }
   .stripbar select { width:auto; padding:5px 8px; }
   [hidden] { display: none !important; }
-  .load { font-size: 12.5px; color: var(--muted); margin: -4px 2px 12px; font-variant-numeric: tabular-nums; }
-  .load b { color: var(--text, #e8eef7); font-weight: 600; }
-  .load .warn { color: #ffb86b; }
+  .load { font-size: 12.5px; color: #ffb86b; margin: 8px 2px 0; }
+  .load:empty { display: none; }
+  .hbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:8px; }
+  .hbar .seg { flex: 0 0 auto; }
+  .hbar .scrub { flex: 1 1 240px; margin-top:0; }
+  .menus { display:flex; gap:6px; }
+  .menu { position: relative; }
+  .menubtn { width:auto; padding:6px 12px; font-size:13.5px; }
+  .menubtn.on { background:#1d3557; border-color: var(--accent); }
+  .menubtn.set { border-color: var(--accent); }
+  .tools:empty, .tools:not(:has(.opt:not([hidden]))) { display: none; }
+  .menu .pickpop { left:auto; right:0; width: 300px; max-width: calc(100vw - 40px); }
+  .menu .pickpop.wide { width: 340px; }
+  .menu .seg.mt { margin-top:8px; }
+  .menu .show { margin-top:0; }
+  .menu .legend { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
+  .quick { margin-top:8px; }
+  .howto h3 { font-size:13px; margin:14px 0 2px; color: var(--text); }
+  .howto h3:first-of-type { margin-top:8px; }
   .scrub { display:flex; align-items:center; gap:8px; margin-top:8px; }
   .scrub label { margin:0; }
   .scrub button { width:auto; padding:4px 12px; }
@@ -113,7 +132,7 @@
 <main>
   <h1>ECG Lab <span style="font-size:13px;color:var(--muted);font-weight:500">prototype</span></h1>
 
-  <section class="panel controls">
+  <section class="panel topbar">
     <div class="pickwrap">
       <label for="rhythmBtn">Rhythm</label>
       <select id="rhythm" class="hidesel" tabindex="-1" aria-hidden="true"></select>
@@ -139,6 +158,17 @@
         <option value="af">Fibrillating too</option>
       </select>
     </div>
+    <div class="setupcell">
+      <label for="openPar">Heart and person</label>
+      <button id="openPar" class="setupbtn">Setup</button>
+    </div>
+  </section>
+  <div class="who" id="whoLine"></div>
+
+  <div class="modal" id="parModal" hidden>
+   <div class="box">
+    <h2>Setup</h2>
+    <div class="fields">
     <div>
       <label for="cond">Bundle branches</label>
       <select id="cond">
@@ -166,17 +196,6 @@
       </select>
     </div>
     <div>
-      <label for="openPar">Patient</label>
-      <button id="openPar">Patient parameters</button>
-    </div>
-  </section>
-  <div class="who" id="whoLine"></div>
-
-  <div class="modal" id="parModal" hidden>
-   <div class="box">
-    <h2>Patient parameters</h2>
-    <div class="fields">
-    <div>
       <label for="seed">Person</label>
       <div class="seed"><input type="text" id="seed" value="default" inputmode="numeric" autocomplete="off"><button id="newPt">Randomise</button></div>
     </div>
@@ -193,73 +212,73 @@
    </div>
   </div>
 
-  <section class="panel meas" id="meas"></section>
-  <div class="load" id="load"></div>
-
   <div class="grid2">
     <section class="panel">
       <div class="stripbar">
         <h2 style="margin:0">The heart</h2>
-        <div class="seg" id="speed">
-          <button data-s="1">Real time</button>
-          <button data-s="0.25" class="on">¼</button>
-          <button data-s="0.1">1/10</button>
-          <button data-s="0" id="pause">Pause</button>
+        <div class="menus">
+          <div class="menu">
+            <button id="toolsBtn" class="menubtn">Tools</button>
+            <div id="toolsPop" class="pickpop" hidden>
+              <div class="seg" id="tool">
+                <button data-t="spark">Spark</button>
+                <button data-t="pacer">Pacemaker</button>
+                <button data-t="paint">Paint infarct</button>
+              </div>
+              <div class="seg mt"><button id="clearBtn">Clear pacemakers and paint</button></div>
+            </div>
+          </div>
+          <div class="menu">
+            <button id="layersBtn" class="menubtn">Layers</button>
+            <div id="layersPop" class="pickpop wide" hidden>
+              <div class="show" id="show">
+                <button data-k="front" class="on"><i class="sw" style="background:#fff3a0"></i>Wave arriving</button>
+                <button data-k="repol" class="on"><i class="sw" style="background:#be5aff"></i>Repolarising</button>
+                <button data-k="vec"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
+                <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
+                <button data-k="cs" class="on"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
+                <button data-k="cslab">Pathway names</button>
+                <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
+                <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
+                <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
+                <button data-k="ves" class="on"><i class="sw" style="background:#a04656"></i>Great vessels</button>
+                <button data-k="labels" class="on">Labels</button>
+              </div>
+              <div class="legend">
+                <span><i class="sw" style="background:#2b4a7a"></i>Resting</span>
+                <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
+                <span>Loop: <i class="sw" style="background:#7ee081"></i>P <i class="sw" style="background:#4fc3f7"></i>QRS <i class="sw" style="background:#be5aff"></i>T</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="heartwrap"><canvas id="heart"></canvas><div class="flash" id="flash"></div><div class="hbtns"><button id="shockBtn" class="shockbtn">Defib</button><button id="stopBtn" class="stopbtn">Stop all activity</button></div></div>
-      <div class="scrub">
-        <label for="scrub">Time</label>
-        <button id="tBack" aria-label="Back a little">&lsaquo;</button>
-        <input type="range" id="scrub" min="-3000" max="0" step="2" value="0">
-        <button id="tFwd" aria-label="Forward a little">&rsaquo;</button>
-        <b id="scrubOut">now</b>
+      <div class="hbar">
+        <div class="seg" id="speed">
+          <button data-s="1">Real time</button>
+          <button data-s="0.25" class="on">&frac14;</button>
+          <button data-s="0.1">1/10</button>
+          <button data-s="0" id="pause">Pause</button>
+        </div>
+        <div class="scrub">
+          <label for="scrub">Time</label>
+          <button id="tBack" aria-label="Back a little">&lsaquo;</button>
+          <input type="range" id="scrub" min="-3000" max="0" step="2" value="0">
+          <button id="tFwd" aria-label="Forward a little">&rsaquo;</button>
+          <b id="scrubOut">now</b>
+        </div>
       </div>
       <div class="tools">
-        <div class="seg" id="tool">
-          <button data-t="spark">Spark</button>
-          <button data-t="pacer">Pacemaker</button>
-          <button data-t="paint">Paint infarct</button>
-        </div>
-        <div class="opt" id="pacerOpt" hidden><span>Rate</span><input type="range" id="pacerRate" min="30" max="180" step="5" value="70"><b id="pacerOut">70 /min</b></div>
+        <div class="opt" id="pacerOpt" hidden><span>Pacemaker rate</span><input type="range" id="pacerRate" min="30" max="180" step="5" value="70"><b id="pacerOut">70 /min</b></div>
         <div class="opt" id="paintOpt" hidden><span>Brush</span>
           <select id="paintKind"><option value="1">Injury (acute)</option><option value="2">Scar (old)</option><option value="0">Rub out</option></select>
         </div>
-        <div class="seg"><button id="clearBtn">Clear pacemakers and paint</button></div>
       </div>
-      <div class="show" id="show">
-        <span class="showlbl">Show</span>
-        <button data-k="front" class="on"><i class="sw" style="background:#fff3a0"></i>Wave arriving</button>
-        <button data-k="repol" class="on"><i class="sw" style="background:#be5aff"></i>Repolarising</button>
-        <button data-k="vec"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
-        <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
+      <div class="show quick" id="quick">
         <button data-k="cs" class="on"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
-        <button data-k="cslab">Pathway names</button>
-        <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
-        <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
-        <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
-        <button data-k="ves" class="on"><i class="sw" style="background:#a04656"></i>Great vessels</button>
-        <button data-k="labels" class="on">Labels</button>
+        <button data-k="front" class="on"><i class="sw" style="background:#fff3a0"></i>Wave arriving</button>
       </div>
-      <div class="legend">
-        <span><i class="sw" style="background:#2b4a7a"></i>Resting</span>
-        <span><i class="sw" style="background:#ff8a3d"></i>Depolarised</span>
-        <span>Loop: <i class="sw" style="background:#7ee081"></i>P <i class="sw" style="background:#4fc3f7"></i>QRS <i class="sw" style="background:#be5aff"></i>T</span>
-      </div>
-      <details class="howto"><summary>How to use the heart</summary><ul>
-        <li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through ectopy, slow, fast and narrow, wide, arrest and paced. Bigeminy, trigeminy, couplets and R on T each sit in the list in their own right; Sinus with PVCs is the one to pick when you want to set the pattern and the coupling yourself. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
-        <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
-        <li><b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
-        <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
-        <li><b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. Tap a tool again to put it down.</li>
-        <li><b>Defib</b> shocks the heart: every cell depolarises at once, whatever was running stops, the line stays flat for about a second and a half, then sinus rhythm starts. It also takes away pacemakers you placed. Shocking asystole leaves it flat.</li>
-        <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
-        <li><b>Time slider:</b> takes the last complete beat, from the start of its P wave to the start of the next beat, so you can drag through one whole conduction (it pauses the heart). The arrows step a few milliseconds. Press Play to go on. In VF, asystole or straight after a shock, where there are no clear beats, it covers the last few seconds instead.</li>
-        <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
-        <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
-        <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
-        <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. Pathway names turns their names on or off; it starts off, and so does the heart vector arrow.</li>
-      </ul></details>
     </section>
 
     <div>
@@ -268,6 +287,7 @@
         <h2 style="margin:0">Monitor</h2>
         <select id="stripLead"></select>
       </div>
+      <div class="meas" id="meas"></div>
       <canvas id="strip"></canvas>
       <div class="show" id="ecgShow">
         <span class="showlbl">ECG shows</span>
@@ -276,23 +296,13 @@
         <button data-k="dep" class="on">Depolarisation</button>
         <button data-k="rep" class="on">Repolarisation</button>
       </div>
-      <details class="howto"><summary>How to use the monitor</summary><ul>
-        <li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
-        <li><b>Camera lead</b> uses the way you are looking at the heart as the lead, positive end toward you. Turn the heart and the trace changes.</li>
-        <li><b>Paced beats</b> get a dashed vertical line at each spike, drawn over the trace on the monitor and the 12-lead the way a monitor with pace-pulse detection marks them. The line is the monitor's mark, not part of the ECG: the spike itself is the one from the lead tip in the heart.</li>
-        <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
-      </ul></details>
+      <div class="load" id="load"></div>
     </section>
 
     <section class="panel">
       <h2>Heart axis</h2>
       <canvas id="axis"></canvas>
-      <div class="axisread"><span>QRS axis <b id="axisVal">—</b></span><span id="axisKind"></span></div>
-      <details class="howto"><summary>About the axis</summary><ul>
-        <li>The circle is the frontal plane as the limb leads see it: lead I points to the patient's left (0°), aVF straight down (+90°). The shaded part is the normal range, -30° to +90°.</li>
-        <li>The white arrow is the heart's vector right now, seen from the front. Its trail is green for P, blue for QRS and violet for T, older parts fainter.</li>
-        <li>The dashed yellow line is the QRS axis measured from the 12-lead.</li>
-      </ul></details>
+      <div class="axisread"><span>QRS axis <b id="axisVal">&mdash;</b></span><span id="axisKind"></span></div>
     </section>
     </div>
   </div>
@@ -300,10 +310,40 @@
   <section class="panel">
     <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
     <div class="paperwrap"><canvas id="paper"></canvas></div>
-    <details class="howto"><summary>About the 12-lead</summary><ul>
-      <li>Scroll sideways on a phone. A 10 second recording from the same heart.</li>
+  </section>
+
+  <section class="panel">
+    <details class="howto"><summary>Help</summary>
+      <h3>The heart</h3>
+      <ul><li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through ectopy, slow, fast and narrow, wide, arrest and paced. Bigeminy, trigeminy, couplets and R on T each sit in the list in their own right; Sinus with PVCs is the one to pick when you want to set the pattern and the coupling yourself. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
+        <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
+        <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
+        <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
+        <li><b>Tools</b>, above the heart, holds the three things you can do to it. <b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. The button shows whichever tool is in your hand, and its setting appears under the heart; tap the tool again to put it down.</li>
+        <li><b>Defib</b> shocks the heart: every cell depolarises at once, whatever was running stops, the line stays flat for about a second and a half, then sinus rhythm starts. It also takes away pacemakers you placed. Shocking asystole leaves it flat.</li>
+        <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
+        <li><b>Time slider:</b> takes the last complete beat, from the start of its P wave to the start of the next beat, so you can drag through one whole conduction (it pauses the heart). The arrows step a few milliseconds. Press Play to go on. In VF, asystole or straight after a shock, where there are no clear beats, it covers the last few seconds instead.</li>
+        <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
+        <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
+        <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
+        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. Pathway names turns their names on or off; it starts off, and so does the heart vector arrow.</li>
+      </ul>
+      <h3>The monitor</h3>
+      <ul><li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
+        <li><b>Camera lead</b> uses the way you are looking at the heart as the lead, positive end toward you. Turn the heart and the trace changes.</li>
+        <li><b>Paced beats</b> get a dashed vertical line at each spike, drawn over the trace on the monitor and the 12-lead the way a monitor with pace-pulse detection marks them. The line is the monitor's mark, not part of the ECG: the spike itself is the one from the lead tip in the heart.</li>
+        <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
+      </ul>
+      <h3>The heart axis</h3>
+      <ul><li>The circle is the frontal plane as the limb leads see it: lead I points to the patient's left (0°), aVF straight down (+90°). The shaded part is the normal range, -30° to +90°.</li>
+        <li>The white arrow is the heart's vector right now, seen from the front. Its trail is green for P, blue for QRS and violet for T, older parts fainter.</li>
+        <li>The dashed yellow line is the QRS axis measured from the 12-lead.</li>
+      </ul>
+      <h3>The 12-lead</h3>
+      <ul><li>Scroll sideways on a phone. A 10 second recording from the same heart.</li>
       <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
-    </ul></details>
+    </ul>
+    </details>
   </section>
 
   <section class="panel">
@@ -496,6 +536,7 @@
         if (R.group !== grp) { grp = R.group; if (grp) { const g = document.createElement('optgroup'); g.label = grp; g.id = 'grp' + grp; $('rhythm').appendChild(g); } }
         (grp ? $('grp' + grp) : $('rhythm')).appendChild(o);
       }); }
+    setupSummary();
     // calibrate the size of the heart-vector arrow on a normal beat
     const e0 = lab.engine({ rhythm: 'nsr', rate: 75 }); e0.advance(1200 + e0.LAG);
     let vm = 0; for (let t = 0; t < 1200; t++) { const v = e0.vecAt(t); vm = Math.max(vm, Math.hypot(v[0], v[1], v[2])); }
@@ -1330,24 +1371,25 @@
   function jumpToNow() {
     if (headT - dispT > 30) { dispT = headT; resetStrip(); showScrub(); }
   }
+  const TOOL_NAME = { spark: 'Spark', pacer: 'Pacemaker', paint: 'Paint infarct' };
   function setTool(t) {
     tool = t || null;
     document.querySelectorAll('#tool button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     $('pacerOpt').hidden = t !== 'pacer'; $('paintOpt').hidden = t !== 'paint';
+    $('toolsBtn').textContent = t ? TOOL_NAME[t] : 'Tools';
+    $('toolsBtn').classList.toggle('set', !!t);
   }
 
   // ---------- how hard the device is working
   // share of the processor spent running the heart, and whether it keeps up
   const load = { busy: 0, wall: 0, sim: 0, want: 0, paperMs: null, paperPct: null };
   function showLoad() {
-    const pct = Math.round(100 * load.busy / load.wall);
-    const msPerSec = load.sim > 0 ? load.busy / (load.sim / 1000) : 0;
-    let h = 'Processor ' + (speed > 0 ? '<b>' + pct + '%</b>' : 'idle (paused)');
-    if (speed > 0 && load.sim > 0) h += ' · <b>' + Math.round(msPerSec) + ' ms</b> of work per second of heart';
-    if (speed > 0 && load.want > 0 && load.sim < load.want * 0.9) h += ' · <span class="warn">can\'t keep up, running at ' + Math.round(100 * load.sim / load.want) + '% of the chosen speed</span>';
-    if (load.paperPct !== null) h += ' · 12-lead ' + load.paperPct + '%';
-    else if (load.paperMs !== null) h += ' · 12-lead recorded in <b>' + (load.paperMs / 1000).toFixed(1) + ' s</b>';
-    $('load').innerHTML = h;
+    // the only thing worth saying is when the device can't run the heart at the
+    // speed asked for; the rest of the numbers were clutter
+    const slow = speed > 0 && load.want > 0 && load.sim < load.want * 0.9;
+    $('load').textContent = slow
+      ? 'This device can\'t keep up, so the heart is running at about ' + Math.round(100 * load.sim / load.want) + '% of the speed chosen.'
+      : '';
     load.busy = 0; load.wall = 0; load.sim = 0; load.want = 0;
   }
 
@@ -1468,7 +1510,10 @@
   $('tBack').addEventListener('click', () => setT(dispT - 4));
   $('tFwd').addEventListener('click', () => setT(dispT + 4));
   // tap a tool to pick it up, tap it again to put it down
-  document.querySelectorAll('#tool button').forEach(b => b.addEventListener('click', () => setTool(tool === b.dataset.t ? null : b.dataset.t)));
+  document.querySelectorAll('#tool button').forEach(b => b.addEventListener('click', () => {
+    setTool(tool === b.dataset.t ? null : b.dataset.t);
+    closeMenus(null);
+  }));
   $('pacerRate').addEventListener('input', () => { $('pacerOut').textContent = $('pacerRate').value + ' /min'; });
   // stop every pacemaker in the heart so nothing fires until you spark it or
   // place one; press again (or pick a rhythm) to go back to the rhythm chosen
@@ -1486,7 +1531,7 @@
     if (!quiet) { pacers = []; sparks = []; }
     setQuiet(!quiet); schedule();
   });
-  $('clearBtn').addEventListener('click', () => { pacers = []; paintMask.fill(0); schedule(); });
+  $('clearBtn').addEventListener('click', () => { pacers = []; paintMask.fill(0); closeMenus(null); schedule(); });
 
   // ---------- defib
   // A shock depolarises every cell at once, so whatever was running stops; the
@@ -1530,14 +1575,50 @@
     if (speed > 0) resumeStrip();
     document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x.id !== 'pause' && +x.dataset.s === speed));
   }));
-  document.querySelectorAll('#show button').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.k; show[k] = !show[k]; b.classList.toggle('on', show[k]);
+  // the same layer can have a button in the Layers menu and a chip under the
+  // heart, so a tap on either moves both
+  function setShow(k, on) {
+    show[k] = on;
+    document.querySelectorAll('#show [data-k="' + k + '"], #quick [data-k="' + k + '"]').forEach(x => x.classList.toggle('on', on));
     order.yaw = undefined;
-  }));
+  }
+  document.querySelectorAll('#show button, #quick button').forEach(b =>
+    b.addEventListener('click', () => setShow(b.dataset.k, !show[b.dataset.k])));
   document.querySelectorAll('#ecgShow button').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.k; ecgSel[k] = ecgSel[k] ? 0 : 1; b.classList.toggle('on', !!ecgSel[k]);
     if (speed === 0) drawStripStatic(); else resetStrip();
   }));
+  // Tools and Layers: one open at a time, closed by a tap outside or Escape
+  const MENUS = [['toolsBtn', 'toolsPop'], ['layersBtn', 'layersPop']];
+  function closeMenus(keep) {
+    for (const [b, pop] of MENUS) if (pop !== keep) { $(pop).hidden = true; $(b).classList.remove('on'); }
+  }
+  MENUS.forEach(([b, pop]) => {
+    $(b).addEventListener('click', e => {
+      e.stopPropagation();
+      const open = $(pop).hidden;
+      closeMenus(open ? pop : null);
+      if (open) closeRhythmPop();
+      $(pop).hidden = !open; $(b).classList.toggle('on', open);
+    });
+    $(pop).addEventListener('click', e => e.stopPropagation());
+  });
+  document.addEventListener('click', () => closeMenus(null));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(null); });
+
+  // the Setup button says what is set, so nothing hides behind it
+  function setupSummary() {
+    const name = sel => sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+    const bits = [];
+    if ($('cond').value !== 'normal') bits.push(name($('cond')));
+    if ($('cnd').value && $('cnd').value !== 'none') bits.push(name($('cnd')));
+    if ($('inf').value !== 'none') bits.push(name($('inf')));
+    $('openPar').textContent = bits.length ? bits.join(' · ') : 'Setup';
+    $('openPar').classList.toggle('on', bits.length > 0);
+    $('openPar').title = bits.length ? bits.join(' · ') : 'Bundle branches, condition, infarct and the person';
+  }
+  ['cond', 'cnd', 'inf'].forEach(id => $(id).addEventListener('change', setupSummary));
+
   const hc = $('heart');
   const local = e => { const r = hc.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   let onGizmo = false;
