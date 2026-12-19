@@ -118,6 +118,8 @@
   // VF's sick muscle is slowed relative to the old muscle speed (0.045/0.018)
   // it was tuned at, so its wavelets keep the same size
   const VF_SLOW = 1.55;
+  // places to start a wave again if VF dies out (see the vfwatch kick)
+  const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
   const RVS_PK = 0.3, RVOT_PK = -0.4;
   const PK_SPACING = 0.6;          // cm between Purkinje fibre ends
   const PK_CROSS = 0.6;            // share of touching branches that are linked (making a mesh)
@@ -1254,6 +1256,12 @@
       const j = k => pt ? spread(pt.seed, 110 + k, 0.5) : 0;
       kicks.push({ t: 200, type: 'rotor', c: [1.5 + j(0), -1.0 + j(1), 1.2 + j(2)] },
         { t: 260, type: 'rotor2', c: [-0.5 + j(3), -2.0 + j(4), -1.0 + j(5)] });
+      // whether wavelets keep breaking up is a knife edge, and from some
+      // starting points they all die out within a second, which would leave
+      // the sinus beats coming through as if nothing had happened. So keep
+      // watching: if the ventricles fall quiet, start another wave somewhere
+      // else. The shock switches this off, so defibrillation still works.
+      kicks.push({ t: 420, type: 'vfwatch', n: 0 });
     }
     // a defibrillator shock at sc.shockAt: every cell that can fire is
     // depolarised at the same moment, so no wave has anywhere left to go and
@@ -1261,11 +1269,12 @@
     // sinus node (depolarised by the shock too) takes a pause before its first
     // beat, which is the flat line after a shock.
     const shockAt = sc.shockAt == null ? null : sc.shockAt, shockPause = sc.shockPause || 1500;
-    const afterShock = T => pms.forEach(p => {
+    let vfWatch = rhythm === 'vf';   // VF is kept alight until a shock stops it
+    const afterShock = T => (vfWatch = false, pms.forEach(p => {
       if (!isFinite(p.next) || !p.interval) return;
       p.next = p.node === A.sa ? T + shockPause : Math.max(p.next, T + p.interval * (p.suppress || 1));
       p.hold = p.next;   // the shock's own wave reaching it doesn't bring its beat forward
-    });
+    }));
     if (shockAt !== null) { kicks.push({ t: shockAt, type: 'shock' }); afterShock(shockAt); }
 
     // PVCs now and then: after a sinus beat, about one time in six, never
@@ -1437,6 +1446,16 @@
     function doKick(kk) {
       if (kk.type === 'pac') { fire(kk.node, kk.t); return; }
       if (kk.type === 'shock') { for (let i = 0; i < M; i++) if (!dead[i]) fire(i, kk.t); afterShock(kk.t); return; }
+      if (kk.type === 'vfwatch') {
+        if (!vfWatch) return;
+        if (kk.t - lastVentFire > 260) {
+          const n = kk.n | 0, c0 = VF_SEEDS[n % VF_SEEDS.length];
+          const q = k => spread((pt ? pt.seed : 1) + n * 101, 130 + k, 0.6);
+          doKick({ t: kk.t, type: 'rotor', c: [c0[0] + q(0), c0[1] + q(1), c0[2] + q(2)] });
+        }
+        kicks.push({ t: kk.t + 200, type: 'vfwatch', n: (kk.n | 0) + 1 });
+        return;
+      }
       if (kk.type === 'rotor' || kk.type === 'rotor2') {
         // a premature stimulus meeting the tail of the previous wave: half of
         // a region is still refractory, so the new wave curls round its edge

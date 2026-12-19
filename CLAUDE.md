@@ -2001,6 +2001,20 @@ so their docs can't be fetched from there. Paste the model's
   axis, right free wall negative V1, posteroseptal negative inferior leads
   with a superior axis, anteroseptal negative V1 with positive inferior leads.
   Multiple pathways (about 1 in 10 people) are not built.
+- **ECG Lab: VF could come out as sinus (Tim, 19 Dec 2026). FIXED.** His words:
+  "on two occasions ive hard the rhythm set to VF and then randomised the seed,
+  the ecg has then shown what looks like a sinus rythm", with seeds 15417 and
+  31044. Cause: the two starting rotors are jittered by the seed (+/- 0.5 cm),
+  and from some starting points every wavelet dies within a second, after
+  which the sinus beats conduct normally, so the strip reads as sinus. 33 of
+  200 seeds failed. Radius and timing tuning did not fix it (the break-up is a
+  knife edge, and a bigger radius helped some seeds and broke others), so
+  `ecg_lab_model.js` now keeps a watch on VF: a `vfwatch` kick every 200 ms
+  that starts another wave at one of `VF_SEEDS` if no ventricular cell has
+  fired for 260 ms. `vfWatch` is switched off by `afterShock`, and the page's
+  Defib rebuilds the engine as sinus anyway, so defibrillation is unaffected.
+  120 seeds of VF now all sustain, the reference VF trace is unchanged to the
+  sample, and the other 12 rhythms hold their own rate and width across seeds.
 - **ECG Lab: the cell model was removed (Tim, 19 Dec 2026).** His words: "lets
   get rid of the cell model idea, thats a dead end i think, we can come back to
   it later if we want but it causes lag, doesnt work well and i dont see much
