@@ -647,7 +647,8 @@
   // One seed fixes the whole patient, so the same seed always gives the same
   // heart and the same ECG.
   const rnd = (seed, k) => hash01((seed | 0) * 2654435761 + (k | 0) * 40503);
-  const spread = (seed, k, amt) => (rnd(seed, k) * 2 - 1) * amt;   // -amt .. +amt
+  const spread0 = (seed, k, amt) => (rnd(seed, k) * 2 - 1) * amt;   // -amt .. +amt
+  const spread = spread0;
   const lerp = (a, b, f) => a + (b - a) * f;
   // How a heart changes from newborn to old age. Each row is an age in years
   // with: heart size against an adult's, chest size, how fast the muscle
@@ -662,8 +663,9 @@
     [6, 0.64, 0.67, 0.99, 0.87, 1.18, 90, 21],
     [10, 0.74, 0.78, 1.0, 0.91, 1.08, 80, 32],
     [14, 0.88, 0.9, 1.0, 0.95, 1.03, 75, 50],
-    [20, 1.0, 1.0, 1.0, 1.0, 1.0, 72, 73],
-    [50, 1.03, 1.02, 0.98, 1.03, 0.99, 70, 78],
+    [20, 0.98, 0.99, 1.0, 0.99, 1.0, 72, 70],
+    [35, 1.0, 1.0, 1.0, 1.0, 1.0, 72, 76],
+    [50, 1.02, 1.01, 0.99, 1.02, 0.99, 70, 78],
     [70, 1.05, 1.02, 0.94, 1.07, 0.97, 70, 76],
     [90, 1.06, 1.02, 0.88, 1.1, 0.95, 68, 70],
   ];
@@ -678,10 +680,13 @@
   // Build a patient from what a scenario knows: a seed, and optionally age in
   // years, sex and weight in kg. Everything else is drawn from the seed
   // within the range healthy people cover.
+  // Seed 0 means no random variation: the reference heart at whatever age
+  // and weight is asked for.
   function makePatient(p) {
     p = p || {};
     const seed = (p.seed == null ? 1 : p.seed) | 0;
-    const age = p.age == null ? 20 : p.age, R = ageRow(age);
+    const spread = (sd, k, amt) => seed ? spread0(sd, k, amt) : 0;
+    const age = p.age == null ? 35 : p.age, R = ageRow(age);
     const sex = p.sex === 'f' ? 'f' : p.sex === 'm' ? 'm' : null;
     // build: how much bigger the chest is than the heart it holds. Weight
     // moves it, and without a weight the seed picks one.
