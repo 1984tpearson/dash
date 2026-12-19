@@ -196,7 +196,7 @@
         <li><b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. Tap a tool again to put it down.</li>
         <li><b>Defib</b> shocks the heart: every cell depolarises at once, whatever was running stops, the line stays flat for about a second and a half, then sinus rhythm starts. It also takes away pacemakers you placed. Shocking asystole leaves it flat.</li>
         <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
-        <li><b>Time slider:</b> drag back and forward through the last 2 to 3 seconds (it pauses the heart). The arrows step a few milliseconds.</li>
+        <li><b>Time slider:</b> takes the last complete beat, from the start of its P wave to the start of the next beat, so you can drag through one whole conduction (it pauses the heart). The arrows step a few milliseconds. Press Play to go on. In VF, asystole or straight after a shock, where there are no clear beats, it covers the last few seconds instead.</li>
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. Pathway names turns their names on or off.</li>
       </ul></details>
@@ -307,12 +307,13 @@
   // which parts of the ECG the monitor draws
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
-  let measAxis = null, fMax = 1, snap = null;
+  let measAxis = null, measQT = null, fMax = 1, snap = null;
   const trail = [];
   const tmp = {};
   // time slider, camera lead, and what a tap on the heart does
   let headT = 0, camK = 0.008, curCam = [0, 0, 1];
   let quiet = false;
+  let beatWin = null, lastScrubShown = null;   // the beat the time slider covers (see findBeat)
   let tFloor = -Infinity;   // the time slider can't go back past a shock (the heart before it was another one)
   let tool = null, painting = false, downX = 0, downY = 0, moved = false;
   let pacers = [], paintMask = null, sparks = [], paperTimer = 0;
@@ -441,7 +442,7 @@
     eng = lab.engine(sc);
     dispT = START_AT; headT = dispT; tFloor = -Infinity; eng.advance(dispT + eng.LAG + 2);
     sparks = [];
-    $('scrub').min = -scrubWin(); $('scrub').value = 0; $('scrubOut').textContent = 'now';
+    setWin(null); $('scrub').value = 0; $('scrubOut').textContent = 'now';
     resetStrip();
     recordPaper(sc);
   }
@@ -494,7 +495,7 @@
     else items.push(['Ventricular rate', m.vRate ? m.vRate + '/min' : 'none']);
     const showA = m.aRate && (Math.abs(m.aRate - m.vRate) > 4 || ['af', 'aflut', 'chb', 'vt', 'wenck', 'mobitz2'].indexOf(sc.rhythm) >= 0);
     items.push(['Atrial rate', (sc.rhythm === 'af' || sc.vfAtria === 'af') ? 'chaotic' : (showA ? m.aRate + '/min' : (m.aRate ? m.aRate + '/min' : 'none'))]);
-    measAxis = m.axis;
+    measAxis = m.axis; measQT = m.QT || null;
     items.push(['PR', ms(m.PR)], ['QRS', ms(m.QRS)], ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '—'], ['Axis', m.axis === null ? '—' : (m.axis > 0 ? '+' : '') + m.axis + '°']);
     $('meas').innerHTML = items.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('');
   }
@@ -972,6 +973,7 @@
   // ---------- loop
   function frame(now) {
     const dt = lastFrame ? Math.min(100, now - lastFrame) : 16; lastFrame = now;
+    if (speed > 0 && beatWin) setWin(null);
     if (speed > 0) {
       const before = dispT;
       dispT += dt * speed;
@@ -998,13 +1000,59 @@
   }
 
   // ---------- time slider
-  let lastScrubShown = null;
+  // When you take hold of it, the slider covers one whole beat: the last
+  // complete one, from the start of its P wave (or just before its QRS when no
+  // P leads it) to the start of the next beat. The beats are read from the
+  // heart's own activation log. With no clear beats (VF, asystole, straight
+  // after a shock) it covers the last few seconds instead.
+  function waves(log, from, to) {
+    const s = [];
+    for (let k = log.length - 1; k >= 0; k--) { const t = log[k]; if (t < from - 500) break; if (t >= from && t <= to) s.push(t); }
+    s.sort((a, b) => a - b);
+    const g = [];
+    for (const t of s) { if (!g.length || t - g[g.length - 1][1] > 25) g.push([t, t]); else g[g.length - 1][1] = t; }
+    return g;
+  }
+  function findBeat() {
+    const h0 = Math.max(headT - scrubWin(), tFloor), now = headT, whole = { s: h0, e: now, whole: true };
+    const vg = waves(eng.ventLog, h0 - 400, now), ag = waves(eng.atrLog, h0 - 400, now);
+    if (!vg.length || vg.some(g => g[1] - g[0] > 300)) return whole;   // no beats, or VF
+    // a beat starts with the P wave that comes after the last QRS and just
+    // before its own, or just before its QRS when there is none
+    const startOf = k => {
+      const b = vg[k], after = k > 0 ? vg[k - 1][1] : -Infinity;
+      let st = b[0] - 30;
+      for (const a of ag) if (a[0] > after && a[0] >= b[0] - 400 && a[0] <= b[0] - 40 && a[1] - a[0] < 200) st = a[0] - 10;
+      return st;
+    };
+    // and runs on until the next beat starts, or until its own T wave is
+    // over if that is later (an early beat's T runs into the next P)
+    const qt = measQT || 380;
+    for (let k = vg.length - 2; k >= 0; k--) {
+      const st = startOf(k), en = Math.max(startOf(k + 1), vg[k][0] + qt + 20);
+      if (st < h0) break;
+      if (en <= now) return { s: st, e: en };
+    }
+    // only part of a beat in the history (very slow rates in the cell model):
+    // the last one so far, if enough of it is there
+    const st = startOf(vg.length - 1);
+    return st >= h0 && now - st >= 700 ? { s: st, e: now } : whole;
+  }
+  function setWin(w) {
+    beatWin = w;
+    const sl = $('scrub');
+    if (w) { sl.min = Math.floor(w.s - headT); sl.max = Math.ceil(w.e - headT); }
+    else { sl.min = -scrubWin(); sl.max = 0; }
+    lastScrubShown = null;
+  }
   function showScrub() {
     const back = Math.max(0, headT - dispT), v = Math.round(-back / 2) * 2;
-    if (v === lastScrubShown) return;
-    lastScrubShown = v;
+    const key = v + (beatWin ? 'w' : '');
+    if (key === lastScrubShown) return;
+    lastScrubShown = key;
     if (!scrubbing) $('scrub').value = v;
-    $('scrubOut').textContent = back < 3 ? 'now' : (back / 1000).toFixed(2) + ' s back';
+    $('scrubOut').textContent = beatWin && !beatWin.whole ? Math.round(dispT - beatWin.s) + ' of ' + Math.round(beatWin.e - beatWin.s) + ' ms'
+      : back < 3 ? 'now' : (back / 1000).toFixed(2) + ' s back';
   }
   let scrubbing = false;
   function pauseNow() {
@@ -1019,7 +1067,8 @@
   }
   function setT(t) {
     pauseNow();
-    dispT = Math.max(headT - scrubWin(), tFloor, Math.min(headT, t));
+    if (!beatWin) setWin(findBeat());
+    dispT = Math.max(beatWin.s, Math.min(beatWin.e, t));
     drawStripStatic(); showScrub();
   }
 
@@ -1103,6 +1152,8 @@
   $('inf').addEventListener('change', schedule);
   $('stripLead').addEventListener('change', () => { if (speed === 0) drawStripStatic(); else resetStrip(); });
   $('vfAtria').addEventListener('change', schedule);
+  // take the beat as the slider is touched, so the drag lands inside it
+  $('scrub').addEventListener('pointerdown', () => { if (!beatWin) { pauseNow(); setWin(findBeat()); } });
   $('scrub').addEventListener('input', () => { scrubbing = true; setT(headT + +$('scrub').value); });
   $('scrub').addEventListener('change', () => { scrubbing = false; });
   $('tBack').addEventListener('click', () => setT(dispT - 4));
