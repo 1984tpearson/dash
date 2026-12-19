@@ -117,15 +117,15 @@
   const RETRO_EXIT = 0.4, RETRO_EXIT_DELAY = 30;
   // VF's sick muscle is slowed relative to the old muscle speed (0.045/0.018)
   // it was tuned at, so its wavelets keep the same size
-  // Torsades de pointes: two sites in a long QT heart fire on their own at
-  // slightly different rates, neither able to reset the other, so they drift
-  // in and out of step. The heart's vector swings from one side to the other
-  // and back with them, and the complexes grow, shrink and flip over about a
-  // dozen beats: the twist. The Lab shows the rhythm itself, so it runs on;
-  // whether a real one stops on its own, or degenerates, belongs to the
-  // simulator, not here.
-  const TDP_FAST = 212;      // the quicker source's rate, a minute
-  const TDP_SLOW = 188;      // and the slower one's
+  // Torsades de pointes: on a long QT heart the source of each beat travels,
+  // a step round the ventricles every time, so the heart's vector turns with
+  // it and the complexes grow, shrink and flip over about a dozen beats: the
+  // twist. Two sources at different rates were tried first and will not do:
+  // the faster one captures the slower within about six seconds and the run
+  // goes monomorphic. The Lab shows the rhythm itself, so it runs on; whether
+  // a real one stops on its own, or degenerates, belongs to the simulator.
+  const TDP_SITES = 24;      // places the source travels between, right round
+  const TDP_RATE = 185;      // how often it fires, a minute
   // Polymorphic VT: the ischaemic kind. A wave circles the sick muscle and
   // breaks out at a different place each time round, so the heart's vector
   // jumps about and the complexes change shape from beat to beat, without the
@@ -948,8 +948,7 @@
     const flutRatio = sc.flutRatio || 2;                                       // flutter AV conduction: 2, 3, 4 or 'var'
     const flutRate = sc.flutRate || 300 * vary(3, 0.07);                       // flutter: the circuit's own rate
     const afRate = sc.afRate || 135 * vary(4, 0.18);                           // AF: average ventricular rate (set through the AV node)
-    const tdpFast = TDP_FAST * vary(8, 0.04);                                 // torsades: the quicker of the two sources
-    const tdpSlow = TDP_SLOW * vary(9, 0.04);                                 // and the slower one
+    const tdpRate = TDP_RATE * vary(8, 0.08);                                 // torsades: how fast the travelling source fires
     const pvtRate = PVT_RATE * vary(10, 0.12);                                // polymorphic VT: how often it breaks out
     const vfCoarse = sc.vfCoarse == null ? 0.6 * vary(5, 0.35) : sc.vfCoarse;  // VF: 1 = coarse .. 0 = fine
     const pvcEarly = sc.coupling || 400 * vary(6, 0.15);                       // PVC: how early it comes after the sinus beat
@@ -1241,18 +1240,29 @@
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
       for (let t = 0; t < N; t++) if (comp[t] === 2) { slow[t] *= 1.5; amp[t] *= 0.55; apdF[t] *= 1.1; }
     }
-    // Torsades: one ectopic source in each ventricle, firing at slightly
-    // different rates and neither able to reset the other. They drift in and
-    // out of step, so the heart's vector swings from one side to the other
-    // and back, and the complexes grow, shrink and flip with it.
+    // Torsades: the source itself travels, a step round the ventricles each
+    // beat, so the heart's vector turns with it. The places are an even ring
+    // round the middle of the ventricles, square to their long axis: find the
+    // middle of that band first, then the points out at its own radius.
+    let tdpRing = null;
     if (rhythm === 'tdp') {
-      const j = k => pt ? spread(pt.seed, 140 + k, 0.9) : 0;
-      const aimR = [-4.5 + j(0), -1.5 + j(1), 2.5 + j(2)], aimL = [3.0 + j(3), -1.5 + j(4), -1.0 + j(5)];
-      const fR = focus(t => (A.isRV[t] ? 0 : -99) - len(sub(A.pos[t], aimR)));
-      const fL = focus(t => (A.isRV[t] ? -99 : 0) - len(sub(A.pos[t], aimL)));
-      for (const f of [fR, fL]) { thr[f] = 0.15; const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
-      addPM(fL, 60000 / tdpFast, { next: 300 });
-      addPM(fR, 60000 / tdpSlow, { next: 345 });
+      const ph = pt ? rnd(pt.seed, 140) * Math.PI * 2 : 0.7;
+      const back = pt && rnd(pt.seed, 141) < 0.5 ? -1 : 1;    // which way it turns
+      const u = norm(cross(AX, [0, 1, 0])), w = norm(cross(AX, u));
+      let c = [0, 0, 0], cn = 0, rr = 0;
+      for (let t = 0; t < N; t++) if (comp[t] === 2 && Math.abs(A.sN[t] - 0.45) < 0.12) { c = add(c, A.pos[t]); cn++; }
+      c = mul(c, 1 / Math.max(1, cn));
+      for (let t = 0; t < N; t++) if (comp[t] === 2 && Math.abs(A.sN[t] - 0.45) < 0.12) {
+        const v = sub(A.pos[t], c); rr += Math.hypot(dot(v, u), dot(v, w));
+      }
+      rr = (rr / Math.max(1, cn)) * 1.25;
+      tdpRing = [];
+      for (let k = 0; k < TDP_SITES; k++) {
+        const a = ph + back * k * 2 * Math.PI / TDP_SITES;
+        const aim = add(c, mul(add(mul(u, Math.cos(a)), mul(w, Math.sin(a))), rr));
+        tdpRing.push(focus(t => -len(sub(A.pos[t], aim)) - Math.abs(A.sN[t] - 0.45) * 1.5));
+      }
+      for (const f of tdpRing) { thr[f] = 0.15; const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
     }
     let pvtRing = null;
     if (rhythm === 'pvt') {
@@ -1370,6 +1380,7 @@
       kicks.push({ t: 420, type: 'vfwatch', n: 0 });
     }
     if (rhythm === 'pvt') kicks.push({ t: 300, type: 'pvt', i: 0, cyc: 60000 / pvtRate });
+    if (rhythm === 'tdp') kicks.push({ t: 300, type: 'tdp', i: 0, cyc: 60000 / tdpRate });
     // a defibrillator shock at sc.shockAt: every cell that can fire is
     // depolarised at the same moment, so no wave has anywhere left to go and
     // whatever was running stops. The heart is silent until then, and the
@@ -1555,6 +1566,14 @@
     function doKick(kk) {
       if (kk.type === 'pac') { fire(kk.node, kk.t); return; }
       if (kk.type === 'shock') { for (let i = 0; i < M; i++) if (!dead[i]) fire(i, kk.t); afterShock(kk.t); return; }
+      if (kk.type === 'tdp') {
+        // the next beat starts one step further round, so the vector turns and
+        // the complexes grow, shrink and flip: the twist. Where that place is
+        // still recovering the beat starts at the next one a moment later.
+        const ok = fire(tdpRing[kk.i % tdpRing.length], kk.t);
+        kicks.push({ t: kk.t + (ok ? kk.cyc : 70), type: 'tdp', i: kk.i + 1, cyc: kk.cyc });
+        return;
+      }
       if (kk.type === 'pvt') {
         // each time round, the wave comes out a step further along the ring.
         // Where that place is still recovering it breaks out at the next one a
