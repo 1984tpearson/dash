@@ -33,6 +33,9 @@
   @media (min-width: 860px) { .grid2 { grid-template-columns: 1fr 1fr; } }
   canvas { display:block; width:100%; touch-action: none; }
   #heart { aspect-ratio: 1 / 1; border-radius: 8px; background: radial-gradient(circle at 50% 45%, #16223a, #0a0f1b 70%); }
+  #axis { height: 260px; border-radius: 8px; background: radial-gradient(circle at 50% 50%, #16223a, #0a0f1b 75%); }
+  .axisread { display:flex; justify-content:space-between; gap:8px; margin-top:8px; font-size:13px; color:var(--muted); }
+  .axisread b { color: var(--text, #e8eef7); font-variant-numeric: tabular-nums; }
   #strip { height: 150px; background:#000; border-radius: 8px; }
   #strip.all { height: 400px; }
   select.dim { opacity: 0.45; }
@@ -175,7 +178,6 @@
         <button data-k="repol" class="on"><i class="sw" style="background:#be5aff"></i>Repolarising</button>
         <button data-k="vec" class="on"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
         <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
-        <button data-k="wheel" class="on">Axis wheel</button>
         <button data-k="cs"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
         <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
         <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
@@ -194,11 +196,12 @@
         <li><b>Defib</b> shocks the heart: every cell depolarises at once, whatever was running stops, the line stays flat for about a second and a half, then sinus rhythm starts. It also takes away pacemakers you placed. Shocking asystole leaves it flat.</li>
         <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
         <li><b>Time slider:</b> drag back and forward through the last 2 to 3 seconds (it pauses the heart). The arrows step a few milliseconds.</li>
-        <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The axis wheel shows it on the hexaxial circle, with the measured QRS axis dashed.</li>
+        <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Show buttons</b> change only what is drawn. Conduction system fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat.</li>
       </ul></details>
     </section>
 
+    <div>
     <section class="panel">
       <div class="stripbar">
         <h2 style="margin:0">Monitor</h2>
@@ -218,6 +221,18 @@
         <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
       </ul></details>
     </section>
+
+    <section class="panel">
+      <h2>Heart axis</h2>
+      <canvas id="axis"></canvas>
+      <div class="axisread"><span>QRS axis <b id="axisVal">—</b></span><span id="axisKind"></span></div>
+      <details class="howto"><summary>About the axis</summary><ul>
+        <li>The circle is the frontal plane as the limb leads see it: lead I points to the patient's left (0°), aVF straight down (+90°). The shaded part is the normal range, -30° to +90°.</li>
+        <li>The white arrow is the heart's vector right now, seen from the front. Its trail is green for P, blue for QRS and violet for T, older parts fainter.</li>
+        <li>The dashed yellow line is the QRS axis measured from the 12-lead.</li>
+      </ul></details>
+    </section>
+    </div>
   </div>
 
   <section class="panel">
@@ -287,7 +302,7 @@
   let paperJob = 0;
   let csSegs = null;
   // what the heart picture draws (display only, never changes the heart)
-  const show = { front: true, repol: true, vec: true, loop: true, wheel: true, cs: false, scar: true, inj: true, pacer: true, ves: true, labels: true };
+  const show = { front: true, repol: true, vec: true, loop: true, cs: false, scar: true, inj: true, pacer: true, ves: true, labels: true };
   // which parts of the ECG the monitor draws
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
@@ -742,7 +757,6 @@
     else if (vUp > 0.05 * vCount) ph = 'Ventricles recovering (T wave)';
     else ph = 'Resting';
     if (show.labels) { g.fillStyle = '#e6ecf5'; g.font = '600 13px system-ui, sans-serif'; g.fillText(ph, 10, 20); }
-    if (show.wheel) drawWheel(g, w, vt);
     drawGizmo(g, h);
   }
 
@@ -762,19 +776,40 @@
   // Lead I points to the patient's left (0°), aVF down (+90°).
   const HEX = [['I', 0], ['II', 60], ['III', 120], ['aVF', 90], ['aVL', -30], ['aVR', -150]];
   function frontal(t) { eng.leadsAt(t, tmp); return [tmp.I, tmp.aVF * 2 / Math.sqrt(3)]; }
-  function drawWheel(g, w, vt) {
-    const R = Math.max(34, Math.min(62, w * 0.13)), cx = w - R - 12, cy = R + 14;
+  function axisKind(a) {
+    if (a === null || a === undefined) return '';
+    if (a >= -30 && a <= 90) return 'Normal';
+    if (a < -30 && a >= -90) return 'Left axis deviation';
+    if (a > 90) return 'Right axis deviation';
+    return 'Extreme axis';
+  }
+  let axisShown;
+  function drawAxis() {
+    const c = $('axis'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const vt = Math.min(Math.floor(dispT), eng.outT - 1);
+    const R = Math.max(50, Math.min(w, h) / 2 - 26);
+    drawWheel(g, w / 2, h / 2, R, vt);
+    if (axisShown !== measAxis) {
+      axisShown = measAxis;
+      $('axisVal').textContent = measAxis === null || measAxis === undefined ? '—' : (measAxis > 0 ? '+' : '') + measAxis + '°';
+      $('axisKind').textContent = axisKind(measAxis);
+    }
+  }
+  function drawWheel(g, cx, cy, R, vt) {
     const pt = (deg, r) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
     g.save();
-    g.fillStyle = 'rgba(11,18,32,0.72)'; g.beginPath(); g.arc(cx, cy, R + 10, 0, 2 * Math.PI); g.fill();
     // normal axis, -30° to +90°
     g.fillStyle = 'rgba(126,224,129,0.13)'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI / 6, Math.PI / 2); g.closePath(); g.fill();
     g.strokeStyle = 'rgba(143,160,187,0.5)'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.stroke();
-    g.font = '600 9.5px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [n, d] of HEX) {
-      const a = pt(d, R), b = pt(d + 180, R), l = pt(d, R + 4.5);
+      const a = pt(d, R), b = pt(d + 180, R), l = pt(d, R + 13);
       g.strokeStyle = 'rgba(143,160,187,0.28)'; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0], a[1]); g.stroke();
-      g.fillStyle = '#c8d3e6'; g.fillText(n, l[0] + (d === 0 ? 4 : 0), l[1]);
+      g.fillStyle = '#c8d3e6'; g.fillText(n, l[0] + (d === 0 ? 3 : 0), l[1]);
     }
     // the measured QRS axis
     if (measAxis !== null && measAxis !== undefined) {
@@ -784,7 +819,7 @@
     // the frontal loop and vector now
     const sc = R * 0.95 / fMax;
     let prev = null;
-    g.lineWidth = 1.4;
+    g.lineWidth = 2;
     for (let t = vt - LOOP_MS; t <= vt; t += 4) {
       const f = frontal(t), q = [cx + f[0] * sc, cy + f[1] * sc];
       if (prev) { g.strokeStyle = LOOP_COL[phaseOf(t)]; g.globalAlpha = 0.3 + 0.6 * (1 - (vt - t) / LOOP_MS); g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(q[0], q[1]); g.stroke(); }
@@ -794,12 +829,10 @@
     const f = frontal(vt), m = Math.hypot(f[0], f[1]) * sc;
     if (m > 3) {
       const ang = Math.atan2(f[1], f[0]), e = [cx + Math.cos(ang) * Math.min(m, R), cy + Math.sin(ang) * Math.min(m, R)];
-      g.strokeStyle = '#e6ecf5'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e[0], e[1]); g.stroke();
+      g.strokeStyle = '#e6ecf5'; g.lineWidth = 2.8; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e[0], e[1]); g.stroke();
       g.fillStyle = '#e6ecf5'; g.beginPath(); g.moveTo(e[0], e[1]);
-      g.lineTo(e[0] - 7 * Math.cos(ang - 0.45), e[1] - 7 * Math.sin(ang - 0.45)); g.lineTo(e[0] - 7 * Math.cos(ang + 0.45), e[1] - 7 * Math.sin(ang + 0.45)); g.fill();
+      g.lineTo(e[0] - 10 * Math.cos(ang - 0.45), e[1] - 10 * Math.sin(ang - 0.45)); g.lineTo(e[0] - 10 * Math.cos(ang + 0.45), e[1] - 10 * Math.sin(ang + 0.45)); g.fill();
     }
-    g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#8fa0bb';
-    g.fillText(measAxis === null || measAxis === undefined ? 'Frontal axis' : 'QRS axis ' + (measAxis > 0 ? '+' : '') + measAxis + '°', cx, cy + R + 19);
     g.restore();
   }
 
@@ -958,6 +991,7 @@
       if (f >= 1) snap = null;
     } else if (autoRot && !dragging) yaw += dt * 0.00012;
     drawHeart();
+    drawAxis();
     requestAnimationFrame(frame);
   }
 
