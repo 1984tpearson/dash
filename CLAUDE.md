@@ -2001,15 +2001,43 @@ so their docs can't be fetched from there. Paste the model's
   axis, right free wall negative V1, posteroseptal negative inferior leads
   with a superior axis, anteroseptal negative V1 with positive inferior leads.
   Multiple pathways (about 1 in 10 people) are not built.
-- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026, to-do, not started).** His
-  words: "Torsades should definitely be on the list", picked out of a list of
-  rhythms the Lab is missing. Polymorphic VT with the axis swinging, so the
-  complexes twist around the baseline. It belongs next to the prolonged QT we
-  already have: a long QT plus a beat landing on the T wave is what starts it,
-  so the pieces are mostly there (a late PVC and the `longqt` substrate). It
-  should run in bursts and be able to stop on its own or run on. The rest of
-  the missing rhythms are in the thread; Tim is thinking about which else he
-  wants, so don't add them.
+- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026). DONE.** His words: "No
+  put torsades on the site", after "Torsades should definitely be on the list".
+  The `tdp` rhythm runs sinus on a long QT heart (the same `LQT`), with
+  restitution turned up (`restA` 0.72, `tauF` 1.6) so the action potentials
+  shorten when the beats come fast, which is what lets a fast run hold. A
+  `tdpwait` kick watches for 470 ms after a sinus beat, ie the T wave, then
+  starts a burst of 8 to 23 beats at about 230/min; each beat starts at the
+  next of `TDP_SITES` (12) places on an even ring round the middle of the
+  ventricles, square to the long axis, so the heart's vector sweeps round and
+  the complexes grow, shrink and flip. After the burst it drops back to sinus
+  and waits for the next T wave. The ring's starting angle and which way it
+  turns come from the seed, as does the run's rate. The twist is steppier than
+  a textbook strip, and single beats can be dropped when the tissue is still
+  refractory, which reads as the irregularity real torsades has.
+- **ECG Lab: the rhythm picker, grouped and searchable, with conditions on
+  their own (Tim, 19 Dec 2026). DONE.** His words: "Sounds like a good plan but
+  I don't agree with all of your grading in what's important... any other
+  suggestions to make it easier to navigate?", then "Okay that all sounds good
+  except for the recently used and educator sets. Go ahead and do the rest".
+  Three changes. (1) `RHYTHMS` is grouped by what the strip looks like, not by
+  importance: sinus first, then Slow, Fast narrow, Wide, Arrest, Paced. (2) The
+  rhythm control is now a button and a pop-up list with a search box, over the
+  same hidden `<select id="rhythm">`, so every other piece of code still reads
+  and sets `$('rhythm').value`. `FIND_WORDS` gives each rhythm a few extra
+  words to search on, so "brug" finds Brugada and "delta" finds WPW. (3) The
+  conditions left the rhythm list for their own `CONDITIONS` table and their
+  own dropdown, passed as `sc.condition`, so they sit on top of any rhythm the
+  way bundle branch block and infarct already did. An old scene that names a
+  condition as its rhythm still works (it becomes sinus with that condition).
+  Torsades already carries the long QT, so Prolonged QT on top of it is
+  ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: the rest of the missing rhythms (Tim, 19 Dec 2026, to-do,
+  started after the picker).** His words: "Start them after". The list of 24
+  gaps is in the thread; build them in batches, each into its type group,
+  varying by seed, pushing each batch to main. Pre-excited AF, the fascicular
+  blocks and self-terminating VF stay on this list unless a batch picks them
+  up naturally.
 - **ECG Lab: self-terminating VF as an option (Tim, 19 Dec 2026, to-do, not
   started).** His words: "Add it to the list", after we talked about VF dying
   out on its own. Since the fix below, VF is held until it is shocked, which is

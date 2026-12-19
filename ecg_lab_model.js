@@ -117,6 +117,12 @@
   const RETRO_EXIT = 0.4, RETRO_EXIT_DELAY = 30;
   // VF's sick muscle is slowed relative to the old muscle speed (0.045/0.018)
   // it was tuned at, so its wavelets keep the same size
+  // torsades de pointes: the run travels between places around the ventricles,
+  // so the QRS axis swings round and the complexes twist about the baseline
+  const TDP_SITES = 12;
+  const TDP_RT = 470;        // how long after a sinus beat the run starts, ie on the T wave
+  const TDP_GAP = 700;       // quiet after a burst before looking for the next T wave
+  const TDP_RATE = 230;      // beats a minute inside a burst
   const VF_SLOW = 1.55;
   // places to start a wave again if VF dies out (see the vfwatch kick)
   const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
@@ -829,33 +835,39 @@
   // plus how it starts. Nothing here shapes a wave.
   const RHYTHMS = {
     nsr: { name: 'Sinus rhythm' },
-    sbrady: { name: 'Sinus bradycardia', rate: 45 },
-    stach: { name: 'Sinus tachycardia', rate: 130 },
-    junct: { name: 'Junctional rhythm', rate: 50 },
-    avb1: { name: '1st degree AV block' },
-    wenck: { name: '2nd degree, Mobitz I (Wenckebach)' },
-    mobitz2: { name: '2nd degree, Mobitz II' },
-    chb: { name: 'Complete heart block' },
     pvc: { name: 'Sinus with PVCs' },
-    svt: { name: 'SVT (AV nodal re-entry)' },
-    wpw: { name: 'WPW (pre-excitation)' },
-    aflut: { name: 'Atrial flutter' },
-    af: { name: 'Atrial fibrillation' },
-    aivr: { name: 'Idioventricular rhythm (AIVR)', rate: 65 },
-    vt: { name: 'Ventricular tachycardia' },
-    vf: { name: 'Ventricular fibrillation' },
-    asys: { name: 'Asystole' },
+    sbrady: { name: 'Sinus bradycardia', rate: 45, group: 'Slow' },
+    avb1: { name: '1st degree AV block', group: 'Slow' },
+    wenck: { name: '2nd degree, Mobitz I (Wenckebach)', group: 'Slow' },
+    mobitz2: { name: '2nd degree, Mobitz II', group: 'Slow' },
+    chb: { name: 'Complete heart block', group: 'Slow' },
+    junct: { name: 'Junctional rhythm', rate: 50, group: 'Slow' },
+    aivr: { name: 'Idioventricular rhythm (AIVR)', rate: 65, group: 'Slow' },
+    stach: { name: 'Sinus tachycardia', rate: 130, group: 'Fast, narrow' },
+    svt: { name: 'SVT (AV nodal re-entry)', group: 'Fast, narrow' },
+    aflut: { name: 'Atrial flutter', group: 'Fast, narrow' },
+    af: { name: 'Atrial fibrillation', group: 'Fast, narrow' },
+    vt: { name: 'Ventricular tachycardia', group: 'Wide' },
+    tdp: { name: 'Torsades de pointes', rate: 60, group: 'Wide' },
+    wpw: { name: 'WPW (pre-excitation)', group: 'Wide' },
+    vf: { name: 'Ventricular fibrillation', group: 'Arrest' },
+    asys: { name: 'Asystole', group: 'Arrest' },
     aai: { name: 'Atrial pacing (AAI)', rate: 70, group: 'Paced' },
     vvi: { name: 'Ventricular pacing (VVI)', rate: 70, group: 'Paced' },
     ddd: { name: 'AV sequential pacing (DDD)', rate: 70, group: 'Paced' },
-    hyperk: { name: 'Hyperkalaemia', rate: 70, group: 'Conditions' },
-    hypok: { name: 'Hypokalaemia', rate: 72, group: 'Conditions' },
-    longqt: { name: 'Prolonged QT', rate: 65, group: 'Conditions' },
-    peri: { name: 'Pericarditis', rate: 90, group: 'Conditions' },
-    nstemi: { name: 'NSTEMI (subendocardial ischaemia)', rate: 85, group: 'Conditions' },
-    pe: { name: 'Pulmonary embolism', rate: 110, group: 'Conditions' },
-    brugada: { name: 'Brugada (type 1)', rate: 72, group: 'Conditions' },
     quiet: { name: 'Quiet heart (tap to stimulate)' },
+  };
+  // Conditions are changes to the cells that sit on top of whatever rhythm is
+  // running, the way bundle branch block and an infarct already do.
+  const CONDITIONS = {
+    none: { name: 'None' },
+    hyperk: { name: 'Hyperkalaemia', group: 'Electrolytes and drugs' },
+    hypok: { name: 'Hypokalaemia', group: 'Electrolytes and drugs' },
+    longqt: { name: 'Prolonged QT', group: 'Electrolytes and drugs' },
+    nstemi: { name: 'NSTEMI (subendocardial ischaemia)', group: 'Other' },
+    peri: { name: 'Pericarditis', group: 'Other' },
+    pe: { name: 'Pulmonary embolism', group: 'Other' },
+    brugada: { name: 'Brugada (type 1)', group: 'Other' },
   };
   // underlying sinus rate (/min) for rhythms whose own rate is set elsewhere
   const SA_UNDER = { aivr: 50, aai: 45, vvi: 80, ddd: 50 };
@@ -897,7 +909,11 @@
   // ------------------------------------------------------------- engine
   function makeEngine(A, gainRef, sc) {
     const { N, M, kind, eStart, eTo, eDel, eFlag, comp } = A;
-    const rhythm = sc.rhythm || 'nsr';
+    let rhythm = sc.rhythm || 'nsr';
+    // conditions sit on top of any rhythm. An old scene that named one as the
+    // rhythm still works: it becomes sinus with that condition.
+    let cnd = sc.condition && sc.condition !== 'none' ? sc.condition : null;
+    if (CONDITIONS[rhythm] && rhythm !== 'none') { cnd = rhythm; rhythm = 'nsr'; }
     const R = RHYTHMS[rhythm] || RHYTHMS.nsr;
     const rate = sc.rate || R.rate || 75;
     // the patient: who this heart belongs to (see makePatient)
@@ -916,6 +932,7 @@
     const flutRatio = sc.flutRatio || 2;                                       // flutter AV conduction: 2, 3, 4 or 'var'
     const flutRate = sc.flutRate || 300 * vary(3, 0.07);                       // flutter: the circuit's own rate
     const afRate = sc.afRate || 135 * vary(4, 0.18);                           // AF: average ventricular rate (set through the AV node)
+    const tdpRate = TDP_RATE * vary(8, 0.12);                                  // torsades: how fast a run goes
     const vfCoarse = sc.vfCoarse == null ? 0.6 * vary(5, 0.35) : sc.vfCoarse;  // VF: 1 = coarse .. 0 = fine
     const pvcEarly = sc.coupling || 400 * vary(6, 0.15);                       // PVC: how early it comes after the sinus beat
     const focusPick = pt ? rnd(pt.seed, 107) : 0.5;                            // which spot a ventricular focus sits in
@@ -1046,9 +1063,9 @@
     // (etK: how much later-activated ventricular cells recover sooner, the main
     // source of the T wave)
     const HOK = Object.assign({}, HOK0, sc.tune), HK = Object.assign({}, HK0, sc.tune);
-    const etK = ET_K * (rhythm === 'hypok' ? HOK.et : rhythm === 'hyperk' ? HK.et : 1);
+    const etK = ET_K * (cnd === 'hypok' ? HOK.et : cnd === 'hyperk' ? HK.et : 1);
     const ven = t => comp[t] === 2, isLV = t => comp[t] === 2 && !A.isRV[t];
-    if (rhythm === 'hyperk') {
+    if (cnd === 'hyperk') {
       // high potassium: slower conduction everywhere (wide QRS, flat P), and
       // shorter, more synchronous ventricular action potentials whose
       // recovery is steeper, so the T wave is tall and narrow
@@ -1058,7 +1075,7 @@
       }
       [].concat(...Object.values(A.conduction.tracts).map(c => c.ids)).forEach(v => { slow[v] *= HK.slowA; });
     }
-    if (rhythm === 'hypok') {
+    if (cnd === 'hypok') {
       // low potassium: longer, flatter recovery (low T wave) and the inner
       // wall recovering well after the rest (a U wave)
       for (let t = 0; t < N; t++) if (ven(t)) {
@@ -1066,8 +1083,13 @@
         if (A.tf[t] < HOK.endoTf) apdF[t] *= HOK.endo;
       }
     }
-    if (rhythm === 'longqt') { for (let t = 0; t < N; t++) if (ven(t)) apdF[t] *= LQT; }
-    if (rhythm === 'peri') {
+    if (cnd === 'longqt' && rhythm !== 'tdp') { for (let t = 0; t < N; t++) if (ven(t)) apdF[t] *= LQT; }
+    if (rhythm === 'tdp') {
+      // the same long QT, with action potentials that shorten sharply when
+      // the beats come fast, which is what lets the run keep going
+      for (let t = 0; t < N; t++) if (ven(t)) { apdF[t] *= LQT; restA[t] = 0.72 / KIND[K_VEN].a; tauF[t] = 1.6; }
+    }
+    if (cnd === 'peri') {
       // inflamed outer layer of both ventricles (diffuse ST elevation) and of
       // the atria (PR segment depression)
       for (let t = 0; t < N; t++) {
@@ -1075,17 +1097,17 @@
         else if (comp[t] === 1 && A.pos[t][1] > PERI.atrY) amp[t] *= PERI.ampA;
       }
     }
-    if (rhythm === 'nstemi') {
+    if (cnd === 'nstemi') {
       // ischaemic inner layer of the left ventricle: ST depression
       for (let t = 0; t < N; t++) if (isLV(t) && A.tf[t] < NST.tf) { amp[t] *= NST.amp; apdF[t] *= NST.apd; }
     }
-    if (rhythm === 'pe') {
+    if (cnd === 'pe') {
       // strained right ventricle: slow right bundle (incomplete RBBB) and
       // longer right ventricular action potentials (T inversion V1 to V3)
       A.conduction.cables.rb.ids.forEach(v => { slow[v] *= PE.rb; });
       for (let t = 0; t < N; t++) if (ven(t) && (A.isRV[t] || A.rvEndo[t])) apdF[t] *= PE.apdRV;
     }
-    if (rhythm === 'brugada') {
+    if (cnd === 'brugada') {
       // outer layer of the right ventricular outflow tract: its action
       // potential loses its dome (low) and recovers late, so V1 and V2 show
       // coved ST elevation running into an inverted T wave
@@ -1177,6 +1199,31 @@
       // an automatic focus fires as soon as its own cells can
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
     }
+    // torsades: a ring of places around the ventricles. Each beat of a run
+    // starts at the next one along, so the heart's vector sweeps round and the
+    // complexes on any one lead grow, shrink and flip: the twist.
+    let tdpRing = null;
+    if (rhythm === 'tdp') {
+      const ph = pt ? rnd(pt.seed, 140) * Math.PI * 2 : 0.7;
+      const back = pt && rnd(pt.seed, 141) < 0.5 ? -1 : 1;    // which way it turns
+      // an even ring round the middle of the ventricles, square to their long
+      // axis: the middle of that band, then points out at its own radius
+      const u = norm(cross(AX, [0, 1, 0])), w = norm(cross(AX, u));
+      let c = [0, 0, 0], cn = 0, rr = 0;
+      for (let t = 0; t < N; t++) if (comp[t] === 2 && Math.abs(A.sN[t] - 0.45) < 0.12) { c = add(c, A.pos[t]); cn++; }
+      c = mul(c, 1 / Math.max(1, cn));
+      for (let t = 0; t < N; t++) if (comp[t] === 2 && Math.abs(A.sN[t] - 0.45) < 0.12) {
+        const v = sub(A.pos[t], c); rr += Math.hypot(dot(v, u), dot(v, w));
+      }
+      rr = (rr / Math.max(1, cn)) * 1.25;
+      tdpRing = [];
+      for (let k = 0; k < TDP_SITES; k++) {
+        const a = ph + back * k * 2 * Math.PI / TDP_SITES;
+        const aim = add(c, mul(add(mul(u, Math.cos(a)), mul(w, Math.sin(a))), rr));
+        tdpRing.push(focus(t => -len(sub(A.pos[t], aim)) - Math.abs(A.sN[t] - 0.45) * 1.5));
+      }
+      for (const f of tdpRing) { thr[f] = 0.15; const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+    }
     if (rhythm === 'aivr') {
       // a slow automatic focus in the left ventricle, a little faster than
       // the sinus node, so it takes over; sinus beats that get in first
@@ -1251,6 +1298,8 @@
     const kicks = [];
     // a premature atrial beat 40% of a cycle after the second sinus beat
     if (rhythm === 'svt') kicks.push({ t: 20 + 1.4 * 60000 / rate, node: A.spVox, type: 'pac' });
+    // torsades: start watching for a beat that lands on a T wave
+    if (rhythm === 'tdp') kicks.push({ t: 600, type: 'tdpwait', after: -1e9 });
     if (rhythm === 'vf') {
       // where the first two spinning waves start, which sets how this VF runs
       const j = k => pt ? spread(pt.seed, 110 + k, 0.5) : 0;
@@ -1446,6 +1495,21 @@
     function doKick(kk) {
       if (kk.type === 'pac') { fire(kk.node, kk.t); return; }
       if (kk.type === 'shock') { for (let i = 0; i < M; i++) if (!dead[i]) fire(i, kk.t); afterShock(kk.t); return; }
+      if (kk.type === 'tdpwait') {
+        // wait for a beat to land on the T wave of the last sinus beat
+        if (lastVentFire > kk.after && kk.t - lastVentFire >= TDP_RT) {
+          const h = hash01(Math.floor(kk.t) * 7919 + 13), h2 = hash01(Math.floor(kk.t) * 104729 + 7);
+          doKick({ t: kk.t, type: 'tdp', i: 0, n: 0, len: 8 + Math.floor(h * 16), cyc: 60000 / (tdpRate * (0.9 + 0.2 * h2)) });
+        } else kicks.push({ t: kk.t + 40, type: 'tdpwait', after: kk.after });
+        return;
+      }
+      if (kk.type === 'tdp') {
+        fire(tdpRing[kk.i % tdpRing.length], kk.t);
+        const n = (kk.n | 0) + 1;
+        if (n >= kk.len) kicks.push({ t: kk.t + TDP_GAP, type: 'tdpwait', after: kk.t + 150 });
+        else kicks.push({ t: kk.t + kk.cyc, type: 'tdp', i: kk.i + 1, n, len: kk.len, cyc: kk.cyc });
+        return;
+      }
       if (kk.type === 'vfwatch') {
         if (!vfWatch) return;
         if (kk.t - lastVentFire > 260) {
@@ -1678,7 +1742,7 @@
     let mx = 0; for (let t = m.q0; t <= m.q1 + 10; t++) mx = Math.max(mx, Math.abs(rec.leads.II[t]));
     gainRef.gain = 1.1 / mx;
     return {
-      anatomy: A, LEADS, ELECTRODES: A.elec, RHYTHMS, AX, RV, makePatient,
+      anatomy: A, LEADS, ELECTRODES: A.elec, RHYTHMS, CONDITIONS, AX, RV, makePatient,
       get gain() { return gainRef.gain; },
       engine: sc => makeEngine(A, gainRef, sc),
       record: (sc, warmMs, durMs) => recordLeads(A, gainRef, sc, warmMs, durMs),
@@ -1696,6 +1760,6 @@
     };
   }
 
-  const api = { create, LEADS, RHYTHMS, makePatient };
+  const api = { create, LEADS, RHYTHMS, CONDITIONS, makePatient };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ECGLabModel = api;
 })(typeof window !== 'undefined' ? window : this);
