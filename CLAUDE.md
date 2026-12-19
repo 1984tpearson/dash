@@ -2009,33 +2009,35 @@ so their docs can't be fetched from there. Paste the model's
   something else and untreated progression are the simulator's business, not
   the Lab's. Torsades was rebuilt on this basis, and self-terminating VF is a
   simulator item, not a Lab one.
-- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026). DONE, rebuilt same day.**
-  His words: "No put torsades on the site", then, of the first attempt, "the
-  end result with torsades isn't looking like what I was lead to believe it
-  would look like" (it was bursts out of sinus; the reference strips are a
-  continuous fast polymorphic run). The `tdp` rhythm now: the long QT
-  substrate (`LQT`) with restitution turned up (`restA` 0.78, `tauF` 2.0) so
-  action potentials shorten when beats come fast; the AV node held closed, so
-  nothing from the atria breaks into the run; and a `tdp` kick that fires the
-  next of `TDP_SITES` (12) places on an even ring round the middle of the
-  ventricles every 60000/`TDP_RATE` (200) ms. Where a place is still
-  refractory the wave starts at the next one 70 ms later, so the run never
-  falls over. Measured across seeds it comes out at 196 to 222/min, wide, with
-  the amplitude waxing and waning as the vector sweeps round. The ring's start
-  angle, direction and the run's rate come from the seed. The substrate also
-  holds a midwall band (tf 0.25 to 0.55) with a longer action potential, the
-  spread of recovery across the wall that lets a long QT heart do this.
-  What it does NOT give is the regular spindle of a textbook strip. Tim asked
-  for the look to come out of the electrics, not be forced, so three
-  mechanisms were tried and measured: a single rotor on the long QT substrate
-  (dies, or settles into a fixed two-beat pattern at 100/min), a local spiral
-  re-lit at drifting points round the ring (the rotor kick blocks as much as
-  it drives, rate collapses to 48/min), and the migrating source we kept. The
-  real spindle comes from one spiral wave whose core drifts, and this engine
-  will not hold a spiral on this substrate at these rates: each beat is
-  steered by whatever tissue has recovered, so the axis swings without
-  settling into a regular turn. A continuous-medium model (the per-cell one
-  that was removed) is what would make a drifting rotor reachable.
+- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026). DONE, rebuilt twice the
+  same day.** His words: "No put torsades on the site", then, of the first
+  attempt, "the end result with torsades isn't looking like what I was lead to
+  believe it would look like" (it was bursts out of sinus; the reference strips
+  are a continuous fast polymorphic run), then, when the second attempt swung
+  erratically, "Build two-source". What `tdp` is now: the long QT substrate
+  (`LQT` on every ventricular cell, the same the condition gives, nothing
+  else), the AV node held closed, and two protected pacemakers, one site in
+  each ventricle, firing on their own at `TDP_FAST` 212 and `TDP_SLOW` 188 a
+  minute (each varied 4% by seed, the sites' positions 0.9 cm by seed).
+  Neither resets the other, so they drift in and out of step: the vector
+  swings from one side to the other and back and the complexes grow, shrink
+  and flip over about a dozen beats. Measured across ten seeds every one
+  twists (runs of one V2 polarity, at least one flip, none over 12, at least
+  one run of 3+), at 194 to 274/min. Which ventricle holds the faster source
+  matters: LV fast, RV slow twists on 10 of 10, the other way round on 6 of 10.
+  Tried and rejected, all measured, because Tim asked for the look to come out
+  of the electrics and not be forced: a single rotor on the long QT substrate
+  (dies, or settles into a two-beat pattern at 100/min); a local spiral re-lit
+  at drifting points round a ring (the rotor kick blocks as much as it drives,
+  48/min); a migrating source stepping round a 12-point ring (continuous and
+  polymorphic at 196 to 222/min, but the axis swings erratically rather than
+  twisting — this became `pvt`, see below); a midwall band with a longer action
+  potential, and restitution turned up (`restA` 0.78, `tauF` 2.0), both of
+  which made the two sources fall into step and alternate beat to beat.
+  The AV node closure is the one simplification left: with it open the sinus
+  beats that get through put the two sources back in step and the run goes
+  monomorphic (runs of 9 to 15). A long QT heart slow enough for torsades
+  usually has the block anyway, and the page notes say the node is blocked.
 - **ECG Lab: the rhythm picker, grouped and searchable, with conditions on
   their own (Tim, 19 Dec 2026). DONE.** His words: "Sounds like a good plan but
   I don't agree with all of your grading in what's important... any other
@@ -2053,6 +2055,23 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: polymorphic VT (Tim, 19 Dec 2026). DONE.** His words: "Also we
+  should add polymorphic vt to the lab". `pvt`, in the Wide group. The
+  migrating-source mechanism that was built for torsades and set aside: a wave
+  that circles the ventricles and breaks out one step further round a
+  `PVT_SITES` (12) point ring each cycle, every 60000/`PVT_RATE` (210) ms, the
+  ring's start angle, direction and the rate all from the seed. Where the next
+  place is still refractory it breaks out at the following one 70 ms later,
+  which is part of why the rate wanders. The heart's QT is normal (no `LQT`),
+  which is what separates it from torsades, and the AV node is left open as it
+  is for `vt` — at this rate the ventricle is nearly always refractory, so
+  sinus beats rarely capture. Measured across eight seeds: 186 to 210/min,
+  peak V2 2.1 to 3.9 mV (`vt` is 1.5 to 2.0, VF 0.4 to 0.6), RR 258 to 349 ms,
+  three or four axis flips over twenty beats — shape changing beat to beat
+  with no steady twist, which is the ischaemic kind. Rejected: picking the
+  exit site by whichever ring point had recovered longest (settles on one site
+  and goes monomorphic), and stepping 5 or 7 places round the ring (looks
+  right but is choreography, not a circling wave).
 - **ECG Lab: missing rhythms, batch 1 (Tim, 19 Dec 2026). DONE.** Agonal
   rhythm (`agonal`, one slow deep ventricular focus, no atrial activity, broad
   low complexes, rate control from 6/min up), 2:1 and high-grade AV block
