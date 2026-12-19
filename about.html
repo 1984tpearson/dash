@@ -127,8 +127,11 @@
   .chip.on { background: var(--c, var(--a-cyan)); border-color: var(--c, var(--a-cyan)); color: #08111F; }
 
   /* ── 1. HERO ── */
-  #hero { min-height: 100svh; display: flex; align-items: center; padding-top: 80px; overflow: hidden; }
-  #hero-beat { position: absolute; left: 0; right: 0; bottom: 8%; height: 200px; width: 100%; opacity: 0.85; }
+  #hero { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding-top: 80px; overflow: hidden; }
+  /* The heartbeat sits in the flow under the buttons (not pinned to the screen bottom),
+     so on short screens like laptops it can never run through the text or buttons. */
+  #hero-beat { position: relative; display: block; flex: none; width: calc(100% + 40px); height: 170px; margin: 18px -20px 36px; opacity: 0.85; }
+  @media (max-width: 860px) { #hero-beat { height: 130px; } }
   #hero .wrap { position: relative; z-index: 2; width: 100%; }
   .hero-logo { height: clamp(48px, 9vw, 84px); width: auto; display: block; margin-bottom: 22px; filter: drop-shadow(0 6px 24px rgba(56,232,255,0.25)); }
   #hero h1 { font-size: clamp(32px, 6vw, 64px); line-height: 1.04; max-width: 880px; margin-bottom: 22px; }
@@ -390,7 +393,6 @@
 
 <!-- ═══════════ 1. HERO ═══════════ -->
 <section id="hero" data-glow="#38E8FF">
-  <canvas id="hero-beat" aria-hidden="true"></canvas>
   <div class="wrap">
     <img class="hero-logo rv" src="logo.png" alt="DASH: Dynamic Assessment &amp; Simulation Hub">
     <h1 class="rv d1">Patients that <span class="grad">breathe, talk and deteriorate.</span></h1>
@@ -400,6 +402,7 @@
       <a class="btn btn-ghost" href="#formats">The three formats</a>
     </div>
   </div>
+  <canvas id="hero-beat" aria-hidden="true"></canvas>
   <div class="scroll-cue">Scroll</div>
 </section>
 
