@@ -2001,6 +2001,15 @@ so their docs can't be fetched from there. Paste the model's
   axis, right free wall negative V1, posteroseptal negative inferior leads
   with a superior axis, anteroseptal negative V1 with positive inferior leads.
   Multiple pathways (about 1 in 10 people) are not built.
+- **ECG Lab: self-terminating VF as an option (Tim, 19 Dec 2026, to-do, not
+  started).** His words: "Add it to the list", after we talked about VF dying
+  out on its own. Since the fix below, VF is held until it is shocked, which is
+  the right default for teaching, because VF in a sick heart usually keeps
+  going. But non-sustained VF is real, so offer it as a choice: switch off the
+  `vfwatch` kick (and let the sinus beats come back through) when the person
+  asks for a run that stops on its own. A control beside "Coarse or fine" would
+  do it. Worth saying on the page that an adult arresting in VF very rarely
+  converts without a shock.
 - **ECG Lab: VF could come out as sinus (Tim, 19 Dec 2026). FIXED.** His words:
   "on two occasions ive hard the rhythm set to VF and then randomised the seed,
   the ecg has then shown what looks like a sinus rythm", with seeds 15417 and
