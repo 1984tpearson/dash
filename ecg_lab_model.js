@@ -882,6 +882,8 @@
     peri: { name: 'Pericarditis', group: 'Other' },
     pe: { name: 'Pulmonary embolism', group: 'Other' },
     brugada: { name: 'Brugada (type 1)', group: 'Other' },
+    tca: { name: 'Tricyclic overdose', group: 'Electrolytes and drugs' },
+    wellens: { name: 'Wellens (reperfused LAD)', group: 'Other' },
   };
   // underlying sinus rate (/min) for rhythms whose own rate is set elsewhere
   const SA_UNDER = { aivr: 50, aai: 45, vvi: 80, ddd: 50 };
@@ -908,6 +910,14 @@
   const NST = { tf: 0.4, amp: 0.88, apd: 0.92 };
   const PE = { rb: 2.2, apdRV: 1.15 };
   const BRU = { tf: 0.5, sN: 0.45, z: 1.0, amp: 0.7, apd: 1.4 };
+  // sodium-channel block (tricyclic overdose): every working cell conducts
+  // slowly and the His-Purkinje system worst of all, the right bundle most of
+  // all, so the last part of the beat is slow and rightward (wide QRS, tall
+  // terminal R in aVR), and recovery runs long with it
+  const TCA = { ven: 1.8, pk: 2.1, rb: 3.0, atr: 1.3, apd: 1.12 };
+  // Wellens: the LAD has opened again, and the outer layer of the front wall
+  // now recovers last, which turns the T wave over in V2 and V3
+  const WEL = { tf: 0.45, apd: 1.45, border: 1.2 };
 
   // rate-control calibrations (measured on this heart; see the notes)
   const FLUT_ERP = { 2: 0, 3: 275, 4: 480 };            // extra AV-nodal refractory time, ms
@@ -1131,6 +1141,26 @@
       // longer right ventricular action potentials (T inversion V1 to V3)
       A.conduction.cables.rb.ids.forEach(v => { slow[v] *= PE.rb; });
       for (let t = 0; t < N; t++) if (ven(t) && (A.isRV[t] || A.rvEndo[t])) apdF[t] *= PE.apdRV;
+    }
+    if (cnd === 'tca') {
+      // sodium-channel block: everything that carries a wave carries it slowly,
+      // the His-Purkinje system worst, and the right bundle worst of all
+      for (let t = 0; t < N; t++) {
+        if (ven(t)) { slow[t] *= TCA.ven; apdF[t] *= TCA.apd; }
+        else if (comp[t] === 1) slow[t] *= TCA.atr;
+      }
+      Object.values(A.conduction.cables).forEach(c => c.ids.forEach(v => { slow[v] *= TCA.pk; }));
+      A.conduction.cables.rb.ids.forEach(v => { slow[v] *= TCA.rb / TCA.pk; });
+      A.conduction.pkEnds.forEach(v => { if (v != null) slow[v] *= TCA.pk; });
+    }
+    if (cnd === 'wellens') {
+      // the artery has opened again: the muscle is alive, but the outer layer
+      // of the front wall takes much longer to recover than the inner layer,
+      // which is the T wave the wrong way up in the leads facing it
+      for (let t = 0; t < N; t++) {
+        const z = territory(A, t, 'anterior');
+        if (z && A.tf[t] > WEL.tf) apdF[t] *= z === 2 ? WEL.apd : WEL.border;
+      }
     }
     if (cnd === 'brugada') {
       // outer layer of the right ventricular outflow tract: its action

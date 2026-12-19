@@ -2061,6 +2061,24 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: missing rhythms, batch 2 (Tim, 19 Dec 2026). PART DONE.** Two new
+  conditions, both built out of the cells and not drawn: `tca` (tricyclic
+  overdose: `TCA`, sodium-channel block, ventricular muscle 1.8x slower, the
+  His-Purkinje cables 2.1x, the right bundle 3.0x, atria 1.3x, APD 1.12x;
+  measured PR 190, QRS 123, QT 393, terminal R in aVR 0.59 mV against 0.36
+  normal) and `wellens` (`WEL`, the LAD open again, outer half of the anterior
+  LV recovering 1.45x longer; measured T -0.9 in V2, -1.9 in V3, -1.8 in V4,
+  ST on the line, which is the textbook type B). Both layer on any rhythm.
+  NOT built, and why: de Winter was tried (anterior subendocardial ischaemia,
+  `amp` 0.78 and APD 0.78 in the inner half) and gives ST depression with an
+  INVERTED T, because shortening the inner layer reverses the normal
+  recovery gradient. Its tall upright T is not explained by a mechanism this
+  model holds, and the real one is still argued over, so building it would
+  mean choosing the appearance first, which is what Tim ruled out. Hypothermia
+  (Osborn waves) and digoxin's sagging ST both need a new piece in the cell
+  model: an early notch in the action potential, deeper in the outer layer
+  (a per-cell notch depth and a short extra droop at the start of the
+  plateau). That is core work on the waveform, so ask before building it.
 - **ECG Lab: the QT now shortens with rate (Tim, 19 Dec 2026). DONE.** His
   words: "Okay well address that once the torsades is sorted". Ventricular
   muscle and Purkinje in `KIND` went from `{apd 270, a 0.6, tau 150}` and
