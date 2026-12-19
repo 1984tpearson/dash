@@ -178,7 +178,8 @@
         <button data-k="repol" class="on"><i class="sw" style="background:#be5aff"></i>Repolarising</button>
         <button data-k="vec" class="on"><i class="sw" style="background:#4fc3f7"></i>Heart vector</button>
         <button data-k="loop" class="on"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
-        <button data-k="cs"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
+        <button data-k="cs" class="on"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
+        <button data-k="cslab" class="on">Pathway names</button>
         <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
         <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
         <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
@@ -197,7 +198,7 @@
         <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
         <li><b>Time slider:</b> drag back and forward through the last 2 to 3 seconds (it pauses the heart). The arrows step a few milliseconds.</li>
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
-        <li><b>Show buttons</b> change only what is drawn. Conduction system fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat.</li>
+        <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. Pathway names turns their names on or off.</li>
       </ul></details>
     </section>
 
@@ -302,7 +303,7 @@
   let paperJob = 0;
   let csSegs = null;
   // what the heart picture draws (display only, never changes the heart)
-  const show = { front: true, repol: true, vec: true, loop: true, cs: false, scar: true, inj: true, pacer: true, ves: true, labels: true };
+  const show = { front: true, repol: true, vec: true, loop: true, cs: true, cslab: true, scar: true, inj: true, pacer: true, ves: true, labels: true };
   // which parts of the ECG the monitor draws
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
@@ -946,6 +947,7 @@
     const C = A.conduction, Lb = csSegs.lab;
     dot(A.pos[C.sa], C.sa, 7); dot(C.avPt, A.AVN[1], 6); dot(C.hisPt, A.HIS, 4.5);
     // labels
+    if (!show.cslab) return;
     g.font = '600 12px system-ui, sans-serif'; g.lineJoin = 'round';
     const lab = (p, t, dx, dy) => {
       const q = P(p); g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 3.5;
