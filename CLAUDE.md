@@ -1951,6 +1951,14 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **ECG Lab: print a captured 12-lead (Tim, 19 Dec 2026, for later).** His
+  words: "at some point i want to be able to print a capture of the 12 lead,
+  in standard 12 lead dimensions and layout". What is wanted: take the
+  12-lead the Lab has recorded and print or export it on the standard grid at
+  25 mm/s and 10 mm/mV, in the usual four columns of three leads with a
+  rhythm strip along the bottom, sized so it comes off a printer true to
+  scale (a 1 mm square really 1 mm). Not started.
+
 - **ECG per patient (Dec 2026, Tim, for later).** If the ECG Lab heart model
   replaces the current engine, vary each patient's simulated heart by age,
   conditions, weight and randomisation. Simulate a fresh heart per patient and
