@@ -793,7 +793,7 @@
   // towards the light, how far away it is, and how far into a fold it sits.
   // The levels are worked out only when the view turns, so a phone draws the
   // same number of squares as before.
-  const SHADES = 10, SH_LO = 0.52, SH_HI = 1.14;
+  const SHADES = 12, SH_LO = 0.46, SH_HI = 1.18;
   const shadeOf = si => SH_LO + (SH_HI - SH_LO) * si / (SHADES - 1);
   const ramp = (a, rgbAt) => Array.from({ length: SHADES }, (_, si) => { const s = shadeOf(si);
     return Array.from({ length: 33 }, (_, q) => { const c = rgbAt(q);
@@ -833,12 +833,12 @@
       const Lx = lx * cy - z1 * sy, Ly = y1, Lz = lx * sy + z1 * cy;
       for (let k = 0; k < n; k++) {
         const dz = Math.max(0, Math.min(1, (order.depth[k] + viewR) / (2 * viewR)));
-        let sh = 0.8 + 0.2 * dz;                                    // nearer is brighter
+        let sh = 0.76 + 0.24 * dz;                                  // nearer is brighter
         if (k < nHeart && surfN) {
           const lam = surfN[k * 3] * Lx + surfN[k * 3 + 1] * Ly + surfN[k * 3 + 2] * Lz;
-          sh *= (0.66 + 0.34 * Math.max(0, lam)) * (1 - 0.28 * surfAO[k]);
+          sh *= (0.58 + 0.42 * Math.max(0, lam)) * (1 - 0.34 * surfAO[k]);
         }
-        let si = Math.round((sh - 0.38) / 0.62 * (SHADES - 1));     // 0.38 is as dark as it goes
+        let si = Math.round((sh - 0.29) / 0.71 * (SHADES - 1));     // 0.29 is as dark as it goes
         order.sh[k] = si < 0 ? 0 : si > SHADES - 1 ? SHADES - 1 : si;
       }
       order.yaw = yaw; order.pitch = pitch; order.w = w;
