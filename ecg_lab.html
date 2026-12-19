@@ -16,9 +16,11 @@
   h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   .sub { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-  .topbar { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: end; }
-  @media (min-width: 740px) { .topbar { grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 1.5fr) minmax(0, 1.3fr) auto; } }
-  .setupcell { min-width: 150px; }
+  /* flex, not a grid, so a control a rhythm doesn't have simply isn't there */
+  .topbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+  .topbar > div { flex: 1 1 200px; min-width: 0; }
+  .topbar .rate { min-height: 37px; }
+  .setupcell { flex: 0 1 230px; }
   .setupbtn { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .setupbtn.on { border-color: var(--accent); background: #16263f; }
   .who { font-size:12.5px; color:var(--muted); margin-top:6px; }
