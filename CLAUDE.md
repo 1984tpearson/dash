@@ -2061,6 +2061,32 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: an early notch in the action potential, then hypothermia and
+  digoxin (Tim, 19 Dec 2026). DONE.** His word: "Build the notch". Two new
+  per-cell knobs in the engine. `ntc[i]` is phase 1: how far the top of the
+  action potential dips before the dome brings it back, as a fraction of its
+  height, over `NOTCH_DIP` 12 ms down and `NOTCH_RISE` 26 ms back up. It is
+  booked as three slope events through the new `addSlope` helper, and the
+  three cancel, so the plateau carries on where it would have been and
+  `finalize`'s level arithmetic still holds. `dropF[i]` scales how steeply
+  that plateau sags (1 = as before). Both default to neutral: with the notch
+  off the V2 trace is byte for byte what it was, and the whole rhythm
+  regression is unchanged.
+  `hypoth` (Hypothermia): `HYP` gives ventricular cells outside tf 0.4 a notch
+  of up to 0.65 of their height (half that in the RV), APD 1.25x, muscle 1.35x
+  slower, atria 1.3x, the cables 1.25x. At 60/min: PR 139, QRS 80, QT 438,
+  J wave +0.53 in II, +0.95 V5, +1.14 V6, -0.66 aVR. Known gap, in the page
+  notes: III and V3 come out the wrong way up, where real strips are upright.
+  `dig` (Digoxin effect): APD 0.78x everywhere in the ventricle (QT 291 at
+  75/min against 346), AV node 1.6x slower (PR 161), and `dropF` 1.8 in the
+  inner layer (tf < 0.4), which gives 1.5 to 2 mm of sagging ST depression
+  running into a flat or slightly inverted T in II, aVF, V5 and V6.
+  HONESTY NOTE, also on the page: the short action potential and the slow AV
+  node are what digoxin is known to do. Which layer's plateau produces the sag
+  is not settled (LITFL calls the ST and T changes "secondary repolarisation
+  changes"; the Queen's teaching page gives no mechanism), so the inner layer
+  is the model's assumption, chosen because it is the same one the model
+  already makes for ischaemia there. Told Tim in those terms.
 - **ECG Lab: missing rhythms, batch 2 (Tim, 19 Dec 2026). PART DONE.** Two new
   conditions, both built out of the cells and not drawn: `tca` (tricyclic
   overdose: `TCA`, sodium-channel block, ventricular muscle 1.8x slower, the

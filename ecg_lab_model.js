@@ -169,6 +169,8 @@
   // voxel, so the wave front moves smoothly instead of in 2 mm jumps.
   const UP_S = 1.8, DOWN_TAU = [20, 22, 22, 22, 22, 20];
   const PLATEAU_DROP = 0.3;       // ventricular plateau sags by this much before phase 3
+  const NOTCH_DIP = 12;           // ms the top of the action potential takes to dip (phase 1)
+  const NOTCH_RISE = 26;          // and to come back up to the plateau (the dome)
   const FIN_DELAY = 60;            // recovery time is settled this long after firing
   const SMOOTH_SIGMA = 0.3;        // cm, electrotonic smoothing of recovery times
   const LAG = 170;                 // the ECG is output this many ms behind the simulation
@@ -883,6 +885,8 @@
     pe: { name: 'Pulmonary embolism', group: 'Other' },
     brugada: { name: 'Brugada (type 1)', group: 'Other' },
     tca: { name: 'Tricyclic overdose', group: 'Electrolytes and drugs' },
+    dig: { name: 'Digoxin effect', group: 'Electrolytes and drugs' },
+    hypoth: { name: 'Hypothermia', group: 'Other' },
     wellens: { name: 'Wellens (reperfused LAD)', group: 'Other' },
   };
   // underlying sinus rate (/min) for rhythms whose own rate is set elsewhere
@@ -918,6 +922,13 @@
   // Wellens: the LAD has opened again, and the outer layer of the front wall
   // now recovers last, which turns the T wave over in V2 and V3
   const WEL = { tf: 0.45, apd: 1.45, border: 1.2 };
+  // Hypothermia: cold muscle holds its phase 1 dip much longer in the outer
+  // layer than the inner, and that difference right after the QRS is the
+  // J (Osborn) wave. Everything else slows and lengthens with it.
+  const HYP = { tf: 0.4, notch: 0.65, rv: 0.5, apd: 1.25, slowV: 1.35, slowA: 1.3, slowPk: 1.25 };
+  // Digoxin: the plateau sags away steeply in the outer layer and the whole
+  // action potential is short, which is the scooped ST and the short QT.
+  const DIG = { tf: 0.4, drop: 1.8, apd: 0.78, avn: 1.6 };
 
   // rate-control calibrations (measured on this heart; see the notes)
   const FLUT_ERP = { 2: 0, 3: 275, 4: 480 };            // extra AV-nodal refractory time, ms
@@ -980,6 +991,13 @@
     const apdF = new Float32Array(M).fill(1);         // local APD factor
     const slow = new Float32Array(M).fill(1);         // local conduction slowing (1 = normal)
     const amp = new Float32Array(N).fill(1);          // action potential height (injury lowers it)
+    // phase 1: how far the top of the action potential dips back before the
+    // plateau, as a fraction of its height. The outer layer of the wall dips
+    // more than the inner, and the difference between them in that first
+    // moment is what a J (Osborn) wave is. 0 = no dip.
+    const ntc = new Float32Array(N);
+    // how steeply the plateau sags on its way to phase 3 (1 = ordinary)
+    const dropF = new Float32Array(N).fill(1);
     const dead = new Uint8Array(M);                   // not excitable (scar, cut branch, blocked node)
     const cut = new Uint8Array(eTo.length);           // edges that don't conduct
     let eJit = null;
@@ -1161,6 +1179,33 @@
         const z = territory(A, t, 'anterior');
         if (z && A.tf[t] > WEL.tf) apdF[t] *= z === 2 ? WEL.apd : WEL.border;
       }
+    }
+    if (cnd === 'hypoth') {
+      // the colder the muscle, the longer phase 1 holds the top of the action
+      // potential down before the dome brings it back, and the outer layer
+      // holds it down much longer than the inner: that difference, right after
+      // the QRS, is the J wave. Conduction and recovery both run slow with it.
+      for (let t = 0; t < N; t++) {
+        if (ven(t)) {
+          if (A.tf[t] > HYP.tf) ntc[t] = HYP.notch * (A.tf[t] - HYP.tf) / (1 - HYP.tf) * (A.isRV[t] ? HYP.rv : 1);
+          apdF[t] *= HYP.apd; slow[t] *= HYP.slowV;
+        } else if (comp[t] === 1) slow[t] *= HYP.slowA;
+      }
+      Object.values(A.conduction.cables).forEach(c => c.ids.forEach(v => { slow[v] *= HYP.slowPk; }));
+    }
+    if (cnd === 'dig') {
+      // every ventricular action potential is short (the short QT), the AV
+      // node conducts more slowly (the long PR), and the plateau of the inner
+      // layer falls away instead of holding, which is the ST segment sagging
+      // down from the J point into the T wave. The short action potential and
+      // the slow AV node are what digoxin is known to do; which layer's
+      // plateau gives the sag is not settled, and the inner layer is this
+      // model's assumption, the same one it makes for ischaemia there.
+      for (let t = 0; t < N; t++) if (ven(t)) {
+        apdF[t] *= DIG.apd;
+        if (A.tf[t] < DIG.tf) dropF[t] = DIG.drop;
+      }
+      A.AVN.forEach(v => { slow[v] *= DIG.avn; });
     }
     if (cnd === 'brugada') {
       // outer layer of the right ventricular outflow tract: its action
@@ -1493,6 +1538,11 @@
       if (ven) { if (actV[s] < 65535) actV[s]++; } else if (actA[s] < 65535) actA[s]++;
     };
     let outT = 0;                                       // next ms of ECG to produce
+    // book a change of slope for one cell at time t (the plateau's own tilt)
+    const addSlope = (i, t, s) => {
+      const ti = Math.floor(t) & RM;
+      for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] += w; }
+    };
     const binAdd = (B, t, i, s) => {
       const f = Math.floor(t), a = t - f, i0 = f & RM, i1 = (f + 1) & RM;
       for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) { B[c][i0] += w * (1 - a); B[c][i1] += w * a; } }
@@ -1536,7 +1586,19 @@
         const a = amp[i] * h * (k === K_ATR ? ATRIAL_WALL_FRACTION : 1);
         binAdd(k === K_ATR ? upA : upV, t, i, a);
         markAct(t, k === K_VEN);
-        if (k === K_VEN) { const s = -PLATEAU_DROP * a / apd; const ti = Math.floor(t) & RM; for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] += w; } }
+        if (k === K_VEN) {
+          const s = -PLATEAU_DROP * dropF[i] * a / apd; const ti = Math.floor(t) & RM;
+          for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] += w; }
+          // phase 1: the top dips, then the dome brings it back to the
+          // plateau. The two slopes cancel, so the plateau carries on from
+          // where it would have been and the rest of the bookkeeping holds.
+          if (ntc[i] > 0) {
+            const d = ntc[i] * a, s1 = -d / NOTCH_DIP, s2 = d / NOTCH_RISE;
+            addSlope(i, t, s1);
+            addSlope(i, t + NOTCH_DIP, s2 - s1);
+            addSlope(i, t + NOTCH_DIP + NOTCH_RISE, -s2);
+          }
+        }
         finQ.push(i, t, apd);
         if (k === K_VEN) ventLog.push(t); else { atrLog.push(t); if (i === A.ctiVox) refLog.push(t); }
       }
@@ -1588,9 +1650,9 @@
       hRep0[i * HN + hIdx[i]] = tr;
       const k = kind[i], a = amp[i] * hAct[i] * (k === K_ATR ? ATRIAL_WALL_FRACTION : 1);
       // the plateau has sagged by exactly what the slope events booked
-      const level = k === K_VEN ? a * (1 - PLATEAU_DROP * (Math.floor(tr) - Math.floor(ta)) / apd) : a;
+      const level = k === K_VEN ? a * (1 - PLATEAU_DROP * dropF[i] * (Math.floor(tr) - Math.floor(ta)) / apd) : a;
       binAdd(k === K_ATR ? dnA : dnV, tr, i, level);
-      if (k === K_VEN) { const s = -PLATEAU_DROP * a / apd; const ti = Math.floor(tr) & RM; for (let c = 0; c < NCH; c++) { const w = W[c][i] * s; if (w) slB[c][ti] -= w; } }
+      if (k === K_VEN) addSlope(i, tr, PLATEAU_DROP * dropF[i] * a / apd);
     }
 
     function doKick(kk) {
