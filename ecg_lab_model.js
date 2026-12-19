@@ -1551,6 +1551,8 @@
     return {
       poke, pacer,
       rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG, patient: pt, elec,
+      // WPW: where the accessory pathway runs, for the picture
+      ap: apA >= 0 ? { a: apA, v: apV, delay: AP_DELAY } : null,
       get simT() { return simT; }, get outT() { return outT; },
     };
   }

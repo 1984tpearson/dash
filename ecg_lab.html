@@ -234,7 +234,7 @@
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
         <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
-        <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. Pathway names turns their names on or off.</li>
+        <li><b>Show buttons</b> change only what is drawn. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from the left atrium to the ventricle. Pathway names turns their names on or off.</li>
       </ul></details>
     </section>
 
@@ -308,7 +308,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=18"></script>
+<script src="ecg_lab_model.js?v=19"></script>
 <script>
 (function () {
   'use strict';
@@ -944,6 +944,9 @@
   // ---------- conduction system overlay
   // the atrial pathways rest in a bluer teal than the ventricular ones
   const CS_REST = '#2ec4a6', CS_ATR = '#4fb3e0', CS_FRONT = '#fff3a0', CS_ON = '#ff8a3d';
+  // the WPW accessory pathway has its own colour: it is not part of the
+  // normal conduction system
+  const AP_REST = '#b06bd6', AP_ON = '#e07bff', AP_FRONT = '#ffd9ff';
   function nodeState(i, T) {
     const v = eng.vmAt(i, T); if (v < 0) return -1;      // blocked or cut
     if (v <= 0.15) return 0;
@@ -979,6 +982,16 @@
           g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); g.stroke();
         }
       }
+    }
+    // WPW: the accessory pathway, crossing the valve ring from atrium to
+    // ventricle. It misses the AV node, so it lights up with the atria and
+    // the ventricle starts there.
+    if (eng.ap) {
+      const a = P(A.pos[eng.ap.a]), b = P(A.pos[eng.ap.v]);
+      const since = eng.sinceAct(eng.ap.a, T), on = since >= 0 && since < 150;
+      g.strokeStyle = !on ? AP_REST : since < eng.ap.delay + 30 ? AP_FRONT : AP_ON;
+      g.lineWidth = on ? 4.5 : 3.5;
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
     }
     // His bundle and bundle branches, and the atrial pathways, step by step
     // (grey dashes where blocked)
@@ -1029,6 +1042,7 @@
     lab(Lb.tAnt, 'Anterior internodal', 8, 4);
     lab(Lb.tMid, 'Middle internodal', 8, 4);
     lab(Lb.tPost, 'Posterior internodal', -128, 4);
+    if (eng.ap) lab(A.pos[eng.ap.v], 'Accessory pathway', 8, 14);
   }
 
   // ---------- loop
