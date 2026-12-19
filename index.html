@@ -3185,7 +3185,7 @@ function isStudentView() {
   let va = null;
   try { va = localStorage.getItem('dash_view_as'); } catch (e) {}
   if (realAdmin) return va === 'student';
-  return !['assessor', 'user', 'admin'].includes(_authProfile.role);
+  return !['assessor', 'user', 'tester', 'admin'].includes(_authProfile.role);
 }
 function applyStudentMode() {
   document.body.classList.toggle('student-mode', isStudentView());

@@ -337,9 +337,14 @@
     student:  { label: 'Student',  staff: false },
     assessor: { label: 'Assessor', staff: true },
     user:     { label: 'Assessor', staff: true },
+    // Tester (Tim, 19 Dec 2026): sees what an admin sees, including features
+    // still in testing (seesTestFeatures), but none of the admin controls.
+    // The database gives a tester nothing extra: every admin rule there
+    // checks is_admin() (role = 'admin'), so a tester has assessor rights.
+    tester:   { label: 'Tester',   staff: true },
     admin:    { label: 'Admin',    staff: true }
   };
-  var ASSIGNABLE_LEVELS = ['student', 'assessor', 'admin'];
+  var ASSIGNABLE_LEVELS = ['student', 'assessor', 'tester', 'admin'];
   // Pages a student may open. index.html runs in a student mode (its own
   // isStudentView()): the same library, but a case opens sim_selftest.html.
   // sim_control.html is the hidden engine room of
@@ -377,6 +382,11 @@
   }
   function isAdmin() {
     return realAdmin() && !viewAs();
+  }
+  // Features still in testing (ECG Lab, Mass Casualty): admins and testers.
+  function seesTestFeatures() {
+    var l = accessLevel();
+    return l === 'admin' || l === 'tester';
   }
 
   function currentPage() { return window.location.pathname.split('/').pop() || 'index.html'; }
@@ -724,6 +734,8 @@
           '<div class="avnav-link" id="avnav-managemine-link" onclick="AVNav.openManageMine()">Manage My Scenarios</div>' +
           '<div class="avnav-link" id="avnav-users-link" style="display:none" onclick="AVNav.openUsers()">Users</div>' +
           '<div class="avnav-link" id="avnav-usage-link" style="display:none" onclick="AVNav.openUsageLog()">Usage &amp; Costs</div>' +
+          '<a class="avnav-link" id="avnav-ecglab-link" href="ecg_lab.html" style="display:none">ECG Lab</a>' +
+          '<a class="avnav-link" id="avnav-mci-link" href="mci.html" style="display:none">Mass Casualty</a>' +
           '<a class="avnav-link" id="avnav-cpg-link" href="cpg_editor.html" style="display:none">CPG Editor</a>' +
           '<a class="avnav-link" id="avnav-simconfig-link" href="sim_config_admin.html" style="display:none">Sim Config</a>' +
         '</div>' +
@@ -828,6 +840,10 @@
     if (usersLink) usersLink.style.display = isAdmin() ? 'flex' : 'none';
     var usageLink = document.getElementById('avnav-usage-link');
     if (usageLink) usageLink.style.display = isAdmin() ? 'flex' : 'none';
+    ['avnav-ecglab-link', 'avnav-mci-link'].forEach(function (lid) {
+      var el = document.getElementById(lid);
+      if (el) el.style.display = seesTestFeatures() ? 'flex' : 'none';
+    });
     var cpgLink = document.getElementById('avnav-cpg-link');
     if (cpgLink) cpgLink.style.display = isAdmin() ? 'flex' : 'none';
     var simConfigLink = document.getElementById('avnav-simconfig-link');
@@ -1223,7 +1239,7 @@
         '<div style="flex:1;min-width:0">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
             '<div style="font-weight:700;font-size:14px;color:var(--text)">' + escapeHtml(p.display_name || 'Unnamed') +
-              ' <span style="display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:8px;vertical-align:middle;background:' + (level === 'student' ? 'var(--blue-light);color:var(--blue)' : level === 'admin' ? 'var(--amber);color:#fff' : 'var(--green-light);color:var(--green)') + '">' + escapeHtml(accessLabel(level)) + '</span></div>' +
+              ' <span style="display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:8px;vertical-align:middle;background:' + (level === 'student' ? 'var(--blue-light);color:var(--blue)' : level === 'admin' ? 'var(--amber);color:#fff' : level === 'tester' ? 'var(--purple-light);color:var(--purple)' : 'var(--green-light);color:var(--green)') + '">' + escapeHtml(accessLabel(level)) + '</span></div>' +
             '<button class="avnav-avatar-upload-btn" onclick="AVNav.openEditUser(\'' + p.id + '\')">✎ Edit</button>' +
           '</div>' +
           '<div style="font-size:11px;color:var(--grey);margin:4px 0 8px">' + (p.svc_num ? 'Service #' + escapeHtml(p.svc_num) : 'No service number') + (meta ? ' · ' + escapeHtml(meta) : '') + '</div>' +
@@ -1621,6 +1637,7 @@
     setViewAs: setViewAs,
     requestAssessorAccess: requestAssessorAccess,
     cancelAssessorRequest: cancelAssessorRequest,
+    seesTestFeatures: seesTestFeatures,
     approveAccess: approveAccess,
     declineAccess: declineAccess
   };

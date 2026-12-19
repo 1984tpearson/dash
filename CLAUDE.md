@@ -104,6 +104,17 @@ from a sample: quarter-sine upstroke over ~12% of the beat, rounded fall to
 
 ## Access levels: student, assessor, admin (Dec 2026)
 
+- **Tester (Tim, 19 Dec 2026).** `profiles.role = 'tester'`, given by an admin
+  like assessor. Sees what an admin sees, including features still in
+  testing (`AVNav.seesTestFeatures()`: ECG Lab and Mass Casualty in the
+  sidebar; mci.html lets testers in via `isTesterView()`), but none of the
+  admin controls (Users, Usage & Costs, CPG Editor, Sim Config, service
+  pack, View as, editing others' scenarios, featured/blurb/image buttons):
+  every page's `isAdmin()` still means role 'admin' only. The database gives
+  a tester assessor rights: every admin rule checks `is_admin()` (role =
+  'admin'), and the edge functions check role === "admin". Admins can
+  View as Tester. index.html's `isStudentView()` lists tester as staff.
+
 Tim's spec (17 Dec 2026): three levels, with room for more. **Admin** and
 **assessor** get the full site as before. **Student** gets self-directed
 Live Simulation only. New sign-ups start as student; moving to assessor needs

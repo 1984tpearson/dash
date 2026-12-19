@@ -337,6 +337,15 @@ async function sbFetch(path, opts = {}) {
   return text ? JSON.parse(text) : [];
 }
 function isAdmin() { return ((_authProfile && _authProfile.role === 'admin') || (_authSession && _authSession.user.id === ADMIN_UUID)) && (function(){try{return !localStorage.getItem('dash_view_as');}catch(e){return true;}})(); } // 'View the site as' (nav.js)
+// Testers (and an admin using View as Tester) can use this page while it is
+// in testing. A tester has no admin rights in the database.
+function isTesterView() {
+  if (!_authProfile) return false;
+  let va = null;
+  try { va = localStorage.getItem('dash_view_as'); } catch (e) {}
+  const realAdmin = _authProfile.role === 'admin' || (_authSession && _authSession.user.id === ADMIN_UUID);
+  return realAdmin ? va === 'tester' : _authProfile.role === 'tester';
+}
 function isAvPack() { const p = (window.AVNav && AVNav.getServicePack) ? AVNav.getServicePack() : null; return !!(p && p.legal); }
 // One non-streamed Messages call returning parsed JSON. Thinking off via the
 // shared table (see CLAUDE.md on thinking eating max_tokens); refusals named.
@@ -380,8 +389,8 @@ async function boot() {
   } else {
     document.getElementById('topbar-login-btn').style.display = '';
   }
-  if (!isAdmin()) {
-    view().innerHTML = `<div class="card gate"><b>Admins only for now.</b><p class="muted" style="margin-top:6px">Mass Casualty Simulation is in testing. ${session ? '' : 'Sign in with an admin account to use it.'}</p></div>`;
+  if (!isAdmin() && !isTesterView()) {
+    view().innerHTML = `<div class="card gate"><b>Admins and testers only for now.</b><p class="muted" style="margin-top:6px">Mass Casualty Simulation is in testing. ${session ? '' : 'Sign in with an admin or tester account to use it.'}</p></div>`;
     return;
   }
   const id = new URLSearchParams(location.search).get('incident');
