@@ -1099,7 +1099,13 @@
     if (rhythm === 'tdp') {
       // the same long QT, with action potentials that shorten sharply when
       // the beats come fast, which is what lets the run keep going
-      for (let t = 0; t < N; t++) if (ven(t)) { apdF[t] *= LQT; restA[t] = 0.78 / KIND[K_VEN].a; tauF[t] = 2.0; }
+      // the long QT, with the midwall cells holding on longest of all (that
+      // spread of recovery across the wall is what makes a long QT heart able
+      // to do this), and action potentials that shorten when beats come fast
+      for (let t = 0; t < N; t++) if (ven(t)) {
+        apdF[t] *= LQT; restA[t] = 0.78 / KIND[K_VEN].a; tauF[t] = 2.0;
+        if (A.tf[t] > 0.25 && A.tf[t] < 0.55) apdF[t] *= 1.28;
+      }
     }
     if (cnd === 'peri') {
       // inflamed outer layer of both ventricles (diffuse ST elevation) and of

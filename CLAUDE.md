@@ -2022,7 +2022,20 @@ so their docs can't be fetched from there. Paste the model's
   refractory the wave starts at the next one 70 ms later, so the run never
   falls over. Measured across seeds it comes out at 196 to 222/min, wide, with
   the amplitude waxing and waning as the vector sweeps round. The ring's start
-  angle, direction and the run's rate come from the seed.
+  angle, direction and the run's rate come from the seed. The substrate also
+  holds a midwall band (tf 0.25 to 0.55) with a longer action potential, the
+  spread of recovery across the wall that lets a long QT heart do this.
+  What it does NOT give is the regular spindle of a textbook strip. Tim asked
+  for the look to come out of the electrics, not be forced, so three
+  mechanisms were tried and measured: a single rotor on the long QT substrate
+  (dies, or settles into a fixed two-beat pattern at 100/min), a local spiral
+  re-lit at drifting points round the ring (the rotor kick blocks as much as
+  it drives, rate collapses to 48/min), and the migrating source we kept. The
+  real spindle comes from one spiral wave whose core drifts, and this engine
+  will not hold a spiral on this substrate at these rates: each beat is
+  steered by whatever tissue has recovered, so the axis swings without
+  settling into a regular turn. A continuous-medium model (the per-cell one
+  that was removed) is what would make a drifting rotor reachable.
 - **ECG Lab: the rhythm picker, grouped and searchable, with conditions on
   their own (Tim, 19 Dec 2026). DONE.** His words: "Sounds like a good plan but
   I don't agree with all of your grading in what's important... any other
