@@ -2001,6 +2001,15 @@ so their docs can't be fetched from there. Paste the model's
   axis, right free wall negative V1, posteroseptal negative inferior leads
   with a superior axis, anteroseptal negative V1 with positive inferior leads.
   Multiple pathways (about 1 in 10 people) are not built.
+- **ECG Lab: torsades de pointes (Tim, 19 Dec 2026, to-do, not started).** His
+  words: "Torsades should definitely be on the list", picked out of a list of
+  rhythms the Lab is missing. Polymorphic VT with the axis swinging, so the
+  complexes twist around the baseline. It belongs next to the prolonged QT we
+  already have: a long QT plus a beat landing on the T wave is what starts it,
+  so the pieces are mostly there (a late PVC and the `longqt` substrate). It
+  should run in bursts and be able to stop on its own or run on. The rest of
+  the missing rhythms are in the thread; Tim is thinking about which else he
+  wants, so don't add them.
 - **ECG Lab: self-terminating VF as an option (Tim, 19 Dec 2026, to-do, not
   started).** His words: "Add it to the list", after we talked about VF dying
   out on its own. Since the fix below, VF is held until it is shocked, which is
