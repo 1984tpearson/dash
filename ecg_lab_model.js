@@ -1521,6 +1521,7 @@
         k = SPIKE_MV / ((gainRef.gain || 1) * mx); spkK.set(node, k);
       }
       const B = kind[node] === K_ATR ? spkA : spkV, f = Math.floor(t);
+      paceLog.push(f);
       for (let c = 0; c < 9; c++) { const v = W[c][node] * k; B[c][f & RM] += v; B[c][(f + 1) & RM] += v; }
     }
     const addSpikeOut = ti => {
@@ -1553,6 +1554,7 @@
     const finQ = []; let finHead = 0;                   // cells waiting to settle recovery (FIFO)
     let simT = 0;
     const ventLog = [], atrLog = [], refLog = [];   // refLog: one atrial cell, for the atrial rate when waves overlap
+    const paceLog = [];                             // when a pacing spike went out, for the monitor's pace marks
     let hisCount = 0, flutK = 0;
     let waveStart = -1e9, lastVentFire = -1e9;      // start of the current ventricular wave
 
@@ -1744,6 +1746,7 @@
       if (ventLog.length > 200000) { ventLog.splice(0, 100000); }
       if (atrLog.length > 200000) { atrLog.splice(0, 100000); }
       if (refLog.length > 2000) { refLog.splice(0, 1000); }
+      if (paceLog.length > 20000) { paceLog.splice(0, 10000); }
     }
 
     function step(t) {
@@ -1830,7 +1833,7 @@
 
     return {
       poke, pacer,
-      rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, infZone, LAG, patient: pt, elec,
+      rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, paceLog, infZone, LAG, patient: pt, elec,
       // WPW: where the accessory pathway runs, for the picture
       ap: apA >= 0 ? { a: apA, v: apV, delay: AP_DELAY, site: apSite } : null,
       get simT() { return simT; }, get outT() { return outT; },

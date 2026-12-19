@@ -2061,6 +2061,19 @@ so their docs can't be fetched from there. Paste the model's
   condition as its rhythm still works (it becomes sinus with that condition).
   Torsades already carries the long QT, so Prolonged QT on top of it is
   ignored. He did NOT want: recently used, educator sets.
+- **ECG Lab: dashed lines on paced beats (Tim, 19 Dec 2026). DONE.** His
+  words: "can we give paced rhythms dashed vertical lines like some monitors
+  do?". The engine keeps `paceLog`, the time of every pacing spike it puts
+  out (in `addSpike`, trimmed like the other logs, exposed on the engine).
+  The page draws a dashed vertical line at each of those times: light blue on
+  the monitor sweep (`paceMark`, over the full height of each lead's cell,
+  found with a binary search `firstFrom` into the log) and darker blue on the
+  12-lead, in every column and on the rhythm strip (`pace` inside
+  `drawPaper`, which now takes the marks as its second argument). It is a
+  display mark over the trace, like the green defib mark, and changes nothing
+  in the model: the spike in the waveform is still the one from the lead tip.
+  Tim allowed exactly this in his no-forcing rule ("nothing should be forcing
+  the end ECG appearance except the vertical dashed lines in paced rhythms").
 - **ECG Lab: an early notch in the action potential, then hypothermia and
   digoxin (Tim, 19 Dec 2026). DONE.** His word: "Build the notch". Two new
   per-cell knobs in the engine. `ntc[i]` is phase 1: how far the top of the

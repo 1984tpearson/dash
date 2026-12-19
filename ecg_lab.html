@@ -279,6 +279,7 @@
       <details class="howto"><summary>How to use the monitor</summary><ul>
         <li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
         <li><b>Camera lead</b> uses the way you are looking at the heart as the lead, positive end toward you. Turn the heart and the trace changes.</li>
+        <li><b>Paced beats</b> get a dashed vertical line at each spike, drawn over the trace on the monitor and the 12-lead the way a monitor with pace-pulse detection marks them. The line is the monitor's mark, not part of the ECG: the spike itself is the one from the lead tip in the heart.</li>
         <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
       </ul></details>
     </section>
@@ -332,7 +333,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=29"></script>
+<script src="ecg_lab_model.js?v=30"></script>
 <script>
 (function () {
   'use strict';
@@ -587,7 +588,8 @@
       load.paperPct = null; load.paperMs = spent;
       const rec = { E, leads };
       showMeasures(lab.measure(rec, PAPER_WARM, PAPER_MS), sc);
-      drawPaper(leads);
+      const marks = (E.paceLog || []).filter(u => u >= PAPER_WARM && u < PAPER_WARM + PAPER_MS).map(u => u - PAPER_WARM);
+      drawPaper(leads, marks);
     };
     setTimeout(slice, 0);
   }
@@ -606,7 +608,7 @@
   }
 
   // ---------- 12-lead paper
-  function drawPaper(tr) {
+  function drawPaper(tr, marks) {
     const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, H = rowH * 4 + 6 * mm;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
@@ -625,12 +627,19 @@
       for (let t = t0; t < t1; t += 2) { const x = x0 + (t - t0) * pxPerMs, y = yMid - clamp(tr[lead][t]) * pxPerMv; t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); }
       g.stroke();
     };
+    // the dashed line a monitor with pace-pulse detection puts over a spike
+    const pace = (x, yMid, half) => {
+      g.save(); g.setLineDash([3, 3]); g.strokeStyle = '#2f6fd0'; g.lineWidth = 0.9;
+      g.beginPath(); g.moveTo(x, yMid - half); g.lineTo(x, yMid + half); g.stroke(); g.restore();
+    };
     for (let r = 0; r < 3; r++) {
       const yMid = rowH * r + rowH * 0.6;
       g.beginPath(); g.moveTo(2, yMid); g.lineTo(4, yMid); g.lineTo(4, yMid - pxPerMv); g.lineTo(4 + 5 * mm, yMid - pxPerMv); g.lineTo(4 + 5 * mm, yMid); g.lineTo(6 + 5 * mm, yMid); g.stroke();
       for (let col = 0; col < 4; col++) {
         const lead = cols[col][r], t0 = col * 2500, x0 = 8 * mm + col * 60 * mm;
-        plot(lead, t0, Math.min(PAPER_MS, t0 + 2500 * 0.96), x0, yMid);
+        const t1 = Math.min(PAPER_MS, t0 + 2500 * 0.96);
+        plot(lead, t0, t1, x0, yMid);
+        (marks || []).forEach(u => { if (u >= t0 && u < t1) pace(x0 + (u - t0) * pxPerMs, yMid, rowH * 0.42); });
         g.fillText(lead, x0 + 2, yMid - 9 * mm);
         if (col > 0) { g.beginPath(); g.moveTo(x0 - 2, yMid - 3 * mm); g.lineTo(x0 - 2, yMid + 3 * mm); g.stroke(); }
       }
@@ -640,6 +649,7 @@
     g.beginPath();
     for (let t = 0; t < PAPER_MS * 0.96; t += 2) { const x = 8 * mm + t * pxPerMs * 0.96, y = yR - clamp(tr.II[t]) * pxPerMv; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
+    (marks || []).forEach(u => { if (u < PAPER_MS * 0.96) pace(8 * mm + u * pxPerMs * 0.96, yR, rowH * 0.42); });
   }
 
   // ---------- monitor strip
@@ -720,6 +730,19 @@
     strip.off = Math.max(0, dispT - strip.t0); strip.lastT = Math.floor(dispT); strip.static = false;
     strip.lay.cells.forEach(c => { c.lastY = null; });
   }
+  // where in a sorted list of times the first one at or after t sits
+  function firstFrom(list, t) {
+    let lo = 0, hi = list.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid] < t) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+  // the dashed line a monitor with pace-pulse detection puts over a spike
+  function paceMark(g, c, x) {
+    g.save();
+    g.setLineDash([3, 3]); g.strokeStyle = '#8fe7ff'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, c.y0 + 2); g.lineTo(x, c.y0 + c.h - 2); g.stroke();
+    g.restore();
+  }
   function advanceStrip() {
     const g = strip.ctx, L = strip.lay;
     g.strokeStyle = '#39ff88'; g.lineWidth = L.thin ? 1.3 : 1.6; g.lineJoin = 'round';
@@ -727,12 +750,17 @@
     const tEnd = Math.min(Math.floor(dispT), eng.outT - 1);
     if (strip.lastT < tEnd - 3000) strip.lastT = tEnd - 3000;
     if (strip.lastT >= tEnd) return;
+    const P = eng.paceLog || [];
+    let pi = firstFrom(P, strip.lastT);
     for (let t = strip.lastT; t < tEnd; t += 2) {
       const v = stripVals(t);
+      let spike = false;
+      while (pi < P.length && P[pi] < t + 2) { if (P[pi] >= t) spike = true; pi++; }
       for (const c of L.cells) {
         const x = c.x0 + strip.off * c.ppm, y = yOf(c, v[c.lead]);
         g.fillStyle = '#000'; g.fillRect(x, c.y0, Math.min(10, c.x0 + c.w - x), c.h);
         if (c.lastY !== null) { g.beginPath(); g.moveTo(x - 2 * c.ppm, c.lastY); g.lineTo(x, y); g.stroke(); }
+        if (spike) paceMark(g, c, x);
         c.lastY = y;
       }
       strip.off += 2;
