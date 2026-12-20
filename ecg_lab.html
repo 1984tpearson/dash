@@ -1165,31 +1165,32 @@
 
   // ---------- orientation box: x y z axes in the corner, drag it to turn
   // the heart, tap an end to look from that side
-  const GZ = { r: 30, ends: [] };
+  const GZ = { r: 19, ends: [] };
   const GZ_AX = [
     { d: [1, 0, 0], n: 'L', c: '#ff6b6b', yaw: -Math.PI / 2, pitch: 0 }, { d: [-1, 0, 0], n: 'R', c: '#ff6b6b', yaw: Math.PI / 2, pitch: 0 },
     { d: [0, 1, 0], n: 'H', c: '#7ee081', yaw: 0, pitch: 1.55 }, { d: [0, -1, 0], n: 'F', c: '#7ee081', yaw: 0, pitch: -1.55 },
     { d: [0, 0, 1], n: 'A', c: '#4fc3f7', yaw: 0, pitch: 0 }, { d: [0, 0, -1], n: 'P', c: '#4fc3f7', yaw: Math.PI, pitch: 0 },
   ];
-  const gzCentre = h => [GZ.r + 16, h - GZ.r - 16];
+  const gzCentre = h => [GZ.r + 14, h - GZ.r - 14];
   function drawGizmo(g, h) {
     const [cx, cy] = gzCentre(h), r = GZ.r;
     const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const pr = d => { const x1 = d[0] * cyw + d[2] * syw, z1 = -d[0] * syw + d[2] * cyw; return [cx + x1 * r, cy - (d[1] * cp - z1 * sp) * r, d[1] * sp + z1 * cp]; };
+    // no dial around it: three thin arms with a lettered end, and the three
+    // behind them as bare letters, so it reads as a hint and not a control
     g.save();
-    g.fillStyle = 'rgba(11,18,32,0.72)'; g.strokeStyle = 'rgba(143,160,187,0.45)'; g.lineWidth = 1;
-    g.beginPath(); g.arc(cx, cy, r + 13, 0, 2 * Math.PI); g.fill(); g.stroke();
     GZ.ends = GZ_AX.map(a => { const q = pr(a.d); return { a, x: q[0], y: q[1], z: q[2] }; });
     const ord = GZ.ends.slice().sort((p, q) => p.z - q.z);
-    g.font = '700 9.5px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '600 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const e of ord) {
       const pos = e.a.d[0] + e.a.d[1] + e.a.d[2] > 0;
-      g.globalAlpha = e.z < -0.2 ? 0.45 : 1;
-      if (pos) { g.strokeStyle = e.a.c; g.lineWidth = 2.5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e.x, e.y); g.stroke(); }
-      g.fillStyle = pos ? e.a.c : '#0b1220'; g.strokeStyle = e.a.c; g.lineWidth = 1.5;
-      g.beginPath(); g.arc(e.x, e.y, pos ? 7 : 5.5, 0, 2 * Math.PI); g.fill(); g.stroke();
-      g.fillStyle = pos ? '#0b1220' : e.a.c;
-      g.fillText(e.a.n[0], e.x, e.y + 0.5);
+      g.globalAlpha = (e.z < -0.2 ? 0.3 : 0.75) * (pos ? 1 : 0.7);
+      if (pos) {
+        g.strokeStyle = e.a.c; g.lineWidth = 1.4; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(e.x, e.y); g.stroke();
+      }
+      g.fillStyle = e.a.c;
+      g.fillText(e.a.n[0], e.x + e.a.d[0] * 0, e.y + 0.5);
     }
     g.restore();
   }
