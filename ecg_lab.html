@@ -105,6 +105,9 @@
     #paperModal .box { background:#fff; border:0; max-width:none; padding:0; margin:0; }
     #paperModal h2, #paperModal .hint, #paperModal .paperbtns { display:none !important; }
     #paperModal .paperwrap { overflow:visible; background:#fff; }
+    /* Fit to screen is for reading it here; the printed sheet is full size */
+    #paperModal .paperwrap.fit #paper { width:1000px !important; }
+    #paperModal .paperread { display:none !important; }
   }
   .load { font-size: 12.5px; color: #ffb86b; margin: 8px 2px 0; }
   .load:empty { display: none; }
@@ -153,6 +156,65 @@
   .show button { width:auto; padding:4px 9px; font-size:12.5px; border-radius:14px; opacity:.5; }
   .show button.on { opacity:1; background:#1d3557; border-color:var(--accent); }
   .show button.sep { margin-left:10px; }
+  .onlyphone { display:none !important; }
+  /* the band at the top of the sheet, set out to be read on a small screen */
+  .paperread { background:#0e1626; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; }
+  .paperread .tag { font-size:13.5px; letter-spacing:.02em; }
+  .paperread .tag.bad { color:#ff8a94; }
+  .paperread ul { margin:6px 0 0; padding-left:17px; font-size:12.5px; color:var(--text); }
+  .paperread li { margin:2px 0; }
+  .paperread .nums { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 10px; margin-top:8px;
+    padding-top:7px; border-top:1px solid var(--line); }
+  .paperread .nums div { display:flex; align-items:baseline; gap:5px; }
+  .paperread .nums span { font-size:11.5px; color:var(--muted); }
+  .paperread .nums b { font-size:13px; font-variant-numeric:tabular-nums; }
+
+  /* ---------- phones
+     The Lab is a heart and a trace, and the point is watching them together,
+     so here the heart is sized by the height of the screen rather than its
+     width and everything round it is packed down to single rows. */
+  @media (max-width: 700px) {
+    main { padding: 10px 10px 32px; }
+    h1 { font-size: 18px; }
+    .panel { padding: 10px; margin-bottom: 10px; }
+    .hidephone, .lg { display: none; }
+    .onlyphone { display: flex !important; }
+    /* the Setup button carries the whole setup as its name, so it gets a line
+       of its own and may run onto a second rather than be cut off */
+    .topline { gap: 6px 10px; }
+    .topline h1 { flex: 1 1 100%; }
+    .setupbtn { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; }
+    .who { margin-top: 2px; }
+    /* as big as the height allows, so the monitor still fits under it */
+    .heartwrap { width: min(38vh, 82vw); width: min(38dvh, 82vw); max-width: 100%; margin: 0 auto; }
+    .menus { flex: 1 1 auto; }
+    .menubtn { flex: 1 1 auto; padding: 8px 10px; }
+    /* speed, play, the step arrows and the slider, all on one line */
+    .hbar { gap: 6px; flex-wrap: nowrap; margin-top: 6px; }
+    #quick #speedSel { width: auto; flex: 0 0 auto; padding: 6px 7px; font-size: 12.5px; }
+    .hbar .scrub { flex: 1 1 auto; gap: 4px; min-width: 0; }
+    .scrub label { display: none; }
+    .scrub b { min-width: 0; font-size: 12px; }
+    .scrub button, .playbtn { padding: 9px 11px; }
+    .scrub input[type=range] { min-width: 0; }
+    .quick { margin-top: 6px; }
+    .show button { padding: 7px 11px; }
+    .show button.sep { margin-left: 0; }
+    /* the monitor: the switch on one line, then the lead and the capture
+       button, each big enough to hit */
+    .stripbar { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .stripbar .row { flex: 1 1 190px; flex-wrap: nowrap; }
+    .stripbar select { flex: 1 1 auto; width: auto; min-width: 0; padding: 8px 8px; }
+    #viewMode { flex: 1 1 auto; }
+    #openPaper { flex: 0 0 auto; }
+    .meas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 8px; }
+    #strip.all { height: 560px; }
+    /* the sheet is 1000 px wide; this shows all of it at once */
+    .paperwrap.fit #paper { width: 100% !important; }
+    .modal { padding: 10px; }
+    .modal .box { padding: 11px; }
+    details.howto + details.howto { margin-top: 6px; }
+  }
 </style>
 </head>
 <body>
@@ -255,8 +317,10 @@
   <div class="modal" id="paperModal" hidden>
    <div class="box wide">
     <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
-    <div class="paperwrap"><canvas id="paper"></canvas></div>
+    <div class="paperread" id="paperRead" hidden></div>
+    <div class="paperwrap" id="paperWrap"><canvas id="paper"></canvas></div>
     <p class="hint">A 10 second recording from the heart as it is set now. Scroll sideways to see the rest.</p>
+    <label class="tick onlyphone"><input type="checkbox" id="paperFit"> Fit the whole sheet on the screen</label>
     <label class="tick"><input type="checkbox" id="paperFull" checked> Print the measurements and the analysis (turn off to set it as a question)</label>
     <div class="row paperbtns">
       <button id="savePaper">Save as image</button>
@@ -269,7 +333,7 @@
   <div class="grid2">
     <section class="panel">
       <div class="stripbar">
-        <h2 style="margin:0">The heart</h2>
+        <h2 style="margin:0" class="hidephone">The heart</h2>
         <div class="menus">
           <div class="menu">
             <button id="toolsBtn" class="menubtn">Manual conduction</button>
@@ -309,7 +373,7 @@
         </div>
       </div>
       <div class="heartwrap"><canvas id="heart"></canvas><div class="flash" id="flash"></div><div class="hbtns"><button id="shockBtn" class="shockbtn">Defib</button><button id="stopBtn" class="stopbtn">Stop all activity</button></div></div>
-      <div class="hbar">
+      <div class="hbar" id="hbar">
         <select id="speedSel" aria-label="Speed">
           <option value="1">Real time</option>
           <option value="0.25" selected>Quarter speed</option>
@@ -344,7 +408,7 @@
         </div>
         <div class="row">
           <select id="stripLead"></select>
-          <button id="openPaper" class="menubtn">Capture 12-lead</button>
+          <button id="openPaper" class="menubtn"><span class="lg">Capture </span>12-lead</button>
         </div>
       </div>
       <div class="meas" id="meas"></div>
@@ -368,8 +432,8 @@
   </div>
 
   <section class="panel">
-    <details class="howto"><summary>Help</summary>
-      <h3>The heart</h3>
+    <h2>Help</h2>
+    <details class="howto"><summary>The heart</summary>
       <ul><li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through ectopy, slow, fast and narrow, wide, arrest and paced. Bigeminy, trigeminy, couplets and R on T each sit in the list in their own right; Sinus with PVCs is the one to pick when you want to set the pattern and the coupling yourself. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
         <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
         <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
@@ -381,22 +445,25 @@
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
         <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
-        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. WPW is a condition rather than a rhythm, so it can sit on top of whatever the atria are doing, and where the pathway crosses varies by person. Pathway names turns their names on or off; it starts off, and so do the heart vector arrow and its loop. Heart surface lays the skin of a scanned heart over the model. It is the scan's own surface pulled onto the shape of the heart here, so it sits where the heart sits, and the cubes underneath are turned down while it is on so you can see it. It starts off, changes nothing about the conduction or the ECG, and is only downloaded the first time you switch it on. With the conduction system off the muscle is drawn see-through, so the chambers behind the front wall and the great vessels still read through it.</li>
+        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. WPW is a condition rather than a rhythm, so it can sit on top of whatever the atria are doing, and where the pathway crosses varies by person. The left bundle's three fascicles are named separately: anterior and posterior to the two papillary muscles, and the septal one straight down the middle of the septum between them. Pathway names turns their names on or off; it starts off, and so do the heart vector arrow and its loop. Heart surface lays the skin of a scanned heart over the model. It is the scan's own surface pulled onto the shape of the heart here, so it sits where the heart sits, and the cubes underneath are turned down while it is on so you can see it. It starts off, changes nothing about the conduction or the ECG, and is only downloaded the first time you switch it on. With the conduction system off the muscle is drawn see-through, so the chambers behind the front wall and the great vessels still read through it.</li>
       </ul>
-      <h3>The monitor</h3>
-      <ul><li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
+    </details>
+    <details class="howto"><summary>The monitor</summary>
+      <ul><li>Runs in step with the heart. All 12 leads shows every lead live, 2.5 seconds across: limb leads left and chest leads right on a big screen, and twelve rows down the screen on a phone, where two columns would leave each lead too narrow to read.</li>
         <li><b>Camera lead</b> uses the way you are looking at the heart as the lead, positive end toward you. Turn the heart and the trace changes.</li>
         <li><b>Paced beats</b> get a dashed vertical line at each spike, drawn over the trace on the monitor and the 12-lead the way a monitor with pace-pulse detection marks them. The line is the monitor's mark, not part of the ECG: the spike itself is the one from the lead tip in the heart.</li>
         <li><b>Baseline noise</b> puts a recording's own noise under the trace, on the monitor and the 12-lead: the amplifier, muscle under the electrodes and the chest rising and falling. It is made at the nine electrodes and run through the same lead formulas as the rest, so the leads still agree with each other, and the heart itself is untouched. Nothing is measured from it: every number and every statement in the band on the paper comes from the clean trace. It starts on, which is why asystole wavers instead of ruling a dead straight line. Turn it off for a trace with nothing on it at all. Movement artefact, the kind that swamps a trace, is a separate thing and is not here yet.</li>
         <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
       </ul>
-      <h3>The heart axis</h3>
+    </details>
+    <details class="howto"><summary>The heart axis</summary>
       <ul><li>The circle is the frontal plane as the limb leads see it: lead I points to the patient's left (0°), aVF straight down (+90°). The shaded part is the normal range, -30° to +90°.</li>
         <li>The white arrow is the heart's vector right now, seen from the front. Its trail is green for P, blue for QRS and violet for T, older parts fainter.</li>
         <li>The dashed yellow line is the QRS axis measured from the 12-lead.</li>
       </ul>
-      <h3>The 12-lead</h3>
-      <ul><li>Open it with <b>Capture 12-lead</b>. It is a 10 second recording from the same heart, as it is set at that moment. Scroll sideways to see the right-hand columns. <b>Save as image</b> puts a PNG on your device, and <b>Print</b> prints the paper on its own, nothing else on the page.</li>
+    </details>
+    <details class="howto"><summary>The 12-lead</summary>
+      <ul><li>Open it with <b>Capture 12-lead</b> (just <b>12-lead</b> on a phone). It is a 10 second recording from the same heart, as it is set at that moment. Scroll sideways to see the right-hand columns, or turn on <b>Fit the whole sheet on the screen</b>, which starts on when the screen is small. On a phone the measurements and the analysis also appear as plain text above the sheet, because the band they are printed in is too small to read there; the sheet itself is unchanged, and so is what Save as image and Print produce. <b>Save as image</b> puts a PNG on your device, and <b>Print</b> prints the paper on its own, nothing else on the page.</li>
       <li>The paper is laid out the way a machine prints one: a band across the top with who the recording is of, what was measured and what those measurements come to, then the four columns of three with a rhythm strip under them, at 25 mm/s and 10 mm/mV. Turning off <b>Print the measurements and the analysis</b> leaves the band with the recording details only, so you can hand it to someone as a question. Every number on it is measured from this recording. The statements beside them come from the heart that was set up rather than from reading the trace back, so they are always right about what is running, which a real machine's reading is not.</li>
       <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
     </ul>
@@ -531,7 +598,8 @@
     const midOf = pts => pts[Math.floor(pts.length / 2)], endOf = pts => pts[pts.length - 1];
     csSegs.lab = {
       his: midOf(C.cables.his.pts), lb: endOf(C.cables.lb.pts), rb: midOf(C.cables.rb.pts),
-      ant: endOf(C.cables.lbAnt.pts), post: endOf(C.cables.lbPost.pts), mod: midOf(C.cables.mod.pts),
+      ant: endOf(C.cables.lbAnt.pts), post: endOf(C.cables.lbPost.pts),
+      sept: endOf(C.cables.lbSept.pts), mod: midOf(C.cables.mod.pts),
       bach: C.tracts.bach.pts[Math.floor(C.tracts.bach.pts.length * 0.75)],
       tAnt: C.tracts.ant.pts[Math.floor(C.tracts.ant.pts.length * 0.7)], tMid: C.tracts.mid.pts[Math.floor(C.tracts.mid.pts.length * 0.3)], tPost: C.tracts.post.pts[Math.floor(C.tracts.post.pts.length * 0.35)],
     };
@@ -955,6 +1023,7 @@
     g.stroke();
     (marks || []).forEach(u => { if (u < PAPER_MS * 0.96) pace(8 * mm + u * pxPerMs * 0.96, yR, rowH * 0.42); });
     g.restore();
+    showPaperRead();
   }
 
   // The band above the paper: who it is, what was measured, and what those
@@ -1033,6 +1102,26 @@
     g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68';
     g.fillText('Statements from the simulated heart. Numbers measured from this trace.', x3, 29 * mm);
   }
+  // On a phone the band at the top of the sheet is a third of a sheet that is
+  // 1000 px wide, so it is either off the side or too small to read. The same
+  // thing is set out here as ordinary text above it. The sheet itself, and
+  // what Save as image and Print produce, are untouched.
+  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function showPaperRead() {
+    const el = $('paperRead'); if (!el) return;
+    const full = !$('paperFull') || $('paperFull').checked;
+    if (!full || !lastMeas) { el.hidden = true; el.innerHTML = ''; return; }
+    const m = lastMeas, r = readOut(m, lastSc);
+    const ms = v => (v === null || v === undefined) ? '\u2014' : v + ' ms';
+    const ax = v => (v === null || v === undefined) ? '\u2014' : signed(v);
+    const nums = [['Rate', m.vRate ? m.vRate + ' /min' : '\u2014'], ['PR', ms(m.PR)], ['QRS', ms(m.QRS)],
+      ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '\u2014'], ['P QRS T', ax(m.pAxis) + ' ' + ax(m.axis) + ' ' + ax(m.tAxis)]];
+    el.hidden = false;
+    el.innerHTML = '<b class="tag' + (r.bad ? ' bad' : '') + '">' + esc(r.tag) + '</b>'
+      + '<ul>' + r.lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>'
+      + '<div class="nums">' + nums.map(([k, v]) => '<div><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>';
+  }
+
   function paperFoot(g, W, mm, y, h) {
     g.strokeStyle = '#c9b7b4'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke();
@@ -1050,7 +1139,16 @@
   function stripLayout() {
     const sel = $('stripLead').value, w = strip.w, h = strip.h, cells = [];
     if (sel !== 'ALL') cells.push({ x0: 0, y0: 0, w, h, lead: sel, label: null, mid: h * 0.58, pmv: h * 0.3, lo: -2.5, hi: 2.5 });
-    else {
+    else if (w < 520) {
+      // a phone: twelve rows down the screen, each the full width. Two
+      // columns here leaves a lead about 180 px for 2.5 seconds, too narrow
+      // to read a complex in.
+      const rh = h / 12;
+      LEADS.forEach((l, i) => {
+        const y0 = i * rh, mid = y0 + rh * 0.62, pmv = rh * 0.36;
+        cells.push({ x0: 0, y0, w, h: rh, lead: l, label: l, mid, pmv, lo: -(y0 + rh - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
+      });
+    } else {
       const gap = 8, cw = (w - gap) / 2, rh = h / 6;
       ROWS12.forEach((r, i) => r.forEach((l, j) => {
         const y0 = i * rh, mid = y0 + rh * 0.6, pmv = rh * 0.34;
@@ -1269,7 +1367,7 @@
     if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const scale = (w * 0.47) / viewR, ox = w / 2, oy = h / 2;
+    const scale = (Math.min(w, h) * 0.47) / viewR, ox = w / 2, oy = h / 2;
     const n = drawPos.length;
     if (!order.idx || order.idx.length !== n) { order.idx = new Int32Array(n); order.depth = new Float32Array(n); order.sx = new Float32Array(n); order.sy = new Float32Array(n); }
     const P = (p) => {
@@ -1596,6 +1694,7 @@
     lab(Lb.rb, 'Right bundle', -86, 4);
     lab(Lb.ant, 'Anterior fascicle', 8, 4);
     lab(Lb.post, 'Posterior fascicle', 8, 4);
+    lab(Lb.sept, 'Septal fascicle', 8, 4);
     lab(Lb.mod, 'Moderator band', -100, 4);
     if (!eng.dead[A.SP[0]]) lab(C.spPt, 'Slow pathway', -88, 4);
     lab(Lb.pk, 'Purkinje fibres', -40, 22);
@@ -2097,8 +2196,31 @@
   }
   document.querySelectorAll('#viewMode button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
 
+  // On a phone the speed selector moves down to sit with the chips, so the
+  // time row keeps the whole width for the slider, the play button and the
+  // two step arrows, all big enough to hit with a thumb.
+  const smallQ = window.matchMedia('(max-width: 700px)');
+  function placeSpeed() {
+    const sel = $('speedSel'), q = $('quick'), bar = $('hbar');
+    if (smallQ.matches) { if (sel.parentElement !== q) q.insertBefore(sel, q.firstChild); }
+    else if (sel.parentElement !== bar) bar.insertBefore(sel, bar.firstChild);
+  }
+  placeSpeed();
+  if (smallQ.addEventListener) smallQ.addEventListener('change', placeSpeed);
+
   // the 12-lead is recorded all along; this just shows it
-  $('openPaper').addEventListener('click', () => { $('paperModal').hidden = false; });
+  let fitSet = false;
+  $('openPaper').addEventListener('click', () => {
+    $('paperModal').hidden = false;
+    if (!fitSet) {
+      $('paperFit').checked = window.matchMedia('(max-width: 700px)').matches;
+      $('paperWrap').classList.toggle('fit', $('paperFit').checked);
+    }
+    showPaperRead();
+  });
+  $('paperFit').addEventListener('change', () => {
+    fitSet = true; $('paperWrap').classList.toggle('fit', $('paperFit').checked);
+  });
   $('closePaper').addEventListener('click', () => { $('paperModal').hidden = true; });
   $('savePaper').addEventListener('click', () => {
     $('paper').toBlob(b => {
@@ -2152,6 +2274,7 @@
     clearTimeout(window._rs);
     window._rs = setTimeout(() => {
       const c = $('strip');
+      placeSpeed();
       if (Math.abs(c.clientWidth - strip.w) < 2 && Math.abs(c.clientHeight - strip.h) < 2) return;
       if (strip.static) drawStripStatic(); else resetStrip();
     }, 150);
