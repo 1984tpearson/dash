@@ -61,7 +61,6 @@
   @media (min-width: 1000px) { .grid2 { grid-template-columns: 1fr 1fr; } }
   canvas { display:block; width:100%; touch-action: none; }
   #heart { aspect-ratio: 1 / 1; border-radius: 8px; background: radial-gradient(circle at 50% 45%, #16223a, #0a0f1b 70%); }
-  @media (max-width: 999px) { #heart { max-height: 52vh; } }
   #axis { height: 260px; border-radius: 8px; background: radial-gradient(circle at 50% 50%, #16223a, #0a0f1b 75%); }
   .axisread { display:flex; justify-content:space-between; gap:8px; margin-top:8px; font-size:13px; color:var(--muted); }
   .axisread b { color: var(--text, #e8eef7); font-variant-numeric: tabular-nums; }
@@ -828,7 +827,7 @@
     if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const scale = (Math.min(w, h) * 0.47) / viewR, ox = w / 2, oy = h / 2;
+    const scale = (w * 0.47) / viewR, ox = w / 2, oy = h / 2;
     const n = drawPos.length;
     if (!order.idx || order.idx.length !== n) { order.idx = new Int32Array(n); order.depth = new Float32Array(n); order.sx = new Float32Array(n); order.sy = new Float32Array(n); }
     const P = (p) => {
