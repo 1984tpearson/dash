@@ -94,6 +94,7 @@
   .playbtn { width:auto; padding:6px 10px; display:inline-flex; align-items:center; justify-content:center; line-height:0; }
   .hbar .scrub { flex: 1 1 240px; margin-top:0; }
   .menus { display:flex; gap:6px; }
+  #viewMode button { flex:0 0 auto; white-space:nowrap; }
   .menu { position: relative; }
   .menubtn { width:auto; padding:6px 12px; font-size:13.5px; }
   .menubtn.on { background:#1d3557; border-color: var(--accent); }
@@ -338,7 +339,7 @@
         <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
         <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
         <li><b>Tools</b>, above the heart, holds the three things you can do to it. <b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. The button shows whichever tool is in your hand, and its setting appears under the heart; tap the tool again to put it down.</li>
-        <li><b>Defib</b> shocks the heart: every cell depolarises at once, whatever was running stops, the line stays flat for about a second and a half, then sinus rhythm starts. It also takes away pacemakers you placed. Shocking asystole leaves it flat.</li>
+        <li><b>Defib</b> only appears for the rhythms a shock treats: VF, VT, polymorphic VT and torsades. It depolarises every cell at once, so whatever was running stops, the line stays flat for about a second and a half, and then sinus rhythm starts. It also takes away pacemakers you placed. On anything else, asystole included, there is no button, because a shock would do nothing.</li>
         <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
         <li><b>Time slider:</b> takes the last complete beat, from the start of its P wave to the start of the next beat, so you can drag through one whole conduction (it pauses the heart). The arrows step a few milliseconds. Press Play to go on. In VF, asystole or straight after a shock, where there are no clear beats, it covers the last few seconds instead.</li>
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
@@ -1496,6 +1497,12 @@
   // The heart after the shock is a fresh one (same conduction and infarct, no
   // placed pacemakers); the monitor carries on sweeping from where it was.
   const SHOCK_PAUSE = 1500;
+  // A shock only does anything to a heart that is fibrillating or in a
+  // ventricular tachycardia. Everything else, asystole included, is left alone,
+  // and the button isn't there to press.
+  const SHOCKABLE = ['vf', 'vt', 'tdp', 'pvt'];
+  const shockable = () => !quiet && SHOCKABLE.indexOf($('rhythm').value) >= 0;
+  function updateShockBtn() { $('shockBtn').hidden = !shockable(); }
   function shockMark() {
     const g = strip.ctx;
     g.strokeStyle = '#39ff88'; g.lineWidth = strip.lay.thin ? 1.3 : 1.6; g.lineJoin = 'round';
@@ -1508,13 +1515,12 @@
     if (strip.lay.thin) stripLabels();
   }
   function shock() {
+    if (!shockable()) return;
     jumpToNow(); playNow();
-    const cur = quiet ? 'quiet' : $('rhythm').value, noRhythm = cur === 'asys' || cur === 'quiet';
     pacers = []; sparks = [];
-    if (!noRhythm && cur !== 'nsr') {
-      if (SINUS_DRIVEN.indexOf(cur) < 0) $('rate').value = lab.RHYTHMS.nsr.rate || 75;
-      $('rhythm').value = 'nsr'; syncRhythmBtn(); setupXControl(); updateRateControl();
-    }
+    if (SINUS_DRIVEN.indexOf($('rhythm').value) < 0) $('rate').value = lab.RHYTHMS.nsr.rate || 75;
+    $('rhythm').value = 'nsr'; syncRhythmBtn(); setupXControl(); updateRateControl();
+    setupSummary();
     const sc = opts(); sc.shockAt = START_AT; sc.shockPause = SHOCK_PAUSE;
     eng = lab.engine(sc);
     dispT = START_AT - 2; headT = dispT; tFloor = dispT;
@@ -1575,6 +1581,7 @@
     if ($('inf').value !== 'none') bits.push(name($('inf')));
     $('openPar').textContent = bits.join(' · ');
     $('openPar').title = 'Rhythm, rate, condition, infarct and the person';
+    updateShockBtn();
   }
   ['cond', 'cnd', 'inf', 'rhythm'].forEach(id => $(id).addEventListener('change', setupSummary));
 
