@@ -505,7 +505,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=35"></script>
+<script src="ecg_lab_model.js?v=36"></script>
 <script>
 (function () {
   'use strict';
@@ -932,7 +932,7 @@
   // changes, every lead stays consistent with the others, and the
   // measurements and the reading are taken from the clean trace.
   let noiseOn = true;
-  const NZ_MV = 0.020;            // how far one electrode wanders, in mV
+  const NZ_MV = 0.016;            // how far one electrode wanders, in mV
   const nzE = new Float32Array(10);
   // a repeatable number in -1..1 from a place on a grid
   function nzHash(a, b) {
@@ -940,19 +940,24 @@
     h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
     return (h >>> 0) / 2147483648 - 1;
   }
+  // Smoothed noise on a grid of the given step, so the trace comes out the
+  // same wherever it is drawn from: the monitor sweeping, the monitor redrawn
+  // after a look back, and the paper all agree.
+  function nzWave(e, t, step, k) {
+    const u = t / step, i = Math.floor(u), f = u - i, sm = f * f * (3 - 2 * f);
+    const a = nzHash(e + k, i), b = nzHash(e + k, i + 1);
+    return a + (b - a) * sm;
+  }
   // what each electrode is picking up at time t, beyond the heart
   function nzAt(t) {
     for (let e = 0; e < 10; e++) {
-      // The fuzz is smoothed across 6 ms, so it reads as a trembling line
-      // rather than a row of spikes, and it comes out the same wherever the
-      // trace is drawn from: the monitor sweeping, the monitor redrawn after
-      // a look back, and the paper all agree.
-      const u = t / 6, i = Math.floor(u), f = u - i, sm = f * f * (3 - 2 * f);
-      const a = nzHash(e, i), b = nzHash(e, i + 1);
-      // and a slow wander under it, about the rate of breathing. Kept small
-      // on purpose: a drifting baseline would shift the ST segment.
-      const w = Math.sin(t / 3400 + e * 2.1) * 0.6 + Math.sin(t / 8700 + e * 1.3) * 0.4;
-      nzE[e] = NZ_MV * ((a + (b - a) * sm) * 0.72 + w * 0.28);
+      // Three layers, and the slow ones carry most of it, because a real
+      // trace wanders rather than bristles: a gentle drift about the rate of
+      // breathing, rounded bumps a couple of millimetres apart on the paper,
+      // and only a little fine tremor on top. The drift is kept small on
+      // purpose, since a baseline that moves would shift the ST segment.
+      const slow = Math.sin(t / 2600 + e * 2.1) * 0.6 + Math.sin(t / 6100 + e * 1.3) * 0.4;
+      nzE[e] = NZ_MV * (slow * 0.44 + nzWave(e, t, 110, 40) * 0.40 + nzWave(e, t, 26, 80) * 0.16);
     }
     return nzE;
   }

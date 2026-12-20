@@ -420,8 +420,14 @@
       if (sN[t] < PK_TOP && !(rvEndo[t] && sN[t] >= RVOT_PK)) continue;
       if (lvEndo[t] || (rvEndo[t] && (!rvSeptal[t] || sN[t] > RVS_PK))) pkCand[t] = 1;
     }
-    const candOf = p => nearest(p, t => pkCand[t]);
-    const pkRoots = [lbSeptPts, lbAntPts, lbPostPts, rbPts, modPts].map(c => candOf(c[c.length - 1]));
+    // Each bundle branch seeds its network inside its own ventricle. The
+    // nearest candidate to the end of the right bundle lies on the left side
+    // of the septum, which wired the right bundle straight into the left
+    // ventricle's fibres: a left bundle branch block still delivered a fast
+    // wave to the left ventricle from the right.
+    const candOf = (p, rv) => nearest(p, t => pkCand[t] && !!isRV[t] === rv);
+    const pkRoots = [[lbSeptPts, false], [lbAntPts, false], [lbPostPts, false],
+      [rbPts, true], [modPts, true]].map(([c, rv]) => candOf(c[c.length - 1], rv));
     // branches take the shortest route over a slightly uneven surface, so they wander
     const pkPar = new Int32Array(N).fill(-1), pkD = new Float64Array(N).fill(Infinity);
     { const h = new Heap(); pkRoots.forEach(r => { pkD[r] = 0; h.push(0, r); });
@@ -448,16 +454,47 @@
     const NPK = pkVox.length;
     // network links: each branch to its parent, plus some cross links where
     // neighbouring branches touch, which turns the tree into a mesh
+    // The left and right networks are separate below the His bundle. Where
+    // the septum is thin the two inner surfaces are a voxel apart and the
+    // mesh would otherwise bridge them.
     const pkEdges = [];
+    const sameSide = (a, b) => !!isRV[a] === !!isRV[b];
     for (const t of pkVox) {
-      if (pkPar[t] >= 0) pkEdges.push(pkOf[t], pkOf[pkPar[t]], len(sub(pos[t], pos[pkPar[t]])));
+      if (pkPar[t] >= 0 && sameSide(t, pkPar[t])) pkEdges.push(pkOf[t], pkOf[pkPar[t]], len(sub(pos[t], pos[pkPar[t]])));
       const L = nb[t];
       for (let q = 0; q < L.length; q += 2) {
         const m = L[q]; if (m <= t || !inTree[m] || pkPar[t] === m || pkPar[m] === t) continue;
+        if (!sameSide(t, m)) continue;
         if (hash01(t * 104729 + m) < PK_CROSS) pkEdges.push(pkOf[t], pkOf[m], L[q + 1]);
       }
     }
-
+    // Dropping those links leaves a stretch of fibres with no way back to its
+    // own bundle, where the branch that fed it had looped through the other
+    // ventricle. The pieces sit about half a centimetre apart, so each is
+    // joined to its nearest neighbour on its own side, shortest first: the
+    // branch runs round the apex instead of across the septum. Nothing is
+    // joined across a gap longer than a fibre would be.
+    {
+      const MAX_JOIN = 0.9;                                  // cm
+      const up = new Int32Array(NPK); for (let i = 0; i < NPK; i++) up[i] = i;
+      const find = i => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+      for (let k = 0; k < pkEdges.length; k += 3) { const a = find(pkEdges[k] - N), b = find(pkEdges[k + 1] - N); if (a !== b) up[a] = b; }
+      const cand = [];
+      for (let a = 0; a < NPK; a++) {
+        const pa = pos[pkVox[a]], ra = !!isRV[pkVox[a]];
+        for (let b = a + 1; b < NPK; b++) {
+          if (!!isRV[pkVox[b]] !== ra) continue;
+          const pb = pos[pkVox[b]];
+          const dx = pa[0] - pb[0]; if (dx > MAX_JOIN || dx < -MAX_JOIN) continue;
+          const dy = pa[1] - pb[1]; if (dy > MAX_JOIN || dy < -MAX_JOIN) continue;
+          const dz = pa[2] - pb[2]; if (dz > MAX_JOIN || dz < -MAX_JOIN) continue;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (d <= MAX_JOIN) cand.push([d, a, b]);
+        }
+      }
+      cand.sort((x, y) => x[0] - y[0]);
+      for (const [d, a, b] of cand) { const ra = find(a), rb = find(b); if (ra === rb) continue; up[ra] = rb; pkEdges.push(N + a, N + b, d); }
+    }
     // special nodes after the Purkinje nodes
     let next = N + NPK;
     const AVN = [next, next + 1, next + 2]; next += 3;          // AV node, fast route (3 nodes in series)
@@ -1071,7 +1108,21 @@
     // ---- conduction disease
     const cond = sc.conduction || 'normal';
     const cutEdge = (a, b) => { for (let e = eStart[a]; e < eStart[a + 1]; e++) if (eTo[e] === b) cut[e] = 1; };
-    if (cond === 'lbbb') { cutEdge(A.HIS, A.LB); cutEdge(A.LB, A.HIS); dead[A.LB] = 1; }
+    // Where the left bundle gives way varies from person to person, and the
+    // two kinds come out differently. A block in the trunk leaves everything
+    // below it joined up, so once the wave crosses the septum and gets back
+    // into the fibres it runs right through the left ventricle and the
+    // complex peaks tall. A block where the trunk fans out leaves the three
+    // fascicles separate, each filling its own ground, so the complex is
+    // longer and half the height. The right bundle is a single cord with
+    // nothing coming off it until the moderator band, so there is nowhere
+    // else for its block to be.
+    const cutAt = (ids, k) => { const a = ids[k - 1], b = ids[k]; cutEdge(a, b); cutEdge(b, a); dead[b] = 1; };
+    if (cond === 'lbbb') {
+      const lbIds = A.conduction.cables.lb.ids;
+      const atFan = pt && pt.seed ? rnd(pt.seed, 120) < 0.4 : false;
+      cutAt(lbIds, atFan ? lbIds.length - 1 : 1);
+    }
     if (cond === 'rbbb') { cutEdge(A.HIS, A.RB); cutEdge(A.RB, A.HIS); dead[A.RB] = 1; }
     // slow pathway exists only in the dual-pathway heart (AVNRT)
     if (rhythm !== 'svt') { dead[A.SP[0]] = 1; dead[A.SP[1]] = 1; }
