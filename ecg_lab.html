@@ -158,7 +158,7 @@
   .show button.sep { margin-left:10px; }
   .onlyphone { display:none !important; }
   /* the band at the top of the sheet, set out to be read on a small screen */
-  .paperread { background:#0e1626; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; }
+  .paperread { display:none; background:#0e1626; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; }
   .paperread .tag { font-size:13.5px; letter-spacing:.02em; }
   .paperread .tag.bad { color:#ff8a94; }
   .paperread ul { margin:6px 0 0; padding-left:17px; font-size:12.5px; color:var(--text); }
@@ -214,6 +214,7 @@
     .meas span { font-size: 11px; }
     /* nothing to scroll sideways to when the whole sheet is on the screen */
     .paperwrap.fit + .hint { display: none; }
+    .paperread { display: block; }
     #strip.all { height: 560px; }
     /* the sheet is 1000 px wide; this shows all of it at once */
     .paperwrap.fit #paper { width: 100% !important; }
