@@ -880,7 +880,6 @@
     vt: { name: 'Ventricular tachycardia', group: 'Wide' },
     tdp: { name: 'Torsades de pointes', rate: 60, group: 'Wide' },
     pvt: { name: 'Polymorphic VT', rate: 75, group: 'Wide' },
-    wpw: { name: 'WPW (pre-excitation)', group: 'Wide' },
     vf: { name: 'Ventricular fibrillation', group: 'Arrest' },
     agonal: { name: 'Agonal rhythm', rate: 18, group: 'Arrest' },
     asys: { name: 'Asystole', group: 'Arrest' },
@@ -904,10 +903,12 @@
     dig: { name: 'Digoxin effect', group: 'Electrolytes and drugs' },
     hypoth: { name: 'Hypothermia', group: 'Other' },
     wellens: { name: 'Wellens (reperfused LAD)', group: 'Other' },
+    wpw: { name: 'WPW (accessory pathway)', group: 'Other' },
   };
   // underlying sinus rate (/min) for rhythms whose own rate is set elsewhere
   const SA_UNDER = { aivr: 50, aai: 45, vvi: 80, ddd: 50 };
   const AP_DELAY = 15;       // WPW: atrial to ventricular end of the accessory pathway, ms
+  const AP_ERP = 280;        // WPW: how long the pathway stays spent after conducting, ms
   const RONT_GAP = 350;      // R on T: the ectopic comes this soon, while the T wave is still going
   const PAIR_GAP = 340;      // couplets: the second of the pair, after the first
   const PACE_AV = 160;       // DDD: paced AV delay, ms
@@ -1418,8 +1419,8 @@
     // pattern across the leads, so each person gets their own site: the
     // reference heart keeps the left free wall, and a seed picks one of the
     // four, turned a little way around the ring either side.
-    let apA = -1, apV = -1, apSite = 'left free wall';
-    if (rhythm === 'wpw') {
+    let apA = -1, apV = -1, apSite = 'left free wall', apERP = AP_ERP, apLast = -1e9;
+    if (cnd === 'wpw') {
       let dir = AP_DIR, side = 'l';
       if (pt && pt.seed) {
         const u = rnd(pt.seed, 108);
@@ -1437,6 +1438,11 @@
       // little way around the ring from the ventricular end
       const tan = norm(cross([0, 1, 0], dir));
       const aim = add(A.pos[apV], mul(tan, pt && pt.seed ? spread(pt.seed, 111, 0.9) : 0));
+      // A pathway has a refractory period of its own, like any other muscle.
+      // How short it is decides how fast the ventricles can be driven if the
+      // atria ever fibrillate, which is what makes one person's pathway
+      // dangerous and another's not.
+      if (pt && pt.seed) apERP = Math.round(AP_ERP + spread(pt.seed, 112, 60));
       let bd = 1e9;
       for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], aim)); if (d < bd) { bd = d; apA = t; } }
     }
@@ -1509,8 +1515,9 @@
         if (p.trig !== undefined && !isSelf(p)) p.next = Infinity;   // ventricular beat sensed: no pacing this time
         if (p.coupled) { p.count++; if (pvcDue(p, t)) p.next = t + p.coupling; }
       }
-      // WPW: the accessory pathway hands the atrial wave straight to the ventricle
-      if (i === apA) kicks.push({ t: t + AP_DELAY, node: apV, type: 'pac' });
+      // WPW: the accessory pathway hands the atrial wave straight to the
+      // ventricle, unless it is still spent from the last one it carried
+      if (i === apA && t - apLast >= apERP) { apLast = t; kicks.push({ t: t + AP_DELAY, node: apV, type: 'pac' }); }
     }
 
     // ---- signal machinery: event bins convolved with the edges of the action potential
@@ -1909,7 +1916,10 @@
     }
     const longest = vIn.reduce((m, g) => Math.max(m, g[1] - g[0]), 0);
     if (!vIn.length) return res;
-    if (longest > 200) { res.chaotic = true; return res; }
+    // One long unbroken run of activation means the ventricles never rest:
+    // fibrillation. The line sits well clear of an organised beat, because a
+    // broad pre-excited or paced beat can take over 200 ms to spread.
+    if (longest > 400) { res.chaotic = true; return res; }
     const rr = []; for (let q = 1; q < vIn.length; q++) rr.push(vIn[q][0] - vIn[q - 1][0]);
     if (rr.length > 1) { const mn = Math.min(...rr), mx = Math.max(...rr); res.regular = (mx - mn) < 0.12 * mx; }
     // a typical beat: the middle ventricular wave in the window

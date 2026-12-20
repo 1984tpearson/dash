@@ -376,7 +376,7 @@
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
         <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
-        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. Pathway names turns their names on or off; it starts off, and so do the heart vector arrow and its loop. Heart surface lays the real outer shape of a scanned heart over the model, as a thin wash of colour; it starts off, changes nothing about the conduction or the ECG, and is only downloaded the first time you switch it on. With the conduction system off the muscle is drawn see-through, so the chambers behind the front wall and the great vessels still read through it.</li>
+        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. WPW is a condition rather than a rhythm, so it can sit on top of whatever the atria are doing, and where the pathway crosses varies by person. Pathway names turns their names on or off; it starts off, and so do the heart vector arrow and its loop. Heart surface lays the real outer shape of a scanned heart over the model, as a thin wash of colour; it starts off, changes nothing about the conduction or the ECG, and is only downloaded the first time you switch it on. With the conduction system off the muscle is drawn see-through, so the chambers behind the front wall and the great vessels still read through it.</li>
       </ul>
       <h3>The monitor</h3>
       <ul><li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
@@ -424,7 +424,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=33"></script>
+<script src="ecg_lab_model.js?v=34"></script>
 <script>
 (function () {
   'use strict';
@@ -434,7 +434,7 @@
 
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
   // rhythms where the slider sets the sinus rate
-  const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'bigem', 'trigem', 'couplet', 'ront', 'chb', 'wpw', 'junct', 'aivr',
+  const SINUS_DRIVEN = ['nsr', 'sbrady', 'stach', 'avb1', 'wenck', 'mobitz2', 'pvc', 'bigem', 'trigem', 'couplet', 'ront', 'chb', 'junct', 'aivr',
     'tdp', 'aai', 'vvi', 'ddd', 'sarrh', 'spause', 'avb2', 'agonal'];
   // rhythms whose rate slider is not the sinus rate
   const RATE_LBL = { chb: 'Atrial (sinus) rate', junct: 'Junctional rate', aivr: 'Ventricular focus rate',
@@ -729,7 +729,6 @@
     svt: 'SUPRAVENTRICULAR TACHYCARDIA', aflut: 'ATRIAL FLUTTER',
     af: 'ATRIAL FIBRILLATION', vt: 'VENTRICULAR TACHYCARDIA',
     tdp: 'POLYMORPHIC VT, TORSADES DE POINTES', pvt: 'POLYMORPHIC VENTRICULAR TACHYCARDIA',
-    wpw: 'SINUS RHYTHM WITH VENTRICULAR PRE-EXCITATION',
     vf: 'VENTRICULAR FIBRILLATION', agonal: 'AGONAL RHYTHM', asys: 'ASYSTOLE',
     aai: 'ATRIAL PACED RHYTHM', vvi: 'VENTRICULAR PACED RHYTHM',
     ddd: 'AV SEQUENTIAL PACED RHYTHM', quiet: 'NO SPONTANEOUS ACTIVITY',
@@ -748,6 +747,7 @@
     dig: 'DOWNSLOPING ST DEPRESSION, DIGOXIN EFFECT',
     hypoth: 'J WAVES AT THE END OF THE QRS, HYPOTHERMIA',
     wellens: 'DEEP OR BIPHASIC T WAVES IN V2 TO V4, WELLENS PATTERN',
+    wpw: 'SHORT PR WITH A DELTA WAVE, VENTRICULAR PRE-EXCITATION',
   };
   const TERRITORY = { inferior: 'INFERIOR', anterior: 'ANTERIOR', lateral: 'LATERAL', posterior: 'POSTERIOR' };
   function readOut(m, sc) {
@@ -1700,7 +1700,6 @@
     svt: 'avnrt narrow complex tachycardia', aflut: 'flutter sawtooth', af: 'irregular fibrillation',
     vt: 'broad wide monomorphic', tdp: 'torsade polymorphic twisting long qt',
     pvt: 'polymorphic varying shape ischaemic ischemic broad wide',
-    wpw: 'pre-excitation delta accessory pathway wolff parkinson white',
     vf: 'fibrillation arrest shockable', asys: 'flat line arrest',
     aai: 'pacemaker paced atrial', vvi: 'pacemaker paced ventricular', ddd: 'pacemaker paced dual',
   };
