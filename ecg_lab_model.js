@@ -707,6 +707,15 @@
     const spread = (sd, k, amt) => seed ? spread0(sd, k, amt) : 0;
     const age = p.age == null ? 35 : p.age, R = ageRow(age);
     const sex = p.sex === 'f' ? 'f' : p.sex === 'm' ? 'm' : null;
+    // What sex changes, kept modest and only where the difference is plain:
+    // a woman's heart is lighter for her size, her ventricles take longer to
+    // recover (the longer QTc from puberty on), breast tissue sits between
+    // the heart and the chest electrodes, and she has less early
+    // repolarisation, which is why the J point in V2 and V3 sits lower.
+    // With no sex given nothing changes, so the reference heart stays put.
+    const sMass = sex === 'f' ? 0.90 : sex === 'm' ? 1.03 : 1;
+    const sApd  = sex === 'f' ? 1.05 : sex === 'm' ? 0.985 : 1;
+    const sEt   = sex === 'f' ? 0.88 : sex === 'm' ? 1.06 : 1;
     // build: how much bigger the chest is than the heart it holds. Weight
     // moves it, and without a weight the seed picks one.
     const wRef = R.wt * (sex === 'f' ? 0.93 : 1.04), w = p.weight || wRef * (1 + spread(seed, 1, 0.1));
@@ -730,10 +739,13 @@
       vOff: [0, 1, 2, 3, 4, 5].map(k => [spread(seed, 20 + k, 0.9), spread(seed, 30 + k, 1.6), 0]),
       // the muscle itself
       cond: R.cond * (1 + spread(seed, 9, 0.06)),
-      apd: R.apd * (1 + spread(seed, 10, 0.05)),
+      apd: R.apd * sApd * (1 + spread(seed, 10, 0.05)),
       rv: (p.rvMul || R.rv) * (1 + spread(seed, 11, 0.05)),
       // how much muscle there is to make the signal
-      mass: Math.pow(R.heart, 0.55) * (1 + spread(seed, 12, 0.08)),
+      mass: Math.pow(R.heart, 0.55) * sMass * (1 + spread(seed, 12, 0.08)),
+      // how much sooner the last cells to be activated recover, which is what
+      // lifts the J point and the early ST segment
+      etk: sEt,
     };
   }
 
@@ -1126,7 +1138,7 @@
     // (etK: how much later-activated ventricular cells recover sooner, the main
     // source of the T wave)
     const HOK = Object.assign({}, HOK0, sc.tune), HK = Object.assign({}, HK0, sc.tune);
-    const etK = ET_K * (cnd === 'hypok' ? HOK.et : cnd === 'hyperk' ? HK.et : 1);
+    const etK = ET_K * (cnd === 'hypok' ? HOK.et : cnd === 'hyperk' ? HK.et : 1) * ((pt && pt.etk) || 1);
     const ven = t => comp[t] === 2, isLV = t => comp[t] === 2 && !A.isRV[t];
     if (cnd === 'hyperk') {
       // high potassium: slower conduction everywhere (wide QRS, flat P), and
