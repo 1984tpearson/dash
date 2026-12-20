@@ -90,6 +90,8 @@
   .stripbar { display:flex; justify-content: space-between; align-items:center; gap:8px; margin-bottom:6px; }
   .stripbar select { width:auto; padding:5px 8px; }
   [hidden] { display: none !important; }
+  .rndrow { margin:0 0 14px; }
+  .rndrow button { width:auto; flex:1; }
   .paperbtns { margin-top:10px; }
   .tick { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; color:var(--muted); }
   .tick input { width:auto; accent-color: var(--accent); }
@@ -163,6 +165,7 @@
   <div class="modal" id="parModal" hidden>
    <div class="box">
     <h2>Rhythm and patient</h2>
+    <div class="row rndrow"><button id="randEcg" type="button">Random ECG</button><button id="randPt" type="button">Random patient</button></div>
     <div class="fields one">
       <div class="pickwrap">
         <label for="rhythmBtn">Rhythm</label>
@@ -1814,6 +1817,66 @@
   $('age').addEventListener('input', ptChanged);
   $('build').addEventListener('input', () => { showPt(); schedule(); });
   $('newPt').addEventListener('click', () => { $('seed').value = String(1 + Math.floor(Math.random() * 99999)); ptChanged(); });
+
+  // ---------- the two randomisers
+  // One deals a rhythm to read, the other deals the person it belongs to, and
+  // neither touches the other, so you can keep one and reroll the other.
+  const anyOf = a => a[Math.floor(Math.random() * a.length)];
+  const chance = p => Math.random() < p;
+  const randInt = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  // rhythms where laying a block, a condition or an infarct on top tells you
+  // nothing, because the trace is already chaotic or there is no beat to change
+  const NO_LAYER = ['vf', 'asys', 'agonal', 'vt', 'tdp', 'pvt', 'aivr'];
+  const PACED = ['aai', 'vvi', 'ddd'];
+  function randomEcg() {
+    if (quiet) setQuiet(false);
+    const r = anyOf(Object.keys(lab.RHYTHMS).filter(k => k !== 'quiet'));
+    $('rhythm').value = r;
+    $('rhythm').dispatchEvent(new Event('change'));
+    // a rate of its own, somewhere either side of this rhythm's usual one
+    if (!$('rateBox').hidden) {
+      const el = $('rate'), lo = +el.min, hi = +el.max, st = +el.step || 1, mid = +el.value;
+      const v = mid * (0.78 + Math.random() * 0.44);
+      el.value = Math.max(lo, Math.min(hi, Math.round(v / st) * st));
+    }
+    // and its own second control, where it has one
+    const x = XCTL[r];
+    if (x) {
+      if (x.opts) $('xSel').value = String(anyOf(x.opts)[0]);
+      else { const q = $('xRange'); q.value = randInt(+q.min, +q.max); }
+    }
+    if (r === 'vf') $('vfAtria').value = anyOf(['none', 'af', 'sinus']);
+    // what to lay on top: most of the time nothing, so a plain rhythm still
+    // comes up as often as a complicated one
+    let bundle = 'normal', cnd = 'none', inf = 'none';
+    if (NO_LAYER.indexOf(r) < 0) {
+      const paced = PACED.indexOf(r) >= 0;
+      if (!paced && chance(0.2)) bundle = anyOf(['lbbb', 'rbbb']);
+      if (chance(0.3)) {
+        const list = Object.keys(lab.CONDITIONS).filter(k => k !== 'none' && !(paced && k === 'wpw'));
+        cnd = anyOf(list);
+      }
+      if (!paced && chance(0.25)) inf = anyOf(Array.from($('inf').options).slice(1)).value;
+      // two things at once is plenty to read
+      if (bundle !== 'normal' && cnd !== 'none' && inf !== 'none') bundle = 'normal';
+    }
+    $('cond').value = bundle; $('cnd').value = cnd; $('inf').value = inf;
+    // not setupXControl here: choosing the rhythm already laid that control out
+    // and put its default in, and the random value above has replaced it
+    updateRateControl(); setupSummary(); schedule();
+  }
+  function randomPatient() {
+    $('seed').value = String(1 + Math.floor(Math.random() * 99999));
+    // mostly grown-ups, because that is who most of these hearts belong to,
+    // with a child now and then
+    $('age').value = chance(0.18) ? randInt(1, 17) : randInt(18, 88);
+    $('sex').value = anyOf(['m', 'f']);
+    // build towards the middle rather than flat across the range
+    $('build').value = Math.round((randInt(-3, 3) + randInt(-3, 3)) / 2);
+    ptChanged(); setupSummary();
+  }
+  $('randEcg').addEventListener('click', randomEcg);
+  $('randPt').addEventListener('click', randomPatient);
   $('openPar').addEventListener('click', () => { $('parModal').hidden = false; });
   $('closePar').addEventListener('click', () => { $('parModal').hidden = true; });
   $('parModal').addEventListener('click', e => { if (e.target === $('parModal')) $('parModal').hidden = true; });
