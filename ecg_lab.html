@@ -16,13 +16,11 @@
   h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   .sub { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-  /* flex, not a grid, so a control a rhythm doesn't have simply isn't there */
-  .topbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
-  .topbar > div { flex: 1 1 200px; min-width: 0; }
-  .topbar .rate { min-height: 37px; }
-  .setupcell { flex: 0 1 230px; }
-  .setupbtn { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .setupbtn.on { border-color: var(--accent); background: #16263f; }
+  .topline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 4px; }
+  .topline h1 { flex: 1 1 auto; }
+  .setupbtn { flex: 0 1 auto; width: auto; max-width: 100%; padding: 9px 14px; font-size: 15px;
+    border-color: var(--accent); background: #16263f; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .who { font-size:12.5px; color:var(--muted); margin-top:6px; }
   .pickwrap { position: relative; }
   .hidesel { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -43,6 +41,11 @@
   .modal .fields { display:grid; grid-template-columns:1fr; gap:10px; }
   @media (min-width: 560px) { .modal .fields { grid-template-columns:1fr 1fr; } }
   .modal .close { margin-top:12px; }
+  .modal h3 { font-size:12.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted);
+    margin:14px 0 8px; font-weight:600; }
+  .modal .fields + .fields { margin-top:10px; }
+  .modal .fields.one { grid-template-columns:1fr; }
+  .modal .box.wide { max-width: 1060px; }
   .seed { display:flex; gap:8px; }
   .seed input[type=text] { flex:1; font: inherit; color: var(--text); background:#0e1626; border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100%; }
   .seed button { width:auto; }
@@ -87,7 +90,8 @@
   .load { font-size: 12.5px; color: #ffb86b; margin: 8px 2px 0; }
   .load:empty { display: none; }
   .hbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:8px; }
-  .hbar .seg { flex: 0 0 auto; }
+  .hbar #speedSel { flex: 0 0 auto; width: auto; }
+  .playbtn { width:auto; padding:6px 10px; display:inline-flex; align-items:center; justify-content:center; line-height:0; }
   .hbar .scrub { flex: 1 1 240px; margin-top:0; }
   .menus { display:flex; gap:6px; }
   .menu { position: relative; }
@@ -132,85 +136,98 @@
 </head>
 <body>
 <main>
-  <h1>ECG Lab <span style="font-size:13px;color:var(--muted);font-weight:500">prototype</span></h1>
-
-  <section class="panel topbar">
-    <div class="pickwrap">
-      <label for="rhythmBtn">Rhythm</label>
-      <select id="rhythm" class="hidesel" tabindex="-1" aria-hidden="true"></select>
-      <button id="rhythmBtn" class="pickbtn" aria-haspopup="listbox" aria-expanded="false">Sinus rhythm</button>
-      <div id="rhythmPop" class="pickpop" hidden>
-        <input id="rhythmFind" type="search" placeholder="Search rhythms" autocomplete="off">
-        <div id="rhythmList" class="picklist" role="listbox"></div>
-      </div>
-    </div>
-    <div id="rateBox">
-      <label for="rate" id="rateLbl">Sinus rate</label>
-      <div class="rate"><input type="range" id="rate" min="30" max="180" step="5" value="75"><b id="rateOut">75 /min</b></div>
-    </div>
-    <div id="xBox" hidden>
-      <label for="xRange" id="xLbl"></label>
-      <div class="rate" id="xRangeWrap"><input type="range" id="xRange"><b id="xOut"></b></div>
-      <select id="xSel"></select>
-    </div>
-    <div id="vfaBox" hidden>
-      <label for="vfAtria">Atria</label>
-      <select id="vfAtria">
-        <option value="sinus">Sinus rhythm (ventricles only)</option>
-        <option value="af">Fibrillating too</option>
-      </select>
-    </div>
-    <div class="setupcell">
-      <label for="openPar">Heart and person</label>
-      <button id="openPar" class="setupbtn">Setup</button>
-    </div>
-  </section>
+  <div class="topline">
+    <h1>ECG Lab <span style="font-size:13px;color:var(--muted);font-weight:500">prototype</span></h1>
+    <button id="openPar" class="setupbtn">Sinus rhythm</button>
+  </div>
   <div class="who" id="whoLine"></div>
 
   <div class="modal" id="parModal" hidden>
    <div class="box">
-    <h2>Setup</h2>
+    <h2>Rhythm and patient</h2>
+    <div class="fields one">
+      <div class="pickwrap">
+        <label for="rhythmBtn">Rhythm</label>
+        <select id="rhythm" class="hidesel" tabindex="-1" aria-hidden="true"></select>
+        <button id="rhythmBtn" class="pickbtn" aria-haspopup="listbox" aria-expanded="false">Sinus rhythm</button>
+        <div id="rhythmPop" class="pickpop" hidden>
+          <input id="rhythmFind" type="search" placeholder="Search rhythms" autocomplete="off">
+          <div id="rhythmList" class="picklist" role="listbox"></div>
+        </div>
+      </div>
+    </div>
     <div class="fields">
-    <div>
-      <label for="cond">Bundle branches</label>
-      <select id="cond">
-        <option value="normal">Normal</option>
-        <option value="lbbb">Left bundle branch block</option>
-        <option value="rbbb">Right bundle branch block</option>
-      </select>
+      <div id="rateBox">
+        <label for="rate" id="rateLbl">Sinus rate</label>
+        <div class="rate"><input type="range" id="rate" min="30" max="180" step="5" value="75"><b id="rateOut">75 /min</b></div>
+      </div>
+      <div id="xBox" hidden>
+        <label for="xRange" id="xLbl"></label>
+        <div class="rate" id="xRangeWrap"><input type="range" id="xRange"><b id="xOut"></b></div>
+        <select id="xSel"></select>
+      </div>
+      <div id="vfaBox" hidden>
+        <label for="vfAtria">Atria</label>
+        <select id="vfAtria">
+          <option value="sinus">Sinus rhythm (ventricles only)</option>
+          <option value="af">Fibrillating too</option>
+        </select>
+      </div>
     </div>
-    <div>
-      <label for="cnd">Condition</label>
-      <select id="cnd"></select>
+    <h3>The heart</h3>
+    <div class="fields">
+      <div>
+        <label for="cond">Bundle branches</label>
+        <select id="cond">
+          <option value="normal">Normal</option>
+          <option value="lbbb">Left bundle branch block</option>
+          <option value="rbbb">Right bundle branch block</option>
+        </select>
+      </div>
+      <div>
+        <label for="cnd">Condition</label>
+        <select id="cnd"></select>
+      </div>
+      <div>
+        <label for="inf">Infarct</label>
+        <select id="inf">
+          <option value="none">None</option>
+          <option value="inferior|acute">Inferior, acute (injury)</option>
+          <option value="anterior|acute">Anterior, acute (injury)</option>
+          <option value="lateral|acute">Lateral, acute (injury)</option>
+          <option value="posterior|acute">Posterior, acute (injury)</option>
+          <option value="inferior|old">Inferior, old (scar)</option>
+          <option value="anterior|old">Anterior, old (scar)</option>
+          <option value="lateral|old">Lateral, old (scar)</option>
+          <option value="posterior|old">Posterior, old (scar)</option>
+        </select>
+      </div>
     </div>
-    <div>
-      <label for="inf">Infarct</label>
-      <select id="inf">
-        <option value="none">None</option>
-        <option value="inferior|acute">Inferior, acute (injury)</option>
-        <option value="anterior|acute">Anterior, acute (injury)</option>
-        <option value="lateral|acute">Lateral, acute (injury)</option>
-        <option value="posterior|acute">Posterior, acute (injury)</option>
-        <option value="inferior|old">Inferior, old (scar)</option>
-        <option value="anterior|old">Anterior, old (scar)</option>
-        <option value="lateral|old">Lateral, old (scar)</option>
-        <option value="posterior|old">Posterior, old (scar)</option>
-      </select>
-    </div>
-    <div>
-      <label for="seed">Person</label>
-      <div class="seed"><input type="text" id="seed" value="default" inputmode="numeric" autocomplete="off"><button id="newPt">Randomise</button></div>
-    </div>
-    <div id="ageBox">
-      <label for="age">Age</label>
-      <div class="rate"><input type="range" id="age" min="0" max="90" step="1" value="35"><b id="ageOut">35 years</b></div>
-    </div>
-    <div id="buildBox">
-      <label for="build">Build</label>
-      <div class="rate"><input type="range" id="build" min="-3" max="3" step="1" value="0"><b id="buildOut">average</b></div>
-    </div>
+    <h3>The person</h3>
+    <div class="fields">
+      <div>
+        <label for="seed">Person</label>
+        <div class="seed"><input type="text" id="seed" value="default" inputmode="numeric" autocomplete="off"><button id="newPt">Randomise</button></div>
+      </div>
+      <div id="ageBox">
+        <label for="age">Age</label>
+        <div class="rate"><input type="range" id="age" min="0" max="90" step="1" value="35"><b id="ageOut">35 years</b></div>
+      </div>
+      <div id="buildBox">
+        <label for="build">Build</label>
+        <div class="rate"><input type="range" id="build" min="-3" max="3" step="1" value="0"><b id="buildOut">average</b></div>
+      </div>
     </div>
     <div class="close"><button id="closePar">Done</button></div>
+   </div>
+  </div>
+
+  <div class="modal" id="paperModal" hidden>
+   <div class="box wide">
+    <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
+    <div class="paperwrap"><canvas id="paper"></canvas></div>
+    <p class="hint">A 10 second recording from the heart as it is set now. Scroll sideways to see the rest.</p>
+    <div class="close"><button id="closePaper">Done</button></div>
    </div>
   </div>
 
@@ -257,13 +274,13 @@
       </div>
       <div class="heartwrap"><canvas id="heart"></canvas><div class="flash" id="flash"></div><div class="hbtns"><button id="shockBtn" class="shockbtn">Defib</button><button id="stopBtn" class="stopbtn">Stop all activity</button></div></div>
       <div class="hbar">
-        <div class="seg" id="speed">
-          <button data-s="1">Real time</button>
-          <button data-s="0.25" class="on">&frac14;</button>
-          <button data-s="0.1">1/10</button>
-          <button data-s="0" id="pause">Pause</button>
-        </div>
+        <select id="speedSel" aria-label="Speed">
+          <option value="1">Real time</option>
+          <option value="0.25" selected>Quarter speed</option>
+          <option value="0.1">Tenth speed</option>
+        </select>
         <div class="scrub">
+          <button id="pause" class="playbtn" aria-label="Pause"></button>
           <label for="scrub">Time</label>
           <button id="tBack" aria-label="Back a little">&lsaquo;</button>
           <input type="range" id="scrub" min="-3000" max="0" step="2" value="0">
@@ -279,40 +296,39 @@
       </div>
       <div class="show quick" id="quick">
         <button data-k="cs" class="on"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
-        <button data-k="front" class="on"><i class="sw" style="background:#fff3a0"></i>Wave arriving</button>
+        <button data-k="cslab">Pathway names</button>
       </div>
     </section>
 
-    <div>
     <section class="panel">
       <div class="stripbar">
-        <h2 style="margin:0">Monitor</h2>
-        <select id="stripLead"></select>
+        <div class="seg" id="viewMode">
+          <button data-v="mon" class="on">Monitor</button>
+          <button data-v="axis">Heart axis</button>
+        </div>
+        <div class="row">
+          <select id="stripLead"></select>
+          <button id="openPaper" class="menubtn">Capture 12-lead</button>
+        </div>
       </div>
       <div class="meas" id="meas"></div>
-      <canvas id="strip"></canvas>
-      <div class="show" id="ecgShow">
-        <span class="showlbl">ECG shows</span>
-        <button data-k="a" class="on">Atrial</button>
-        <button data-k="v" class="on">Ventricular</button>
-        <button data-k="dep" class="on">Depolarisation</button>
-        <button data-k="rep" class="on">Repolarisation</button>
+      <div id="monView">
+        <canvas id="strip"></canvas>
+        <div class="show" id="ecgShow">
+          <span class="showlbl">ECG shows</span>
+          <button data-k="a" class="on">Atrial</button>
+          <button data-k="v" class="on">Ventricular</button>
+          <button data-k="dep" class="on">Depolarisation</button>
+          <button data-k="rep" class="on">Repolarisation</button>
+        </div>
+        <div class="load" id="load"></div>
       </div>
-      <div class="load" id="load"></div>
+      <div id="axisView" hidden>
+        <canvas id="axis"></canvas>
+        <div class="axisread"><span>QRS axis <b id="axisVal">&mdash;</b></span><span id="axisKind"></span></div>
+      </div>
     </section>
-
-    <section class="panel">
-      <h2>Heart axis</h2>
-      <canvas id="axis"></canvas>
-      <div class="axisread"><span>QRS axis <b id="axisVal">&mdash;</b></span><span id="axisKind"></span></div>
-    </section>
-    </div>
   </div>
-
-  <section class="panel">
-    <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
-    <div class="paperwrap"><canvas id="paper"></canvas></div>
-  </section>
 
   <section class="panel">
     <details class="howto"><summary>Help</summary>
@@ -348,7 +364,7 @@
     </details>
   </section>
 
-  <section class="panel">
+    <section class="panel">
     <details>
       <summary>How this works, and what is simplified</summary>
       <ul>
@@ -500,6 +516,7 @@
         (grp ? $('grp' + grp) : $('rhythm')).appendChild(o);
       }); }
     setupSummary();
+    setPlayIcon();
     // calibrate the size of the heart-vector arrow on a normal beat
     const e0 = lab.engine({ rhythm: 'nsr', rate: 75 }); e0.advance(1200 + e0.LAG);
     let vm = 0; for (let t = 0; t < 1200; t++) { const v = e0.vecAt(t); vm = Math.max(vm, Math.hypot(v[0], v[1], v[2])); }
@@ -1247,13 +1264,11 @@
   let scrubbing = false;
   function pauseNow() {
     if (speed === 0) return;
-    lastSpeed = speed; speed = 0; $('pause').textContent = 'Play';
-    document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', false));
+    lastSpeed = speed; speed = 0; setPlayIcon();
   }
   function playNow() {
     if (speed > 0) return;
-    speed = lastSpeed || 0.25; $('pause').textContent = 'Pause'; resumeStrip();
-    document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x.id !== 'pause' && +x.dataset.s === speed));
+    speed = lastSpeed || 0.25; setPlayIcon(); resumeStrip();
   }
   function setT(t) {
     pauseNow();
@@ -1304,6 +1319,13 @@
   // a new stimulus happens now, so stop looking back first
   function jumpToNow() {
     if (headT - dispT > 30) { dispT = headT; resetStrip(); showScrub(); }
+  }
+  const ICON_PLAY = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.4 13.2 8 4 13.6Z" fill="currentColor"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="4" y="2.6" width="3.2" height="10.8" fill="currentColor"/><rect x="8.8" y="2.6" width="3.2" height="10.8" fill="currentColor"/></svg>';
+  function setPlayIcon() {
+    const going = speed > 0;
+    $('pause').innerHTML = going ? ICON_PAUSE : ICON_PLAY;
+    $('pause').setAttribute('aria-label', going ? 'Pause' : 'Play');
   }
   const TOOL_NAME = { spark: 'Spark', pacer: 'Pacemaker', paint: 'Paint infarct' };
   function setTool(t) {
@@ -1429,7 +1451,7 @@
   $('openPar').addEventListener('click', () => { $('parModal').hidden = false; });
   $('closePar').addEventListener('click', () => { $('parModal').hidden = true; });
   $('parModal').addEventListener('click', e => { if (e.target === $('parModal')) $('parModal').hidden = true; });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('parModal').hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('parModal').hidden = true; $('paperModal').hidden = true; } });
   $('rate').addEventListener('input', () => { updateRateControl(); schedule(); });
   $('xRange').addEventListener('input', () => { updateRateControl(); schedule(); });
   $('xSel').addEventListener('change', schedule);
@@ -1456,6 +1478,7 @@
     $('stopBtn').classList.toggle('on', on);
     $('stopBtn').textContent = on ? 'Restart rhythm' : 'Stop all activity';
     $('rhythmBtn').classList.toggle('dim', on);
+    setupSummary();
     if (on && !tool) setTool('spark');
     updateRateControl();
   }
@@ -1502,13 +1525,15 @@
     clearTimeout(paperTimer); paperTimer = setTimeout(() => recordPaper(opts()), 400);
   }
   $('shockBtn').addEventListener('click', shock);
-  document.querySelectorAll('#speed button').forEach(b => b.addEventListener('click', () => {
-    const s = +b.dataset.s;
-    if (b.id === 'pause') { if (speed === 0) { speed = lastSpeed; b.textContent = 'Pause'; } else { lastSpeed = speed; speed = 0; b.textContent = 'Play'; } }
-    else { speed = s; lastSpeed = s; $('pause').textContent = 'Pause'; }
-    if (speed > 0) resumeStrip();
-    document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x.id !== 'pause' && +x.dataset.s === speed));
-  }));
+  // picking a speed also starts it running again
+  $('speedSel').addEventListener('change', () => {
+    speed = lastSpeed = +$('speedSel').value;
+    setPlayIcon(); resumeStrip();
+  });
+  $('pause').addEventListener('click', () => {
+    if (speed === 0) { speed = lastSpeed || 0.25; resumeStrip(); } else { lastSpeed = speed; speed = 0; }
+    setPlayIcon();
+  });
   // the same layer can have a button in the Layers menu and a chip under the
   // heart, so a tap on either moves both
   function setShow(k, on) {
@@ -1540,18 +1565,34 @@
   document.addEventListener('click', () => closeMenus(null));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(null); });
 
-  // the Setup button says what is set, so nothing hides behind it
+  // the one button at the top says what is set, so nothing hides behind it
   function setupSummary() {
     const name = sel => sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
-    const bits = [];
+    const R = lab && lab.RHYTHMS ? lab.RHYTHMS[$('rhythm').value] : null;
+    const bits = [quiet ? 'Stopped' : (R ? R.name : 'Rhythm')];
     if ($('cond').value !== 'normal') bits.push(name($('cond')));
     if ($('cnd').value && $('cnd').value !== 'none') bits.push(name($('cnd')));
     if ($('inf').value !== 'none') bits.push(name($('inf')));
-    $('openPar').textContent = bits.length ? bits.join(' · ') : 'Setup';
-    $('openPar').classList.toggle('on', bits.length > 0);
-    $('openPar').title = bits.length ? bits.join(' · ') : 'Bundle branches, condition, infarct and the person';
+    $('openPar').textContent = bits.join(' · ');
+    $('openPar').title = 'Rhythm, rate, condition, infarct and the person';
   }
-  ['cond', 'cnd', 'inf'].forEach(id => $(id).addEventListener('change', setupSummary));
+  ['cond', 'cnd', 'inf', 'rhythm'].forEach(id => $(id).addEventListener('change', setupSummary));
+
+  // the monitor and the heart axis are two views of one box
+  function setView(v) {
+    const mon = v !== 'axis';
+    $('monView').hidden = !mon; $('axisView').hidden = mon;
+    $('stripLead').hidden = !mon;
+    document.querySelectorAll('#viewMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'axis') !== mon));
+    // the trace was not drawn while it was hidden, so start it again
+    if (mon) { if (strip.static) drawStripStatic(); else resetStrip(); }
+  }
+  document.querySelectorAll('#viewMode button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+
+  // the 12-lead is recorded all along; this just shows it
+  $('openPaper').addEventListener('click', () => { $('paperModal').hidden = false; });
+  $('closePaper').addEventListener('click', () => { $('paperModal').hidden = true; });
+  $('paperModal').addEventListener('click', e => { if (e.target === $('paperModal')) $('paperModal').hidden = true; });
 
   const hc = $('heart');
   const local = e => { const r = hc.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
