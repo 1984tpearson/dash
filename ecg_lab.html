@@ -1105,10 +1105,17 @@
   // fitted to. It is drawn over the model and changes nothing about it: no
   // conduction, no mechanics, no ECG. Loaded only once the layer is asked for.
   let shellMesh = null, shellWait = false;
-  const SHELL_COL = Array.from({ length: 12 }, (_, q) => {
-    const f = q / 11;
-    return 'rgba(' + Math.round(150 + 80 * f) + ',' + Math.round(98 + 78 * f) + ',' + Math.round(96 + 76 * f) + ',';
+  // The shell is shaded two ways at once: by a light off to one side, which is
+  // what makes a round thing look round, and by how edge-on a face is, so the
+  // rim of the heart draws more strongly and you can see where it ends. One
+  // colour for each pairing, so a whole set of faces fills in one go.
+  const SH_LAM = 8, SH_RIM = 4, SH_BINS = SH_LAM * SH_RIM;
+  const SHELL_COL = Array.from({ length: SH_BINS }, (_, q) => {
+    const f = Math.floor(q / SH_RIM) / (SH_LAM - 1), e = (q % SH_RIM) / (SH_RIM - 1);
+    return 'rgba(' + Math.round(116 + 132 * f) + ',' + Math.round(70 + 112 * f) + ','
+      + Math.round(72 + 106 * f) + ',' + (0.20 + 0.30 * e).toFixed(3) + ')';
   });
+  const SH_LIGHT = (() => { const v = [-0.45, 0.55, 0.70], L = Math.hypot(v[0], v[1], v[2]); return v.map(x => x / L); })();
   function loadShell() {
     if (shellMesh || shellWait) return;
     shellWait = true;
@@ -1132,34 +1139,48 @@
       }
       shellMesh = { nv: nv, nt: nt, pos: pos, idx: ix, nrm: nrm,
         sx: new Float32Array(nv), sy: new Float32Array(nv),
-        bin: Array.from({ length: 12 }, () => new Int32Array(nt)), cnt: new Int32Array(12) };
+        bin: new Uint8Array(nt), sorted: new Int32Array(nt),
+        cnt: new Int32Array(SH_BINS), at: new Int32Array(SH_BINS) };
       order.yaw = undefined;
     }).catch(() => { shellWait = false; shellMesh = null; });
   }
   function drawShell(g, P) {
     const M = shellMesh, cd = camDir();
+    const cy = Math.cos(yaw), sy2 = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     for (let i = 0; i < M.nv; i++) {
       const p = P([M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]]);
       M.sx[i] = p[0]; M.sy[i] = p[1];
     }
-    // only the faces turned towards you, so the shell is one even wash of
-    // colour rather than two layers stacked
+    // only the faces turned towards you, so the shell is one even coat of
+    // colour rather than the front and the back stacked on each other
     M.cnt.fill(0);
     for (let t = 0; t < M.nt; t++) {
-      const d = M.nrm[t * 3] * cd[0] + M.nrm[t * 3 + 1] * cd[1] + M.nrm[t * 3 + 2] * cd[2];
-      if (d <= 0) continue;
-      const q = Math.min(11, (d * 12) | 0);
-      M.bin[q][M.cnt[q]++] = t;
+      const nx = M.nrm[t * 3], ny = M.nrm[t * 3 + 1], nz = M.nrm[t * 3 + 2];
+      const d = nx * cd[0] + ny * cd[1] + nz * cd[2];
+      if (d <= 0) { M.bin[t] = 255; continue; }
+      // the same face as you see it: turned with the view, so the light stays
+      // put while the heart turns under it
+      const x1 = nx * cy + nz * sy2, z1 = -nx * sy2 + nz * cy;
+      const y2 = ny * cp - z1 * sp, z2 = ny * sp + z1 * cp;
+      let lam = x1 * SH_LIGHT[0] + y2 * SH_LIGHT[1] + z2 * SH_LIGHT[2];
+      lam = lam < 0 ? 0 : lam > 1 ? 1 : lam;
+      const li = Math.min(SH_LAM - 1, (lam * SH_LAM) | 0);
+      const ri = Math.min(SH_RIM - 1, (Math.pow(1 - d, 1.5) * SH_RIM) | 0);
+      const b = li * SH_RIM + ri;
+      M.bin[t] = b; M.cnt[b]++;
     }
-    // all the faces of one shade go into a single path, so neighbours inside it
-    // meet with no seam and nothing draws an outline
-    for (let q = 0; q < 12; q++) {
-      const n = M.cnt[q]; if (!n) continue;
-      g.fillStyle = SHELL_COL[q] + (0.11 + 0.13 * (q / 11)).toFixed(3) + ')';
+    // group the faces by colour in one pass, so each colour is drawn once
+    let run = 0;
+    for (let b = 0; b < SH_BINS; b++) { M.at[b] = run; run += M.cnt[b]; }
+    const put = M.at.slice();
+    for (let t = 0; t < M.nt; t++) { const b = M.bin[t]; if (b !== 255) M.sorted[put[b]++] = t; }
+    for (let b = 0; b < SH_BINS; b++) {
+      const n = M.cnt[b]; if (!n) continue;
+      g.fillStyle = SHELL_COL[b];
       g.beginPath();
-      for (let k = 0; k < n; k++) {
-        const t = M.bin[q][k], a = M.idx[t * 3], b = M.idx[t * 3 + 1], c = M.idx[t * 3 + 2];
-        g.moveTo(M.sx[a], M.sy[a]); g.lineTo(M.sx[b], M.sy[b]); g.lineTo(M.sx[c], M.sy[c]); g.closePath();
+      for (let k = M.at[b], e = M.at[b] + n; k < e; k++) {
+        const t = M.sorted[k], a = M.idx[t * 3], b2 = M.idx[t * 3 + 1], c = M.idx[t * 3 + 2];
+        g.moveTo(M.sx[a], M.sy[a]); g.lineTo(M.sx[b2], M.sy[b2]); g.lineTo(M.sx[c], M.sy[c]); g.closePath();
       }
       g.fill();
     }
