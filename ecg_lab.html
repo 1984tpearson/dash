@@ -1487,7 +1487,13 @@
     else if (aFront > 3) ph = 'Atria activating';
     else if (vUp > 0.05 * vCount) ph = 'Ventricles recovering (T wave)';
     else ph = 'Resting';
-    if (show.labels) { g.fillStyle = '#e6ecf5'; g.font = '600 13px system-ui, sans-serif'; g.fillText(ph, 10, 20); }
+    // on a narrow heart the longest caption would run off the side, so it
+    // steps down a size or two rather than being cut
+    if (show.labels) {
+      g.fillStyle = '#e6ecf5';
+      for (const px of [13, 12, 11, 10]) { g.font = '600 ' + px + 'px system-ui, sans-serif'; if (g.measureText(ph).width <= w - 20) break; }
+      g.fillText(ph, 10, 20);
+    }
     drawGizmo(g, h);
   }
 
