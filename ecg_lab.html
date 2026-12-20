@@ -1772,7 +1772,9 @@
     if (SINUS_DRIVEN.indexOf($('rhythm').value) >= 0 && !quiet) $('rate').value = lab.makePatient(ptSpec()).rate;
   }
   function ptChanged() { showPt(); ptRate(); updateRateControl(); schedule(); }
-  $('sex').addEventListener('change', ptChanged);
+  // sex doesn't change the resting rate in the model, so leave the rate where
+  // it was set rather than snapping it back to the one for that age
+  $('sex').addEventListener('change', () => { showPt(); updateRateControl(); schedule(); });
   $('seed').addEventListener('input', ptChanged);
   $('age').addEventListener('input', ptChanged);
   $('build').addEventListener('input', () => { showPt(); schedule(); });
