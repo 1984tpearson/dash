@@ -260,7 +260,7 @@
         <h2 style="margin:0">The heart</h2>
         <div class="menus">
           <div class="menu">
-            <button id="toolsBtn" class="menubtn">Tools</button>
+            <button id="toolsBtn" class="menubtn">Manual conduction</button>
             <div id="toolsPop" class="pickpop" hidden>
               <div class="seg" id="tool">
                 <button data-t="spark">Spark</button>
@@ -360,7 +360,7 @@
         <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
         <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
         <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
-        <li><b>Tools</b>, above the heart, holds the three things you can do to it. <b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. The button shows whichever tool is in your hand, and its setting appears under the heart; tap the tool again to put it down.</li>
+        <li><b>Manual conduction</b>, above the heart, holds the three things you can do to it by hand. <b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. The button shows whichever tool is in your hand, and its setting appears under the heart; tap the tool again to put it down.</li>
         <li><b>Defib</b> only appears for the rhythms a shock treats: VF, VT, polymorphic VT and torsades. It depolarises every cell at once, so whatever was running stops, the line stays flat for about a second and a half, and then sinus rhythm starts. It also takes away pacemakers you placed. On anything else, asystole included, there is no button, because a shock would do nothing.</li>
         <li><b>Stop all activity</b> takes away your pacemakers and stops everything (asystole) until you spark it or place one. Restart rhythm, or picking a rhythm, goes back.</li>
         <li><b>Time slider:</b> takes the last complete beat, from the start of its P wave to the start of the next beat, so you can drag through one whole conduction (it pauses the heart). The arrows step a few milliseconds. Press Play to go on. In VF, asystole or straight after a shock, where there are no clear beats, it covers the last few seconds instead.</li>
@@ -728,7 +728,7 @@
   function drawPaper(tr, marks) {
     const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, gridH = rowH * 4 + 6 * mm;
     const full = !$('paperFull') || $('paperFull').checked;   // measurements and analysis
-    const hdrH = (full ? 30 : 16) * mm, footH = 6 * mm;
+    const hdrH = (full ? 30 : 17) * mm, footH = 6 * mm;
     const H = hdrH + gridH + footH;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
@@ -788,9 +788,9 @@
       for (const x of [c2, c3]) { g.beginPath(); g.moveTo(x + .5, 4 * mm); g.lineTo(x + .5, h - 3 * mm); g.stroke(); }
     }
     const head = (x, t) => { g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#8a6f6b'; g.fillText(t, x, 4.6 * mm); };
-    const row = (x, y, label, value) => {
+    const row = (x, y, label, value, gap) => {
       g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68'; g.fillText(label, x, y);
-      g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#1b1414'; g.fillText(value, x + 17 * mm, y);
+      g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#1b1414'; g.fillText(value, x + (gap || 17 * mm), y);
     };
     // who and when
     head(pad, 'RECORDING');
@@ -798,12 +798,22 @@
     const two = n => (n < 10 ? '0' : '') + n;
     const age = $('age') ? $('age').value : '';
     const who = $('seed') && $('seed').value && $('seed').value !== 'default' ? 'Person ' + $('seed').value : 'Reference heart';
-    row(pad, 8.6 * mm, 'Name', '\u2014\u2014\u2014\u2014\u2014\u2014\u2014');
-    row(pad, 12.4 * mm, 'Age / sex', age + ' / \u2014');
-    row(pad, 16.2 * mm, 'Record', who);
-    row(pad, 20 * mm, 'Taken', d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + '  ' + two(d.getHours()) + ':' + two(d.getMinutes()));
+    const taken = d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + '  ' + two(d.getHours()) + ':' + two(d.getMinutes());
+    const blank = '\u2014\u2014\u2014\u2014\u2014\u2014\u2014';
+    if (full) {
+      row(pad, 8.6 * mm, 'Name', blank);
+      row(pad, 12.4 * mm, 'Age / sex', age + ' / \u2014');
+      row(pad, 16.2 * mm, 'Record', who);
+      row(pad, 20 * mm, 'Taken', taken);
+    } else {
+      // no grid to crowd into up here, so the four run across the band
+      row(pad, 9 * mm, 'Name', blank, 11 * mm);
+      row(Math.round(W * 0.26), 9 * mm, 'Age / sex', age + ' / \u2014', 15 * mm);
+      row(Math.round(W * 0.47), 9 * mm, 'Record', who, 13 * mm);
+      row(Math.round(W * 0.70), 9 * mm, 'Taken', taken, 11 * mm);
+    }
     g.font = '10px system-ui, sans-serif'; g.fillStyle = '#9a1f2e';
-    g.fillText('Simulated recording, not from a patient', pad, full ? 25.5 * mm : 13.5 * mm);
+    g.fillText('Simulated recording, not from a patient', pad, full ? 25.5 * mm : 13.6 * mm);
     if (!full) return;
     // what was measured
     const x2 = c2 + pad;
@@ -1454,7 +1464,7 @@
     tool = t || null;
     document.querySelectorAll('#tool button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     $('pacerOpt').hidden = t !== 'pacer'; $('paintOpt').hidden = t !== 'paint';
-    $('toolsBtn').textContent = t ? TOOL_NAME[t] : 'Tools';
+    $('toolsBtn').textContent = t ? TOOL_NAME[t] : 'Manual conduction';
     $('toolsBtn').classList.toggle('set', !!t);
   }
 
