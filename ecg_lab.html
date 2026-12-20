@@ -747,7 +747,6 @@
     dig: 'DOWNSLOPING ST DEPRESSION, DIGOXIN EFFECT',
     hypoth: 'J WAVES AT THE END OF THE QRS, HYPOTHERMIA',
     wellens: 'DEEP OR BIPHASIC T WAVES IN V2 TO V4, WELLENS PATTERN',
-    wpw: 'SHORT PR WITH A DELTA WAVE, VENTRICULAR PRE-EXCITATION',
   };
   const TERRITORY = { inferior: 'INFERIOR', anterior: 'ANTERIOR', lateral: 'LATERAL', posterior: 'POSTERIOR' };
   function readOut(m, sc) {
@@ -794,7 +793,13 @@
     if (painted) lines.push('INJURY OR SCAR MARKED ON THE VENTRICLE BY HAND');
 
     // ---- whatever else was layered on
-    if (cnd && CND_READ[cnd]) {
+    if (cnd === 'wpw') {
+      // in fibrillation there is no PR to call short, so the line says only
+      // what can be seen
+      lines.push(m && m.PR !== null
+        ? 'SHORT PR WITH A DELTA WAVE, VENTRICULAR PRE-EXCITATION, PR ' + m.PR + ' MS'
+        : 'VENTRICULAR PRE-EXCITATION OVER AN ACCESSORY PATHWAY');
+    } else if (cnd && CND_READ[cnd]) {
       lines.push(CND_READ[cnd] + (cnd === 'longqt' && m && m.QTc ? ', QTc ' + m.QTc + ' MS' : ''));
     }
 
