@@ -812,7 +812,7 @@
       && m.QRS !== null && m.QRS < 110
       && m.QTc !== null && m.QTc >= 340 && m.QTc <= 450
       && m.axis !== null && m.axis >= -30 && m.axis <= 90;
-    if (inRange) { lines.push('NORMAL AXIS AND INTERVALS'); return { tag: 'NORMAL ECG', bad: false, urgent: false, lines: lines }; }
+    if (inRange) { lines.push('NORMAL AXIS AND INTERVALS'); return { tag: 'NORMAL SINUS RHYTHM', bad: false, urgent: false, lines: lines }; }
     const measured = m && m.PR !== null && m.QRS !== null && m.QTc !== null && m.axis !== null;
     if (!measured) lines.push('SOME INTERVALS COULD NOT BE MEASURED');
     return { tag: measured ? 'OTHERWISE NORMAL ECG' : 'ANALYSIS INCOMPLETE', bad: true, urgent: false, lines: lines };
