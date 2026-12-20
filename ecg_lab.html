@@ -64,6 +64,9 @@
   @media (min-width: 1000px) { .grid2 { grid-template-columns: 1fr 1fr; } }
   canvas { display:block; width:100%; touch-action: none; }
   #heart { aspect-ratio: 1 / 1; border-radius: 8px; background: radial-gradient(circle at 50% 45%, #16223a, #0a0f1b 70%); }
+  /* stacked, the heart would be as wide as the page and push the monitor off
+     the screen; it stays square, so it is drawn exactly as it is on a monitor */
+  @media (max-width: 999px) { #heart { max-width: 520px; margin: 0 auto; } }
   #axis { height: 260px; border-radius: 8px; background: radial-gradient(circle at 50% 50%, #16223a, #0a0f1b 75%); }
   .axisread { display:flex; justify-content:space-between; gap:8px; margin-top:8px; font-size:13px; color:var(--muted); }
   .axisread b { color: var(--text, #e8eef7); font-variant-numeric: tabular-nums; }
