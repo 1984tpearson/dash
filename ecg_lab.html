@@ -546,6 +546,8 @@
   let csSegs = null;
   // what the heart picture draws (display only, never changes the heart)
   const show = { front: true, repol: true, vec: false, loop: false, cs: true, cslab: false, scar: true, inj: true, pacer: true, ves: true, labels: true, shell: false };
+  // a phone, where the page stacks and everything is packed down to rows
+  const smallQ = window.matchMedia('(max-width: 700px)');
   // which parts of the ECG the monitor draws
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
@@ -1146,7 +1148,7 @@
   function stripLayout() {
     const sel = $('stripLead').value, w = strip.w, h = strip.h, cells = [];
     if (sel !== 'ALL') cells.push({ x0: 0, y0: 0, w, h, lead: sel, label: null, mid: h * 0.58, pmv: h * 0.3, lo: -2.5, hi: 2.5 });
-    else if (w < 520) {
+    else if (smallQ.matches) {
       // a phone: twelve rows down the screen, each the full width. Two
       // columns here leaves a lead about 180 px for 2.5 seconds, too narrow
       // to read a complex in.
@@ -2206,7 +2208,6 @@
   // On a phone the speed selector moves down to sit with the chips, so the
   // time row keeps the whole width for the slider, the play button and the
   // two step arrows, all big enough to hit with a thumb.
-  const smallQ = window.matchMedia('(max-width: 700px)');
   function placeSpeed() {
     const sel = $('speedSel'), q = $('quick'), bar = $('hbar');
     if (smallQ.matches) { if (sel.parentElement !== q) q.insertBefore(sel, q.firstChild); }
