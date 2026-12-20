@@ -152,6 +152,7 @@
   .show .showlbl { font-size:12.5px; color:var(--muted); margin-right:2px; }
   .show button { width:auto; padding:4px 9px; font-size:12.5px; border-radius:14px; opacity:.5; }
   .show button.on { opacity:1; background:#1d3557; border-color:var(--accent); }
+  .show button.sep { margin-left:10px; }
 </style>
 </head>
 <body>
@@ -355,6 +356,7 @@
           <button data-k="v" class="on">Ventricular</button>
           <button data-k="dep" class="on">Depolarisation</button>
           <button data-k="rep" class="on">Repolarisation</button>
+          <button data-k="noise" class="on sep">Baseline noise</button>
         </div>
         <div class="load" id="load"></div>
       </div>
@@ -385,6 +387,7 @@
       <ul><li>Runs in step with the heart. All 12 leads shows every lead live, limb leads left and chest leads right, 2.5 seconds across.</li>
         <li><b>Camera lead</b> uses the way you are looking at the heart as the lead, positive end toward you. Turn the heart and the trace changes.</li>
         <li><b>Paced beats</b> get a dashed vertical line at each spike, drawn over the trace on the monitor and the 12-lead the way a monitor with pace-pulse detection marks them. The line is the monitor's mark, not part of the ECG: the spike itself is the one from the lead tip in the heart.</li>
+        <li><b>Baseline noise</b> puts a recording's own noise under the trace, on the monitor and the 12-lead: the amplifier, muscle under the electrodes and the chest rising and falling. It is made at the nine electrodes and run through the same lead formulas as the rest, so the leads still agree with each other, and the heart itself is untouched. Nothing is measured from it: every number and every statement in the band on the paper comes from the clean trace. It starts on, which is why asystole wavers instead of ruling a dead straight line. Turn it off for a trace with nothing on it at all. Movement artefact, the kind that swamps a trace, is a separate thing and is not here yet.</li>
         <li><b>ECG shows</b> changes only the monitor, not the heart or the 12-lead. Atrial and Ventricular split the trace into each one's share, so you can see flutter waves under the QRS or P waves marching through complete heart block. Depolarisation and Repolarisation separate the QRS from the T wave (in VF and AF the muscle is depolarising the whole time).</li>
       </ul>
       <h3>The heart axis</h3>
@@ -394,7 +397,7 @@
       </ul>
       <h3>The 12-lead</h3>
       <ul><li>Open it with <b>Capture 12-lead</b>. It is a 10 second recording from the same heart, as it is set at that moment. Scroll sideways to see the right-hand columns. <b>Save as image</b> puts a PNG on your device, and <b>Print</b> prints the paper on its own, nothing else on the page.</li>
-      <li>The paper is laid out the way a machine prints one: a band across the top with who the recording is of, what was measured and what those measurements come to, then the four columns of three with a rhythm strip under them, at 25 mm/s and 10 mm/mV. Turning off <b>Print the measurements and the analysis</b> leaves the band with the recording details only, so you can hand it to someone as a question. Every number on it is measured from this recording, and the analysis reads only the rate, the intervals and the axis: it says nothing about ST segments or T waves, so it will not call an infarct. It is marked unconfirmed, as a real machine's reading is.</li>
+      <li>The paper is laid out the way a machine prints one: a band across the top with who the recording is of, what was measured and what those measurements come to, then the four columns of three with a rhythm strip under them, at 25 mm/s and 10 mm/mV. Turning off <b>Print the measurements and the analysis</b> leaves the band with the recording details only, so you can hand it to someone as a question. Every number on it is measured from this recording. The statements beside them come from the heart that was set up rather than from reading the trace back, so they are always right about what is running, which a real machine's reading is not.</li>
       <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
     </ul>
     </details>
@@ -427,7 +430,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=34"></script>
+<script src="ecg_lab_model.js?v=35"></script>
 <script>
 (function () {
   'use strict';
@@ -842,6 +845,51 @@
   }
 
   // ---------- 12-lead paper
+  // ---------- baseline noise
+  // No real recording sits on a dead flat line. There is the amplifier's own
+  // noise, muscle under the electrodes, and the chest rising and falling. All
+  // of it comes from the electrodes and the wires, not from the heart, so it
+  // is made here at the nine electrodes and then run through the same lead
+  // formulas the model uses: I = LA - RA and so on. Nothing about the heart
+  // changes, every lead stays consistent with the others, and the
+  // measurements and the reading are taken from the clean trace.
+  let noiseOn = true;
+  const NZ_MV = 0.020;            // how far one electrode wanders, in mV
+  const nzE = new Float32Array(10);
+  // a repeatable number in -1..1 from a place on a grid
+  function nzHash(a, b) {
+    let h = Math.imul(a + 7, 374761393) ^ Math.imul(b, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return (h >>> 0) / 2147483648 - 1;
+  }
+  // what each electrode is picking up at time t, beyond the heart
+  function nzAt(t) {
+    for (let e = 0; e < 10; e++) {
+      // The fuzz is smoothed across 6 ms, so it reads as a trembling line
+      // rather than a row of spikes, and it comes out the same wherever the
+      // trace is drawn from: the monitor sweeping, the monitor redrawn after
+      // a look back, and the paper all agree.
+      const u = t / 6, i = Math.floor(u), f = u - i, sm = f * f * (3 - 2 * f);
+      const a = nzHash(e, i), b = nzHash(e, i + 1);
+      // and a slow wander under it, about the rate of breathing. Kept small
+      // on purpose: a drifting baseline would shift the ST segment.
+      const w = Math.sin(t / 3400 + e * 2.1) * 0.6 + Math.sin(t / 8700 + e * 1.3) * 0.4;
+      nzE[e] = NZ_MV * ((a + (b - a) * sm) * 0.72 + w * 0.28);
+    }
+    return nzE;
+  }
+  // the noise each lead ends up with, added to a set of lead voltages
+  function nzAdd(t, out) {
+    const n = nzAt(t), RA = n[0], LA = n[1], LL = n[2], w = (n[0] + n[1] + n[2]) / 3;
+    out.I += LA - RA; out.II += LL - RA; out.III += LL - LA;
+    out.aVR += RA - (LA + LL) / 2; out.aVL += LA - (RA + LL) / 2; out.aVF += LL - (RA + LA) / 2;
+    out.V1 += n[3] - w; out.V2 += n[4] - w; out.V3 += n[5] - w;
+    out.V4 += n[6] - w; out.V5 += n[7] - w; out.V6 += n[8] - w;
+    return out;
+  }
+  // the camera lead is not one of the nine, so it gets its own
+  const nzCam = t => nzAt(t)[9] * 1.4;
+
   function drawPaper(tr, marks) {
     const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, gridH = rowH * 4 + 6 * mm;
     const full = !$('paperFull') || $('paperFull').checked;   // measurements and analysis
@@ -859,13 +907,28 @@
     for (let y = 0; y <= gridH; y += mm) { g.strokeStyle = y % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = y % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
     g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#111';
     if (!tr) { g.fillStyle = '#666'; g.fillText('Recording 10 seconds\u2026', 12 * mm, 14 * mm); g.restore(); return; }
+    // the same baseline noise the monitor shows, worked out once for the whole
+    // sheet. The arrays it is added to stay clean, so every number in the band
+    // above is still measured from the heart's own trace.
+    let nz = null;
+    if (noiseOn) {
+      nz = {}; for (const l of LEADS) nz[l] = new Float32Array(PAPER_MS >> 1);
+      for (let t = 0, k = 0; t < PAPER_MS; t += 2, k++) {
+        const n = nzAt(t), RA = n[0], LA = n[1], LL = n[2], w = (n[0] + n[1] + n[2]) / 3;
+        nz.I[k] = LA - RA; nz.II[k] = LL - RA; nz.III[k] = LL - LA;
+        nz.aVR[k] = RA - (LA + LL) / 2; nz.aVL[k] = LA - (RA + LL) / 2; nz.aVF[k] = LL - (RA + LA) / 2;
+        nz.V1[k] = n[3] - w; nz.V2[k] = n[4] - w; nz.V3[k] = n[5] - w;
+        nz.V4[k] = n[6] - w; nz.V5[k] = n[7] - w; nz.V6[k] = n[8] - w;
+      }
+    }
+    const val = (l, t) => tr[l][t] + (nz ? nz[l][t >> 1] : 0);
     const cols = [['I', 'II', 'III'], ['aVR', 'aVL', 'aVF'], ['V1', 'V2', 'V3'], ['V4', 'V5', 'V6']];
     g.strokeStyle = '#111'; g.lineWidth = 1.1; g.lineJoin = 'round';
     const pxPerMs = 25 * mm / 1000, pxPerMv = 10 * mm;
     const clamp = v => Math.max(-2.4, Math.min(2.4, v));
     const plot = (lead, t0, t1, x0, yMid) => {
       g.beginPath();
-      for (let t = t0; t < t1; t += 2) { const x = x0 + (t - t0) * pxPerMs, y = yMid - clamp(tr[lead][t]) * pxPerMv; t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+      for (let t = t0; t < t1; t += 2) { const x = x0 + (t - t0) * pxPerMs, y = yMid - clamp(val(lead, t)) * pxPerMv; t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); }
       g.stroke();
     };
     // the dashed line a monitor with pace-pulse detection puts over a spike
@@ -888,7 +951,7 @@
     const yR = rowH * 3 + rowH * 0.6;
     g.fillText('II', 8 * mm + 2, yR - 9 * mm);
     g.beginPath();
-    for (let t = 0; t < PAPER_MS * 0.96; t += 2) { const x = 8 * mm + t * pxPerMs * 0.96, y = yR - clamp(tr.II[t]) * pxPerMv; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    for (let t = 0; t < PAPER_MS * 0.96; t += 2) { const x = 8 * mm + t * pxPerMs * 0.96, y = yR - clamp(val('II', t)) * pxPerMv; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
     (marks || []).forEach(u => { if (u < PAPER_MS * 0.96) pace(8 * mm + u * pxPerMs * 0.96, yR, rowH * 0.42); });
     g.restore();
@@ -1024,8 +1087,9 @@
   // every lead the strip needs at time t, worked out once (only the parts of
   // the ECG chosen under the monitor)
   function stripVals(t) {
-    if ($('stripLead').value === 'CAM') tmp.CAM = leadVal(t, 'CAM');
-    else if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgSel);
+    if ($('stripLead').value === 'CAM') { tmp.CAM = leadVal(t, 'CAM') + (noiseOn ? nzCam(t) : 0); return tmp; }
+    if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgSel);
+    if (noiseOn) nzAdd(t, tmp);
     return tmp;
   }
   const yOf = (c, mv) => c.mid - Math.max(c.lo, Math.min(c.hi, mv)) * c.pmv;
@@ -1980,7 +2044,14 @@
   document.querySelectorAll('#show button, #quick button').forEach(b =>
     b.addEventListener('click', () => setShow(b.dataset.k, !show[b.dataset.k])));
   document.querySelectorAll('#ecgShow button').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.k; ecgSel[k] = ecgSel[k] ? 0 : 1; b.classList.toggle('on', !!ecgSel[k]);
+    const k = b.dataset.k;
+    if (k === 'noise') {
+      noiseOn = !noiseOn; b.classList.toggle('on', noiseOn);
+      if (speed === 0) drawStripStatic(); else resetStrip();
+      if (lastPaper) drawPaper(lastPaper.leads, lastPaper.marks);
+      return;
+    }
+    ecgSel[k] = ecgSel[k] ? 0 : 1; b.classList.toggle('on', !!ecgSel[k]);
     if (speed === 0) drawStripStatic(); else resetStrip();
   }));
   // Tools and Layers: one open at a time, closed by a tap outside or Escape
