@@ -90,7 +90,9 @@
   .stripbar { display:flex; justify-content: space-between; align-items:center; gap:8px; margin-bottom:6px; }
   .stripbar select { width:auto; padding:5px 8px; }
   [hidden] { display: none !important; }
-  .paperbtns { margin-top:12px; }
+  .paperbtns { margin-top:10px; }
+  .tick { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; color:var(--muted); }
+  .tick input { width:auto; accent-color: var(--accent); }
   .paperbtns button { width:auto; flex:1; }
   /* printing: the paper and nothing else */
   @media print {
@@ -243,6 +245,7 @@
     <h2>12-lead (25 mm/s, 10 mm/mV)</h2>
     <div class="paperwrap"><canvas id="paper"></canvas></div>
     <p class="hint">A 10 second recording from the heart as it is set now. Scroll sideways to see the rest.</p>
+    <label class="tick"><input type="checkbox" id="paperFull" checked> Print the measurements and the analysis (turn off to set it as a question)</label>
     <div class="row paperbtns">
       <button id="savePaper">Save as image</button>
       <button id="printPaper">Print</button>
@@ -379,6 +382,7 @@
       </ul>
       <h3>The 12-lead</h3>
       <ul><li>Open it with <b>Capture 12-lead</b>. It is a 10 second recording from the same heart, as it is set at that moment. Scroll sideways to see the right-hand columns. <b>Save as image</b> puts a PNG on your device, and <b>Print</b> prints the paper on its own, nothing else on the page.</li>
+      <li>The paper is laid out the way a machine prints one: a band across the top with who the recording is of, what was measured and what those measurements come to, then the four columns of three with a rhythm strip under them, at 25 mm/s and 10 mm/mV. Turning off <b>Print the measurements and the analysis</b> leaves the band with the recording details only, so you can hand it to someone as a question. Every number on it is measured from this recording, and the analysis reads only the rate, the intervals and the axis: it says nothing about ST segments or T waves, so it will not call an infarct. It is marked unconfirmed, as a real machine's reading is.</li>
       <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
     </ul>
     </details>
@@ -411,7 +415,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=31"></script>
+<script src="ecg_lab_model.js?v=32"></script>
 <script>
 (function () {
   'use strict';
@@ -457,6 +461,7 @@
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
   let measAxis = null, measQT = null, fMax = 1, snap = null;
+  let lastMeas = null, lastPaper = null;
   const trail = [];
   const tmp = {};
   // time slider, camera lead, and what a tap on the heart does
@@ -643,6 +648,7 @@
   function recordPaper(sc) {
     const job = ++paperJob;
     $('meas').innerHTML = '<div><span>Measuring</span><b>…</b></div>';
+    lastMeas = null; lastPaper = null;
     drawPaper(null);
     const E = lab.engine(sc), leads = {};
     LEADS.forEach(l => { leads[l] = new Float32Array(PAPER_MS); });
@@ -669,6 +675,7 @@
       const rec = { E, leads };
       showMeasures(lab.measure(rec, PAPER_WARM, PAPER_MS), sc);
       const marks = (E.paceLog || []).filter(u => u >= PAPER_WARM && u < PAPER_WARM + PAPER_MS).map(u => u - PAPER_WARM);
+      lastPaper = { leads: leads, marks: marks };
       drawPaper(leads, marks);
     };
     setTimeout(slice, 0);
@@ -682,22 +689,59 @@
     else items.push(['Ventricular rate', m.vRate ? m.vRate + '/min' : 'none']);
     const showA = m.aRate && (Math.abs(m.aRate - m.vRate) > 4 || ['af', 'aflut', 'chb', 'vt', 'wenck', 'mobitz2'].indexOf(sc.rhythm) >= 0);
     items.push(['Atrial rate', (sc.rhythm === 'af' || sc.vfAtria === 'af') ? 'chaotic' : (showA ? m.aRate + '/min' : (m.aRate ? m.aRate + '/min' : 'none'))]);
-    measAxis = m.axis; measQT = m.QT || null;
+    measAxis = m.axis; measQT = m.QT || null; lastMeas = m;
     items.push(['PR', ms(m.PR)], ['QRS', ms(m.QRS)], ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '—'], ['Axis', m.axis === null ? '—' : (m.axis > 0 ? '+' : '') + m.axis + '°']);
     $('meas').innerHTML = items.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('');
   }
 
+  // ---------- what the measurements add up to
+  // Only rate, intervals and axis are read, so the printout says so rather
+  // than calling an ECG normal it has not looked at properly.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const signed = v => (v > 0 ? '+' : '') + v + '\u00b0';
+  function readOut(m) {
+    if (!m) return { bad: false, lines: ['Measuring'] };
+    if (m.chaotic) return { bad: true, lines: ['No organised ventricular activity'] };
+    if (!m.vRate) return { bad: true, lines: ['No ventricular activity in this recording'] };
+    const first = (m.regular ? 'Regular' : 'Irregular') + ' ventricular rhythm at ' + m.vRate + '/min'
+      + (m.vRate > 100 ? ', fast' : m.vRate < 60 ? ', slow' : '');
+    const flags = [];
+    if (m.PR === null) flags.push('No P wave tied to the QRS');
+    else if (m.aRate && m.aRate > m.vRate * 1.3) flags.push('Atria faster than ventricles, ' + m.aRate + '/min');
+    if (m.PR !== null && m.PR > 200) flags.push('Long PR at ' + m.PR + ' ms');
+    if (m.PR !== null && m.PR < 120) flags.push('Short PR at ' + m.PR + ' ms');
+    if (m.QRS !== null && m.QRS >= 120) flags.push('Wide QRS at ' + m.QRS + ' ms');
+    if (m.QTc !== null && m.QTc > 460) flags.push('Long QTc at ' + m.QTc + ' ms');
+    if (m.QTc !== null && m.QTc < 340) flags.push('Short QTc at ' + m.QTc + ' ms');
+    if (m.axis !== null) {
+      if (m.axis <= -90 || m.axis >= 180) flags.push('Extreme axis, ' + signed(m.axis));
+      else if (m.axis < -30) flags.push('Left axis, ' + signed(m.axis));
+      else if (m.axis > 90) flags.push('Right axis, ' + signed(m.axis));
+    }
+    const bad = flags.length > 0 || !m.regular || m.vRate > 100 || m.vRate < 60;
+    const lines = [first].concat(flags);
+    if (!bad) lines.push('Nothing out of range in rate, intervals or axis');
+    return { bad: bad, lines: lines };
+  }
+
   // ---------- 12-lead paper
   function drawPaper(tr, marks) {
-    const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, H = rowH * 4 + 6 * mm;
+    const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, gridH = rowH * 4 + 6 * mm;
+    const full = !$('paperFull') || $('paperFull').checked;   // measurements and analysis
+    const hdrH = (full ? 30 : 16) * mm, footH = 6 * mm;
+    const H = hdrH + gridH + footH;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#fff8f6'; g.fillRect(0, 0, W, H);
-    for (let x = 0; x <= W; x += mm) { g.strokeStyle = x % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = x % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }
-    for (let y = 0; y <= H; y += mm) { g.strokeStyle = y % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = y % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+    g.fillStyle = '#fffaf8'; g.fillRect(0, 0, W, H);
+    paperHead(g, W, mm, hdrH, full);
+    paperFoot(g, W, mm, H - footH, footH);
+    g.save(); g.translate(0, hdrH);
+    g.fillStyle = '#fff8f6'; g.fillRect(0, 0, W, gridH);
+    for (let x = 0; x <= W; x += mm) { g.strokeStyle = x % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = x % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, gridH); g.stroke(); }
+    for (let y = 0; y <= gridH; y += mm) { g.strokeStyle = y % (5 * mm) === 0 ? '#f2a7a0' : '#fadbd7'; g.lineWidth = y % (5 * mm) === 0 ? 0.8 : 0.5; g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
     g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#111';
-    if (!tr) { g.fillStyle = '#666'; g.fillText('Recording 10 seconds…', 12 * mm, 14 * mm); return; }
+    if (!tr) { g.fillStyle = '#666'; g.fillText('Recording 10 seconds\u2026', 12 * mm, 14 * mm); g.restore(); return; }
     const cols = [['I', 'II', 'III'], ['aVR', 'aVL', 'aVF'], ['V1', 'V2', 'V3'], ['V4', 'V5', 'V6']];
     g.strokeStyle = '#111'; g.lineWidth = 1.1; g.lineJoin = 'round';
     const pxPerMs = 25 * mm / 1000, pxPerMv = 10 * mm;
@@ -730,6 +774,64 @@
     for (let t = 0; t < PAPER_MS * 0.96; t += 2) { const x = 8 * mm + t * pxPerMs * 0.96, y = yR - clamp(tr.II[t]) * pxPerMv; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
     (marks || []).forEach(u => { if (u < PAPER_MS * 0.96) pace(8 * mm + u * pxPerMs * 0.96, yR, rowH * 0.42); });
+    g.restore();
+  }
+
+  // The band above the paper: who it is, what was measured, and what those
+  // measurements add up to. The Lab's own layout and its own words.
+  function paperHead(g, W, mm, h, full) {
+    const m = lastMeas, pad = 3 * mm;
+    const c1 = 0, c2 = Math.round(W * 0.30), c3 = Math.round(W * 0.53);
+    g.strokeStyle = '#c9b7b4'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, h - .5); g.lineTo(W, h - .5); g.stroke();
+    if (full) {
+      for (const x of [c2, c3]) { g.beginPath(); g.moveTo(x + .5, 4 * mm); g.lineTo(x + .5, h - 3 * mm); g.stroke(); }
+    }
+    const head = (x, t) => { g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#8a6f6b'; g.fillText(t, x, 4.6 * mm); };
+    const row = (x, y, label, value) => {
+      g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68'; g.fillText(label, x, y);
+      g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#1b1414'; g.fillText(value, x + 17 * mm, y);
+    };
+    // who and when
+    head(pad, 'RECORDING');
+    const d = new Date();
+    const two = n => (n < 10 ? '0' : '') + n;
+    const age = $('age') ? $('age').value : '';
+    const who = $('seed') && $('seed').value && $('seed').value !== 'default' ? 'Person ' + $('seed').value : 'Reference heart';
+    row(pad, 8.6 * mm, 'Name', '\u2014\u2014\u2014\u2014\u2014\u2014\u2014');
+    row(pad, 12.4 * mm, 'Age / sex', age + ' / \u2014');
+    row(pad, 16.2 * mm, 'Record', who);
+    row(pad, 20 * mm, 'Taken', d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + '  ' + two(d.getHours()) + ':' + two(d.getMinutes()));
+    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#9a1f2e';
+    g.fillText('Simulated recording, not from a patient', pad, full ? 25.5 * mm : 13.5 * mm);
+    if (!full) return;
+    // what was measured
+    const x2 = c2 + pad;
+    head(x2, 'MEASURED');
+    const ms = v => (v === null || v === undefined) ? '\u2014' : v + ' ms';
+    row(x2, 8.6 * mm, 'Rate', m && m.vRate ? m.vRate + ' /min' : '\u2014');
+    row(x2, 12.4 * mm, 'PR', ms(m && m.PR));
+    row(x2, 16.2 * mm, 'QRS', ms(m && m.QRS));
+    row(x2, 20 * mm, 'QT / QTc', m && m.QT ? m.QT + ' / ' + m.QTc + ' ms' : '\u2014');
+    const ax = v => (v === null || v === undefined) ? '\u2014' : signed(v);
+    row(x2, 23.8 * mm, 'P QRS T', m ? ax(m.pAxis) + '  ' + ax(m.axis) + '  ' + ax(m.tAxis) : '\u2014');
+    // and what it adds up to
+    const x3 = c3 + pad, r = readOut(m);
+    head(x3, 'COMPUTER ANALYSIS, UNCONFIRMED');
+    g.font = '600 13px system-ui, sans-serif'; g.fillStyle = r.bad ? '#9a1f2e' : '#1b1414';
+    g.fillText(r.bad ? 'ABNORMAL' : 'WITHIN MEASURED LIMITS', x3, 9.2 * mm);
+    g.font = '11px system-ui, sans-serif'; g.fillStyle = '#1b1414';
+    r.lines.slice(0, 5).forEach((t, i) => { g.fillText('\u2022 ' + t, x3, (13 + i * 3.4) * mm); });
+    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68';
+    g.fillText('Rate, intervals and axis only. ST segments and T waves are not analysed.', x3, 28.4 * mm);
+  }
+  function paperFoot(g, W, mm, y, h) {
+    g.strokeStyle = '#c9b7b4'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke();
+    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68';
+    g.fillText('25 mm/s   10 mm/mV   baseline filter only, no mains or muscle filter', 3 * mm, y + 4 * mm);
+    const t = 'Simulated for training. Not a patient record and not for clinical use.';
+    g.fillText(t, W - 3 * mm - g.measureText(t).width, y + 4 * mm);
   }
 
   // ---------- monitor strip
@@ -1629,6 +1731,9 @@
   });
   // printing hides everything but the paper, see the print styles
   $('printPaper').addEventListener('click', () => window.print());
+  $('paperFull').addEventListener('change', () => {
+    drawPaper(lastPaper ? lastPaper.leads : null, lastPaper ? lastPaper.marks : null);
+  });
   $('paperModal').addEventListener('click', e => { if (e.target === $('paperModal')) $('paperModal').hidden = true; });
 
   const hc = $('heart');

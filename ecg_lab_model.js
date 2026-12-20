@@ -1886,7 +1886,7 @@
     const vg = groups(E.ventLog, 25), ag = groups(E.atrLog, 25);
     const inWin = g => g[0] >= warmMs && g[0] < warmMs + durMs;
     const vIn = vg.filter(inWin), aIn = ag.filter(inWin);
-    const res = { vRate: 0, aRate: 0, PR: null, QRS: null, QT: null, QTc: null, axis: null, regular: true, chaotic: false };
+    const res = { vRate: 0, aRate: 0, PR: null, QRS: null, QT: null, QTc: null, axis: null, pAxis: null, tAxis: null, regular: true, chaotic: false };
     const rateOf = gs => { if (gs.length < 2) return 0; const span = gs[gs.length - 1][0] - gs[0][0]; return Math.round(60000 * (gs.length - 1) / span); };
     res.vRate = rateOf(vIn); res.aRate = rateOf(aIn);
     // when one atrial wave runs into the next (flutter in a large atrium) the
@@ -1918,6 +1918,15 @@
     if (tEnd !== null && tEnd < lim - 5 && res.regular) { res.QT = tEnd - q0; const RRs = (rr.length ? rr.reduce((a, c) => a + c, 0) / rr.length : 1000) / 1000; res.QTc = Math.round(res.QT / Math.sqrt(RRs)); }
     let aI = 0, aF = 0; for (let t = q0; t <= Math.min(durMs - 1, q1 + 10); t++) { aI += L.I[t]; aF += L.aVF[t]; }
     res.axis = Math.round(Math.atan2(aF, aI) * 180 / Math.PI);
+    // the P and T axes the same way: the net direction of lead I and aVF over
+    // that wave. The T runs from a little after the QRS to where the QT ended.
+    const axOver = (t0, t1) => {
+      let i = 0, f = 0;
+      for (let t = Math.max(0, Math.round(t0)); t <= Math.min(durMs - 1, Math.round(t1)); t++) { i += L.I[t]; f += L.aVF[t]; }
+      return (Math.abs(i) + Math.abs(f)) < 1e-9 ? null : Math.round(Math.atan2(f, i) * 180 / Math.PI);
+    };
+    if (res.PR !== null && res.PR > 20) res.pAxis = axOver(q0 - res.PR, q0 - 10);
+    if (tEnd !== null && tEnd > q1 + 60) res.tAxis = axOver(q1 + 40, tEnd);
     res.q0 = q0; res.q1 = q1; res.tEnd = tEnd;
     return res;
   }
