@@ -166,6 +166,8 @@
   .paperread .nums { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 10px; margin-top:8px;
     padding-top:7px; border-top:1px solid var(--line); }
   .paperread .nums div { display:flex; align-items:baseline; gap:5px; }
+  /* the three axes are one long value, so they take a row to themselves */
+  .paperread .nums div:last-child { grid-column: 1 / -1; }
   .paperread .nums span { font-size:11.5px; color:var(--muted); }
   .paperread .nums b { font-size:13px; font-variant-numeric:tabular-nums; }
 
@@ -188,7 +190,8 @@
     /* as big as the height allows, so the monitor still fits under it */
     .heartwrap { width: min(38vh, 82vw); width: min(38dvh, 82vw); max-width: 100%; margin: 0 auto; }
     .menus { flex: 1 1 auto; }
-    .menubtn { flex: 1 1 auto; padding: 8px 10px; }
+    .menus > .menu { flex: 1 1 auto; }
+    .menubtn { width: 100%; padding: 9px 10px; }
     /* speed, play, the step arrows and the slider, all on one line */
     .hbar { gap: 6px; flex-wrap: nowrap; margin-top: 6px; }
     #quick #speedSel { width: auto; flex: 0 0 auto; padding: 6px 7px; font-size: 12.5px; }
@@ -208,6 +211,9 @@
     #viewMode { flex: 1 1 auto; }
     #openPaper { flex: 0 0 auto; }
     .meas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 8px; }
+    .meas span { font-size: 11px; }
+    /* nothing to scroll sideways to when the whole sheet is on the screen */
+    .paperwrap.fit + .hint { display: none; }
     #strip.all { height: 560px; }
     /* the sheet is 1000 px wide; this shows all of it at once */
     .paperwrap.fit #paper { width: 100% !important; }
