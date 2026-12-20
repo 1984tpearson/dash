@@ -1871,8 +1871,9 @@
     // with a child now and then
     $('age').value = chance(0.18) ? randInt(1, 17) : randInt(18, 88);
     $('sex').value = anyOf(['m', 'f']);
-    // build towards the middle rather than flat across the range
-    $('build').value = Math.round((randInt(-3, 3) + randInt(-3, 3)) / 2);
+    // build leaning towards the middle, but not so hard that the slider looks
+    // stuck on average every time
+    $('build').value = anyOf([-3, -2, -2, -1, -1, -1, 0, 0, 0, 1, 1, 1, 2, 2, 3]);
     ptChanged(); setupSummary();
   }
   $('randEcg').addEventListener('click', randomEcg);
