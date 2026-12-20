@@ -103,7 +103,7 @@
     main > *:not(#paperModal), .busy { display:none !important; }
     #paperModal { position:static; inset:auto; background:none; padding:0; display:block; overflow:visible; }
     #paperModal .box { background:#fff; border:0; max-width:none; padding:0; margin:0; }
-    #paperModal h2, #paperModal .hint, #paperModal .paperbtns { display:none !important; }
+    #paperModal h2, #paperModal .hint, #paperModal .paperbtns, #paperModal .tick { display:none !important; }
     #paperModal .paperwrap { overflow:visible; background:#fff; }
     /* Fit to screen is for reading it here; the printed sheet is full size */
     #paperModal .paperwrap.fit #paper { width:1000px !important; }
@@ -1109,8 +1109,6 @@
     const many = rows.length > 5, gap = many ? 2.7 : 3.2;
     g.font = (many ? '10px' : '11px') + ' system-ui, sans-serif';
     rows.slice(0, 7).forEach((t, i) => { g.fillText(t, x3, (12.6 + i * gap) * mm); });
-    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68';
-    g.fillText('Statements from the simulated heart. Numbers measured from this trace.', x3, 29 * mm);
   }
   // On a phone the band at the top of the sheet is a third of a sheet that is
   // 1000 px wide, so it is either off the side or too small to read. The same
