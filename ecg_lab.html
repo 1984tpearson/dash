@@ -461,7 +461,7 @@
   const ecgSel = { a: 1, v: 1, dep: 1, rep: 1 };
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
   let measAxis = null, measQT = null, fMax = 1, snap = null;
-  let lastMeas = null, lastPaper = null;
+  let lastMeas = null, lastPaper = null, lastSc = null;
   const trail = [];
   const tmp = {};
   // time slider, camera lead, and what a tap on the heart does
@@ -647,6 +647,7 @@
   // ---------- 12-lead recording, done in slices so the page stays responsive
   function recordPaper(sc) {
     const job = ++paperJob;
+    lastSc = sc;
     $('meas').innerHTML = '<div><span>Measuring</span><b>…</b></div>';
     lastMeas = null; lastPaper = null;
     drawPaper(null);
@@ -694,34 +695,126 @@
     $('meas').innerHTML = items.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('');
   }
 
-  // ---------- what the measurements add up to
-  // Only rate, intervals and axis are read, so the printout says so rather
-  // than calling an ECG normal it has not looked at properly.
+  // ---------- the reading printed on the paper
+  // A real machine guesses at the picture and sometimes guesses wrong. Here
+  // the statements come from the heart that was set up, so they are always
+  // right, while every number beside them is measured off the recorded trace.
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const signed = v => (v > 0 ? '+' : '') + v + '\u00b0';
-  function readOut(m) {
-    if (!m) return { bad: false, lines: ['Measuring'] };
-    if (m.chaotic) return { bad: true, lines: ['No organised ventricular activity'] };
-    if (!m.vRate) return { bad: true, lines: ['No ventricular activity in this recording'] };
-    const first = (m.regular ? 'Regular' : 'Irregular') + ' ventricular rhythm at ' + m.vRate + '/min'
-      + (m.vRate > 100 ? ', fast' : m.vRate < 60 ? ', slow' : '');
-    const flags = [];
-    if (m.PR === null) flags.push('No P wave tied to the QRS');
-    else if (m.aRate && m.aRate > m.vRate * 1.3) flags.push('Atria faster than ventricles, ' + m.aRate + '/min');
-    if (m.PR !== null && m.PR > 200) flags.push('Long PR at ' + m.PR + ' ms');
-    if (m.PR !== null && m.PR < 120) flags.push('Short PR at ' + m.PR + ' ms');
-    if (m.QRS !== null && m.QRS >= 120) flags.push('Wide QRS at ' + m.QRS + ' ms');
-    if (m.QTc !== null && m.QTc > 460) flags.push('Long QTc at ' + m.QTc + ' ms');
-    if (m.QTc !== null && m.QTc < 340) flags.push('Short QTc at ' + m.QTc + ' ms');
-    if (m.axis !== null) {
-      if (m.axis <= -90 || m.axis >= 180) flags.push('Extreme axis, ' + signed(m.axis));
-      else if (m.axis < -30) flags.push('Left axis, ' + signed(m.axis));
-      else if (m.axis > 90) flags.push('Right axis, ' + signed(m.axis));
+  const RHY_READ = {
+    nsr: 'SINUS RHYTHM', sbrady: 'SINUS BRADYCARDIA', stach: 'SINUS TACHYCARDIA',
+    sarrh: 'SINUS ARRHYTHMIA', spause: 'SINUS RHYTHM WITH SINUS PAUSE',
+    pvc: 'SINUS RHYTHM WITH VENTRICULAR ECTOPIC BEATS',
+    bigem: 'VENTRICULAR BIGEMINY', trigem: 'VENTRICULAR TRIGEMINY',
+    couplet: 'SINUS RHYTHM WITH VENTRICULAR COUPLETS',
+    ront: 'SINUS RHYTHM WITH R ON T ECTOPIC BEATS',
+    avb1: 'SINUS RHYTHM WITH FIRST DEGREE AV BLOCK',
+    wenck: 'SECOND DEGREE AV BLOCK, MOBITZ I',
+    mobitz2: 'SECOND DEGREE AV BLOCK, MOBITZ II',
+    avb2: 'SECOND DEGREE AV BLOCK, 2:1 CONDUCTION',
+    chb: 'COMPLETE AV BLOCK WITH VENTRICULAR ESCAPE',
+    junct: 'JUNCTIONAL RHYTHM', aivr: 'ACCELERATED IDIOVENTRICULAR RHYTHM',
+    svt: 'SUPRAVENTRICULAR TACHYCARDIA', aflut: 'ATRIAL FLUTTER',
+    af: 'ATRIAL FIBRILLATION', vt: 'VENTRICULAR TACHYCARDIA',
+    tdp: 'POLYMORPHIC VT, TORSADES DE POINTES', pvt: 'POLYMORPHIC VENTRICULAR TACHYCARDIA',
+    wpw: 'SINUS RHYTHM WITH VENTRICULAR PRE-EXCITATION',
+    vf: 'VENTRICULAR FIBRILLATION', agonal: 'AGONAL RHYTHM', asys: 'ASYSTOLE',
+    aai: 'ATRIAL PACED RHYTHM', vvi: 'VENTRICULAR PACED RHYTHM',
+    ddd: 'AV SEQUENTIAL PACED RHYTHM', quiet: 'NO SPONTANEOUS ACTIVITY',
+  };
+  // rhythms where the heart will stop or has stopped without treatment
+  const CRITICAL = ['vf', 'vt', 'tdp', 'pvt', 'asys', 'agonal'];
+  const CND_READ = {
+    hyperk: 'TALL PEAKED T WAVES WITH FLAT P WAVES, HYPERKALAEMIA PATTERN',
+    hypok: 'ST DEPRESSION WITH PROMINENT U WAVES, HYPOKALAEMIA PATTERN',
+    longqt: 'PROLONGED QT INTERVAL',
+    nstemi: 'ST DEPRESSION, SUBENDOCARDIAL ISCHAEMIA',
+    peri: 'WIDESPREAD ST ELEVATION WITH PR DEPRESSION, PERICARDITIS',
+    pe: 'RIGHT HEART STRAIN PATTERN, PULMONARY EMBOLISM',
+    brugada: 'COVED ST ELEVATION IN V1 TO V2, BRUGADA TYPE 1 PATTERN',
+    tca: 'WIDE QRS WITH TERMINAL R IN aVR, SODIUM CHANNEL BLOCKADE',
+    dig: 'DOWNSLOPING ST DEPRESSION, DIGOXIN EFFECT',
+    hypoth: 'J WAVES AT THE END OF THE QRS, HYPOTHERMIA',
+    wellens: 'DEEP OR BIPHASIC T WAVES IN V2 TO V4, WELLENS PATTERN',
+  };
+  const TERRITORY = { inferior: 'INFERIOR', anterior: 'ANTERIOR', lateral: 'LATERAL', posterior: 'POSTERIOR' };
+  function readOut(m, sc) {
+    const lines = [];
+    if (!sc) return { tag: 'ANALYSIS PENDING', bad: false, urgent: false, lines: ['MEASURING'] };
+    const r = sc.rhythm || 'nsr', cnd = sc.condition && sc.condition !== 'none' ? sc.condition : null;
+    const bbb = sc.conduction && sc.conduction !== 'normal' ? sc.conduction : null;
+    const inf = sc.infarct && sc.infarct !== 'none' ? sc.infarct : null;
+    const painted = !!(sc.paint && ((sc.paint.inj || []).length || (sc.paint.scar || []).length));
+    const extraPm = !!(sc.pacers && sc.pacers.length);
+    const rate = m && m.vRate ? m.vRate : null;
+    const ms = v => (v === null || v === undefined) ? null : v + ' MS';
+
+    // ---- rhythm, with the rate read off the trace
+    let head = RHY_READ[r] || 'RHYTHM NOT CLASSIFIED';
+    // the three plain sinus rhythms are named from the rate that was measured,
+    // so the word and the number on the paper always agree
+    if (['nsr', 'sbrady', 'stach'].indexOf(r) >= 0 && rate) head = rate > 100 ? 'SINUS TACHYCARDIA' : rate < 60 ? 'SINUS BRADYCARDIA' : 'SINUS RHYTHM';
+    if (r === 'af' && rate) head += rate > 100 ? ' WITH RAPID VENTRICULAR RESPONSE' : rate < 60 ? ' WITH SLOW VENTRICULAR RESPONSE' : '';
+    if (r === 'aflut' && rate && rate > 100) head += ' WITH RAPID VENTRICULAR RESPONSE';
+    lines.push(head + (rate && r !== 'asys' && r !== 'quiet' ? ', ' + rate + ' BPM' : ''));
+    if (extraPm) lines.push('ADDITIONAL FOCUS PACING THE HEART');
+
+    // ---- conduction, carrying the measured width
+    if (bbb) lines.push((bbb === 'lbbb' ? 'LEFT' : 'RIGHT') + ' BUNDLE BRANCH BLOCK'
+      + (m && m.QRS ? ', QRS ' + m.QRS + ' MS' : ''));
+    if (r === 'avb1' && m && m.PR) lines.push('PR INTERVAL ' + m.PR + ' MS');
+
+    // ---- injury and scar
+    if (inf) {
+      const terr = TERRITORY[inf] || inf.toUpperCase();
+      // a posterior infarct shows itself as depression in the front leads,
+      // because no electrode sits over the back of the heart
+      lines.push(sc.stage === 'old'
+        ? 'PATHOLOGICAL Q WAVES, OLD ' + terr + ' INFARCT'
+        : inf === 'posterior'
+          ? 'ST DEPRESSION IN V1 TO V3, ACUTE POSTERIOR INJURY'
+          : 'ST ELEVATION, ACUTE ' + terr + ' INJURY');
     }
-    const bad = flags.length > 0 || !m.regular || m.vRate > 100 || m.vRate < 60;
-    const lines = [first].concat(flags);
-    if (!bad) lines.push('Nothing out of range in rate, intervals or axis');
-    return { bad: bad, lines: lines };
+    if (painted) lines.push('INJURY OR SCAR MARKED ON THE VENTRICLE BY HAND');
+
+    // ---- whatever else was layered on
+    if (cnd && CND_READ[cnd]) {
+      lines.push(CND_READ[cnd] + (cnd === 'longqt' && m && m.QTc ? ', QTc ' + m.QTc + ' MS' : ''));
+    }
+
+    // ---- axis, which is measured rather than set
+    if (m && m.axis !== null && m.axis !== undefined) {
+      if (m.axis <= -90 || m.axis >= 180) lines.push('EXTREME AXIS DEVIATION, ' + signed(m.axis));
+      else if (m.axis < -30) lines.push('LEFT AXIS DEVIATION, ' + signed(m.axis));
+      else if (m.axis > 90) lines.push('RIGHT AXIS DEVIATION, ' + signed(m.axis));
+    }
+    // A QTc worth naming even when nothing was set up to lengthen it. Bazett's
+    // correction stretches the number at fast rates and squashes it at slow
+    // ones, so outside 50 to 100 beats the reading is left to the clinician.
+    if (m && m.QTc !== null && m.QTc !== undefined && cnd !== 'longqt' && rate && rate >= 50 && rate <= 100) {
+      if (m.QTc > 460) lines.push('PROLONGED QT INTERVAL, QTc ' + m.QTc + ' MS');
+      else if (m.QTc < 340) lines.push('SHORT QT INTERVAL, QTc ' + m.QTc + ' MS');
+    }
+
+    // ---- the summary. Nothing is called normal unless the heart was set up
+    // normal and every measurement it could take came back in range.
+    const plainRhythm = ['nsr', 'sarrh', 'sbrady', 'stach'].indexOf(r) >= 0;
+    const clean = plainRhythm && !bbb && !cnd && !inf && !painted && !extraPm;
+    const urgent = CRITICAL.indexOf(r) >= 0 || (!!inf && sc.stage !== 'old');
+    if (urgent) {
+      const tag = CRITICAL.indexOf(r) >= 0 ? '*** LIFE THREATENING RHYTHM ***' : '*** ACUTE INJURY PATTERN ***';
+      return { tag: tag, bad: true, urgent: true, lines: lines };
+    }
+    if (!clean) return { tag: 'ABNORMAL ECG', bad: true, urgent: false, lines: lines };
+    const inRange = rate && rate >= 60 && rate <= 100
+      && m.PR !== null && m.PR >= 120 && m.PR <= 200
+      && m.QRS !== null && m.QRS < 110
+      && m.QTc !== null && m.QTc >= 340 && m.QTc <= 450
+      && m.axis !== null && m.axis >= -30 && m.axis <= 90;
+    if (inRange) { lines.push('NORMAL AXIS AND INTERVALS'); return { tag: 'NORMAL ECG', bad: false, urgent: false, lines: lines }; }
+    const measured = m && m.PR !== null && m.QRS !== null && m.QTc !== null && m.axis !== null;
+    if (!measured) lines.push('SOME INTERVALS COULD NOT BE MEASURED');
+    return { tag: measured ? 'OTHERWISE NORMAL ECG' : 'ANALYSIS INCOMPLETE', bad: true, urgent: false, lines: lines };
   }
 
   // ---------- 12-lead paper
@@ -826,14 +919,30 @@
     const ax = v => (v === null || v === undefined) ? '\u2014' : signed(v);
     row(x2, 23.8 * mm, 'P QRS T', m ? ax(m.pAxis) + '  ' + ax(m.axis) + '  ' + ax(m.tAxis) : '\u2014');
     // and what it adds up to
-    const x3 = c3 + pad, r = readOut(m);
-    head(x3, 'COMPUTER ANALYSIS, UNCONFIRMED');
+    const x3 = c3 + pad, r = readOut(m, lastSc), wide = W - x3 - pad;
+    head(x3, 'INTERPRETATION');
     g.font = '600 13px system-ui, sans-serif'; g.fillStyle = r.bad ? '#9a1f2e' : '#1b1414';
-    g.fillText(r.bad ? 'ABNORMAL' : 'WITHIN MEASURED LIMITS', x3, 9.2 * mm);
-    g.font = '11px system-ui, sans-serif'; g.fillStyle = '#1b1414';
-    r.lines.slice(0, 5).forEach((t, i) => { g.fillText('\u2022 ' + t, x3, (13 + i * 3.4) * mm); });
+    g.fillText(r.tag, x3, 9.2 * mm);
+    // long statements run onto a second line rather than off the paper
+    g.font = '11px system-ui, sans-serif';
+    const rows = [];
+    for (const t of r.lines) {
+      let line = '\u2022 ' + t;
+      while (g.measureText(line).width > wide && line.indexOf(' ') > 0) {
+        let cut = line.length;
+        while (cut > 0 && g.measureText(line.slice(0, cut)).width > wide) cut = line.lastIndexOf(' ', cut - 1);
+        if (cut <= 0) break;
+        rows.push(line.slice(0, cut)); line = '\u00a0\u00a0\u00a0' + line.slice(cut + 1);
+      }
+      rows.push(line);
+    }
+    g.fillStyle = '#1b1414';
+    // close the lines up a little when there are a lot of them
+    const many = rows.length > 5, gap = many ? 2.7 : 3.2;
+    g.font = (many ? '10px' : '11px') + ' system-ui, sans-serif';
+    rows.slice(0, 7).forEach((t, i) => { g.fillText(t, x3, (12.6 + i * gap) * mm); });
     g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68';
-    g.fillText('Rate, intervals and axis only. ST segments and T waves are not analysed.', x3, 28.4 * mm);
+    g.fillText('Statements from the simulated heart. Numbers measured from this trace.', x3, 29 * mm);
   }
   function paperFoot(g, W, mm, y, h) {
     g.strokeStyle = '#c9b7b4'; g.lineWidth = 1;
