@@ -1129,17 +1129,17 @@
       const q = Math.min(11, (d * 12) | 0);
       M.bin[q][M.cnt[q]++] = t;
     }
-    g.lineJoin = 'round';
+    // all the faces of one shade go into a single path, so neighbours inside it
+    // meet with no seam and nothing draws an outline
     for (let q = 0; q < 12; q++) {
       const n = M.cnt[q]; if (!n) continue;
-      const col = SHELL_COL[q] + (0.055 + 0.075 * (q / 11)).toFixed(3) + ')';
-      g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 0.7;
+      g.fillStyle = SHELL_COL[q] + (0.11 + 0.13 * (q / 11)).toFixed(3) + ')';
       g.beginPath();
       for (let k = 0; k < n; k++) {
         const t = M.bin[q][k], a = M.idx[t * 3], b = M.idx[t * 3 + 1], c = M.idx[t * 3 + 2];
         g.moveTo(M.sx[a], M.sy[a]); g.lineTo(M.sx[b], M.sy[b]); g.lineTo(M.sx[c], M.sy[c]); g.closePath();
       }
-      g.fill(); g.stroke();   // the stroke closes the hairlines between faces
+      g.fill();
     }
   }
 
