@@ -1366,10 +1366,11 @@ const ERASE_PX=2;
 let heartLoop=null, heartLeadPos=0, heartStripPos=0;
 const heartLeadTmp={}, heartStripTmp={};
 const HEART_PXMV = SMALL_SQ_PX*10;   // ten millimetres to the millivolt, as on paper
+let heartPxMv = HEART_PXMV;
 function heartRead(pos, dtMs, out){
   const adv=dtMs*heartLoop.hz/1000;
   ECGHeart.at(heartLoop,pos,out);
-  for(const k in out){ if(k!=='_spike') out[k]*=HEART_PXMV; }
+  for(const k in out){ if(k!=='_spike'&&k!=='_next') out[k]*=heartPxMv; }
   out._spike=ECGHeart.paceBetween(heartLoop,pos,pos+adv);
   out._next=(pos+adv)%heartLoop.n;
   return out;
@@ -1389,6 +1390,22 @@ function heartStripSamples(dtMs){
 function setHeartLoop(loop){
   heartLoop = (loop && typeof ECGHeart!=='undefined') ? loop : null;
   heartLeadPos=0; heartStripPos=0;
+  // Ten millimetres to the millivolt is what paper uses, but a lead's box on
+  // a monitor is shorter than a strip of paper, so the tallest complex in the
+  // recording would run off the top of it. The gain comes down just enough
+  // for that complex to fit, the way a monitor's does, and never goes above
+  // what paper uses. Every lead moves together, so the shape is untouched.
+  heartPxMv = HEART_PXMV;
+  if(!heartLoop) return;
+  const probe={}; let peak=0;
+  for(let i=0;i<heartLoop.n;i++){
+    ECGHeart.at(heartLoop,i,probe);
+    for(let j=0;j<LEAD_LAYOUT.length;j++){
+      const v=Math.abs(probe[LEAD_LAYOUT[j]]);
+      if(v>peak) peak=v;
+    }
+  }
+  if(peak>0.05) heartPxMv=Math.min(HEART_PXMV, (LEAD_H*0.42)/peak);
 }
 
 // =====================================================================
