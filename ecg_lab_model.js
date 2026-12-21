@@ -961,6 +961,16 @@
     { name: 'right free wall', p: 0.18, side: 'r', dir: [-1, 0.05, 0.25] },
     { name: 'anteroseptal', p: 0.07, side: 'r', dir: [-0.35, 0.1, 0.95] },
   ];
+  // How far a bundle branch block has gone. The two SLOW pairs are how much
+  // slower the bundle carries the wave in the mildest quarter, from barely to
+  // nearly not at all; FAST is how quickly the ventricle conducts at the mild
+  // end of the middle band, and SICK_LO to SICK_HI how slowly it conducts
+  // across the worst fifth, the way a scarred or stretched one does. Past
+  // SLOW_HI the bundle is slower than the route across the septum, so slowing
+  // it further changes nothing.
+  const LB_SLOW_LO = 17, LB_SLOW_HI = 25;
+  const RB_SLOW_LO = 2.3, RB_SLOW_HI = 2.7;
+  const LBB_FAST = 0.70, RBB_FAST = 0.82, LBB_SICK_LO = 1.08, LBB_SICK_HI = 1.50;
   const SPIKE_MV = 1.6;      // pacing spike, tallest lead, mV
   // condition settings (multipliers on the cells' own settings; tuned on this heart)
   const HK0 = { slowV: 1.9, slowA: 1.4, ampA: 0.35, apd: 0.72, grad: 3.0, et: 1.3 };
@@ -1108,22 +1118,60 @@
     // ---- conduction disease
     const cond = sc.conduction || 'normal';
     const cutEdge = (a, b) => { for (let e = eStart[a]; e < eStart[a + 1]; e++) if (eTo[e] === b) cut[e] = 1; };
-    // Where the left bundle gives way varies from person to person, and the
-    // two kinds come out differently. A block in the trunk leaves everything
-    // below it joined up, so once the wave crosses the septum and gets back
-    // into the fibres it runs right through the left ventricle and the
-    // complex peaks tall. A block where the trunk fans out leaves the three
-    // fascicles separate, each filling its own ground, so the complex is
-    // longer and half the height. The right bundle is a single cord with
-    // nothing coming off it until the moderator band, so there is nowhere
-    // else for its block to be.
     const cutAt = (ids, k) => { const a = ids[k - 1], b = ids[k]; cutEdge(a, b); cutEdge(b, a); dead[b] = 1; };
-    if (cond === 'lbbb') {
-      const lbIds = A.conduction.cables.lb.ids;
-      const atFan = pt && pt.seed ? rnd(pt.seed, 120) < 0.4 : false;
-      cutAt(lbIds, atFan ? lbIds.length - 1 : 1);
+    // A bundle does not fail the same way in everyone, so how far it has gone
+    // is drawn from the person, and it is the only thing that varies: where
+    // along the bundle the break sits turns out not to change the trace at
+    // all (see the note by the cut below).
+    //   In the mildest quarter the bundle still carries the wave, only
+    // slowly. The fibre network is still reached, just late, so the complex
+    // is slurred rather than notched and stays under 120 ms, which is the
+    // incomplete pattern.
+    //   In the middle, a little over half, the bundle carries nothing, and
+    // what decides the width is the muscle, since the wave has to cross the
+    // septum and work through the wall. Those hearts are given slightly quick
+    // muscle at the mild end of the band, easing back to ordinary at the
+    // severe end.
+    //   In the worst fifth the muscle is slow as well, the way a scarred or
+    // stretched ventricle is, and that is where the very broad notched
+    // complexes come from. It is meant to be the rare one.
+    //   There is a step between the first band and the second, and no
+    // patient lands in it. That follows from the heart rather than from the
+    // numbers: a bundle that still conducts delivers the wave to the whole
+    // fibre network however late it is, and a bundle that does not leaves the
+    // wave to cross muscle. There is no state in between, so the width jumps.
+    // Measured on this heart: left, 98 to 119, then 134 to 160, then 169 to
+    // 181; right, 95 to 117, then 120 to 134, then 140 to 153.
+    const bbSev = (cond === 'lbbb' || cond === 'rbbb') && pt && pt.seed ? rnd(pt.seed, 121) : 0.45;
+    const BB_MILD = 0.25, BB_BAD = 0.80;
+    // The bundle is slowed against the muscle it is racing, so a person whose
+    // muscle is slow needs a slower bundle for the same picture.
+    const bbK = k => k / (pt && pt.cond ? pt.cond : 1);
+    const bbMix = (lo, hi, a, b) => lo + (hi - lo) * Math.min(1, Math.max(0, (bbSev - a) / (b - a)));
+    const slowCable = (ids, k) => ids.forEach((v, i) => { if (i) slow[v] *= k; });
+    let bbMuscle = 1;
+    if (cond === 'lbbb' || cond === 'rbbb') {
+      if (bbSev < BB_MILD) bbMuscle = 1;
+      else if (bbSev < BB_BAD) bbMuscle = bbMix(cond === 'lbbb' ? LBB_FAST : RBB_FAST, 1, BB_MILD, BB_BAD);
+      else bbMuscle = bbMix(LBB_SICK_LO, LBB_SICK_HI, BB_BAD, 1);
+      if (bbMuscle !== 1) for (let t = 0; t < N; t++) if (comp[t] === 2) slow[t] *= bbMuscle;
     }
-    if (cond === 'rbbb') { cutEdge(A.HIS, A.RB); cutEdge(A.RB, A.HIS); dead[A.RB] = 1; }
+    if (cond === 'lbbb') {
+      const CB = A.conduction.cables, lbIds = CB.lb.ids;
+      if (bbSev < BB_MILD) slowCable(lbIds, bbK(bbMix(LB_SLOW_LO, LB_SLOW_HI, 0, BB_MILD)));
+      else cutAt(lbIds, 1);
+      // Where along the bundle the break sits makes no difference to the
+      // trace: the left fibre network hangs off the end of the bundle as one
+      // connected web, so a break anywhere above it leaves the whole web dark
+      // and the wave has to come across the septum through muscle either way.
+      // Cutting at the trunk and cutting where the fascicles divide were
+      // measured as the same width to the millisecond.
+    }
+    if (cond === 'rbbb') {
+      const CB = A.conduction.cables;
+      if (bbSev < BB_MILD) { const k = bbK(bbMix(RB_SLOW_LO, RB_SLOW_HI, 0, BB_MILD)); slowCable(CB.rb.ids, k); slowCable(CB.mod.ids, k); }
+      else { cutEdge(A.HIS, A.RB); cutEdge(A.RB, A.HIS); dead[A.RB] = 1; }
+    }
     // slow pathway exists only in the dual-pathway heart (AVNRT)
     if (rhythm !== 'svt') { dead[A.SP[0]] = 1; dead[A.SP[1]] = 1; }
 
