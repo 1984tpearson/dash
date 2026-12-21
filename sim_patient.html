@@ -605,7 +605,8 @@ body.mode-avatar #monitor-col { display: none !important; }
   </div>
 </div>
 
-<script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
+<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=3"></script>
+<script src="ecg_heart.js?v=1"></script>
 <script src="https://1984tpearson.github.io/dash/pleth.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
@@ -1768,7 +1769,8 @@ async function connectSession(code) {
     if (row.solo && _qs.get('embed') !== '1') joinSelfTestDevices(code);
     document.getElementById('session-gate').style.display = 'none';
     requestMicPermissionEarly();
-    buildAvatarBase(row.scenario_id, null); // sensible defaults up front; refined below once scenario meta arrives
+    _heartScenarioId = row.scenario_id || null;   // the heart's seed, so this patient's trace is always theirs
+  buildAvatarBase(row.scenario_id, null); // sensible defaults up front; refined below once scenario meta arrives
     sbPatch(`${SIM_TABLES.sessions}?session_code=eq.${encodeURIComponent(code)}`, { patient_connected: true, updated_at: new Date().toISOString() })
       .catch(() => {}); // best-effort — control just falls back to showing the join panel if this fails
     // Best-effort only — patient_meta.skin_colour drives the avatar's skin
@@ -2169,6 +2171,65 @@ let _show12Lead = false;
 let _currentRhythmKey = null;
 let _lastHR = 90;
 
+// --- The simulated heart behind the trace --------------------------------
+// The ECG Lab's 3D heart records a short loop of this patient's own trace and
+// the monitor draws it as it stands. The recording is made here, on the
+// patient's device and on a background thread, so a mass casualty never puts
+// that work on the control screen. Until a recording arrives the engine's own
+// drawn rhythms fill the monitor, so the screen is never blank and a failure
+// costs nothing.
+let _heartLoop = null, _heartWant = '', _heartRhythm = '', _heartJob = 0, _heartScenarioId = null;
+
+function _heartSeedFrom(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 1000000000 + 1;
+}
+
+// Whose heart it is. Worked out from the scenario, so this patient's trace
+// stays theirs from one recording to the next.
+function heartPatient() {
+  const scen = scenarioMeta || {}, meta = scen.patient_meta || {};
+  const p = { seed: _heartSeedFrom(String(_heartScenarioId || sessionCode || 'dash')) };
+  const age = meta.age != null ? meta.age : (typeof SimEngine !== 'undefined' ? SimEngine.parseAgeFromScenario(scen) : null);
+  const years = parseAgeYears(age);
+  if (years) p.age = years;
+  if (patientGender === 'male' || patientGender === 'female') p.sex = patientGender.charAt(0);
+  const wm = String((scen.vitals || {}).Weight || '').match(/(\d+(?:\.\d+)?)/);
+  if (wm) p.weight = parseFloat(wm[1]);
+  return p;
+}
+
+// A recording holds one rhythm at one rate, so a fresh one is asked for when
+// the rhythm changes or the rate has moved by more than a few beats. Smaller
+// drifts are left alone: re-recording for them would run the heart constantly
+// and change nothing anyone can see.
+// A changed rhythm drops the recording at once, so a shock or an arrest shows
+// on the monitor the moment it happens, with the engine's own drawing until
+// the new recording lands a second or two later.
+function wantHeart(rhythmStr, hr) {
+  if (typeof ECGHeart === 'undefined' || !_ecgInst) return;
+  const band = Math.round((parseInt(hr) || 0) / 8);
+  const want = rhythmStr + '|' + band + '|' + JSON.stringify(heartPatient());
+  if (want === _heartWant) return;
+  if (rhythmStr !== _heartRhythm) {
+    _heartLoop = null;
+    try { _ecgInst.setHeartLoop(null); } catch (e) {}
+  }
+  _heartWant = want;
+  _heartRhythm = rhythmStr;
+  if (_heartJob) { ECGHeart.drop(_heartJob); _heartJob = 0; }
+  const spec = ECGHeart.mapRhythm(rhythmStr, parseInt(hr) || 0);
+  spec.patient = heartPatient();
+  const mine = want;
+  _heartJob = ECGHeart.request(spec, (packed, err) => {
+    _heartJob = 0;
+    if (err || !packed || mine !== _heartWant) return;
+    _heartLoop = ECGHeart.unpack(packed);
+    if (_ecgInst) _ecgInst.setHeartLoop(_heartLoop);
+  });
+}
+
 function ensureECG(hr) {
   // HR alone can't distinguish arrest rhythms (asystole/VF/PEA all show "no
   // pulse" but look completely different) or any other scripted arrhythmia
@@ -2189,8 +2250,10 @@ function ensureECG(hr) {
     _ecgBuiltBox = { w: Math.round(wrap.clientWidth), h: Math.round(availH) };
     _ecgInst = new ECGEngine(container, { mode: '12lead', theme: 'monitor', height: availH });
     _ecgInst.setRhythm(mapped.key, mapped.bpm, mapped.bbbMode);
+    if (_heartLoop) _ecgInst.setHeartLoop(_heartLoop);
     _currentRhythmKey = mapped.key;
     setLeadDisplay();
+    wantHeart(rhythmStr, hr);
     return;
   }
   if (mapped.key !== _currentRhythmKey) {
@@ -2201,6 +2264,7 @@ function ensureECG(hr) {
     _currentRhythmKey = mapped.key;
     _ecgInst.setRhythm(mapped.key, mapped.bpm, mapped.bbbMode);
   }
+  wantHeart(rhythmStr, hr);
 }
 
 function rebuildECG(hr) {
