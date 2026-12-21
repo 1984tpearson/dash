@@ -6833,8 +6833,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeECGLigh
 // patient on a background thread, and the display above draws it as it
 // stands. The engine's own drawn rhythms keep the screen filled until the
 // recording arrives, so there is never a blank box.
-let _heartPacked = null;   // this patient's recorded trace, ready to hand on
-
 function _ecgSeedFrom(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -6863,7 +6861,6 @@ function heartFor(insts, rhythmStr, hr, s) {
   spec.patient = heartPatientFor(s);
   ECGHeart.request(spec, (packed, err) => {
     if (err || !packed) return;
-    _heartPacked = packed;
     const loop = ECGHeart.unpack(packed);
     (Array.isArray(insts) ? insts : [insts]).forEach(fn => {
       try { const inst = (typeof fn === 'function') ? fn() : fn; if (inst) inst.setHeartLoop(loop); } catch (e) {}
