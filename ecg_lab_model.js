@@ -1117,6 +1117,11 @@
 
     // ---- conduction disease
     const cond = sc.conduction || 'normal';
+    // Places worth showing on the 3D heart: where conduction is broken or
+    // slowed, and where a beat starts that is not the sinus node. Picture
+    // only. Nothing here is read back into the heart or the trace.
+    const marks = [];
+    const markAt = (p, kind, text) => { if (p) marks.push({ kind, p: [p[0], p[1], p[2]], text }); };
     const cutEdge = (a, b) => { for (let e = eStart[a]; e < eStart[a + 1]; e++) if (eTo[e] === b) cut[e] = 1; };
     const cutAt = (ids, k) => { const a = ids[k - 1], b = ids[k]; cutEdge(a, b); cutEdge(b, a); dead[b] = 1; };
     // A bundle does not fail the same way in everyone, so each block comes in
@@ -1166,8 +1171,8 @@
     }
     if (bb === 'lbbb') {
       const CB = A.conduction.cables, lbIds = CB.lb.ids;
-      if (bbSev < BB_MILD) slowCable(lbIds, bbK(bbMix(LB_SLOW_LO, LB_SLOW_HI, 0, BB_MILD)));
-      else cutAt(lbIds, 1);
+      if (bbSev < BB_MILD) { slowCable(lbIds, bbK(bbMix(LB_SLOW_LO, LB_SLOW_HI, 0, BB_MILD))); markAt(CB.lb.pts[Math.floor(CB.lb.pts.length / 2)], 'slow', 'Left bundle, slowed'); }
+      else { cutAt(lbIds, 1); markAt(CB.lb.pts[1], 'break', 'Left bundle branch block'); }
       // Where along the bundle the break sits makes no difference to the
       // trace: the left fibre network hangs off the end of the bundle as one
       // connected web, so a break anywhere above it leaves the whole web dark
@@ -1177,8 +1182,8 @@
     }
     if (bb === 'rbbb') {
       const CB = A.conduction.cables;
-      if (bbSev < BB_MILD) { const k = bbK(bbMix(RB_SLOW_LO, RB_SLOW_HI, 0, BB_MILD)); slowCable(CB.rb.ids, k); slowCable(CB.mod.ids, k); }
-      else { cutEdge(A.HIS, A.RB); cutEdge(A.RB, A.HIS); dead[A.RB] = 1; }
+      if (bbSev < BB_MILD) { const k = bbK(bbMix(RB_SLOW_LO, RB_SLOW_HI, 0, BB_MILD)); slowCable(CB.rb.ids, k); slowCable(CB.mod.ids, k); markAt(CB.rb.pts[Math.floor(CB.rb.pts.length / 2)], 'slow', 'Right bundle, slowed'); }
+      else { cutEdge(A.HIS, A.RB); cutEdge(A.RB, A.HIS); dead[A.RB] = 1; markAt(CB.rb.pts[1], 'break', 'Right bundle branch block'); }
     }
     // slow pathway exists only in the dual-pathway heart (AVNRT)
     if (rhythm !== 'svt') { dead[A.SP[0]] = 1; dead[A.SP[1]] = 1; }
@@ -1195,13 +1200,14 @@
     // Most AV nodes conduct poorly backwards; an impulse coming up from the
     // ventricles only gets through to a node that has fully recovered
     let retroDI = 600;
-    if (rhythm === 'avb1' || cond === 'avb1') A.AVN.forEach(v => { avExtra[v] = 35; });   // ~100 ms longer PR
+    if (rhythm === 'avb1' || cond === 'avb1') { A.AVN.forEach(v => { avExtra[v] = 35; }); markAt(A.conduction.avPt, 'slow', 'AV node, slowed'); }   // ~100 ms longer PR
     if (rhythm === 'wenck') {
       // one diseased AV-nodal cell: slow to recover, so each impulse finds it
       // a little less recovered than the last and is slowed a little more,
       // until one arrives while it is still refractory and is blocked. Its
       // recovery time is set to suit the sinus rate chosen, so the cycle
       // shows at any rate.
+      markAt(A.conduction.avPt, 'slow', 'AV node, tiring until a beat is dropped');
       const C = 60000 / rate, v = A.AVN[1];
       avD1[v] = 200; avTau[v] = 150; avExtra[v] = 40; erpX[v] = 105;
       apdF[v] = (C - 205) / KIND[K_AVN].apd;
@@ -1211,7 +1217,8 @@
     // whose own conduction is working, so its beats and the spikes compete.
     // In torsades the ventricles are taken over by the run, so nothing from
     // the atria gets a look in: the AV node is held closed while it runs.
-    if (rhythm === 'chb' || rhythm === 'tdp' || ((rhythm === 'vvi' || rhythm === 'ddd') && fault !== 'sense')) { A.AVN.forEach(v => { dead[v] = 1; }); }
+    if (rhythm === 'chb' || rhythm === 'tdp' || ((rhythm === 'vvi' || rhythm === 'ddd') && fault !== 'sense')) { A.AVN.forEach(v => { dead[v] = 1; }); markAt(A.conduction.avPt, 'break', 'Nothing gets through the AV node'); }
+    if (rhythm === 'mobitz2') markAt(A.conduction.hisPt, 'break', 'His bundle fails every ' + mzRatio + (mzRatio === 2 ? 'nd' : mzRatio === 3 ? 'rd' : 'th') + ' beat');
     if (rhythm === 'svt') {
       // dual AV-nodal pathways: the fast one recovers slowly, the slow one quickly
       apdF[A.AVN[0]] = 1.25; apdF[A.AVN[1]] = 1.25; apdF[A.SP[0]] = 0.6; apdF[A.SP[1]] = 0.6;
@@ -1419,10 +1426,12 @@
       const jR = rhythm === 'chb' ? (escRate >= 40 ? escRate : 0) : rhythm === 'junct' ? rate : 42;
       const vR = rhythm === 'chb' && escRate < 40 ? escRate : 30;
       if (jR) addPM(A.HIS, 60000 / jR, rhythm === 'junct' ? { next: 300, reset: true } : { next: 60000 / jR, reset: true, suppress: 1.35 });
+      if (rhythm === 'junct' || (rhythm === 'chb' && jR)) markAt(A.conduction.hisPt, 'focus', 'Junctional escape, ' + Math.round(jR) + '/min');
       // ventricular escape from the end of the left posterior fascicle, where
       // it joins the Purkinje network
       const lpf = A.conduction.cables.lbPost.ids;
       addPM(lpf[lpf.length - 1], 60000 / vR, { next: 60000 / vR, reset: true, suppress: 1.35 });
+      if (rhythm === 'chb' && !jR) markAt(A.conduction.cables.lbPost.pts[A.conduction.cables.lbPost.pts.length - 1], 'focus', 'Ventricular escape, ' + Math.round(vR) + '/min');
     }
     // focal sites in the ventricles
     const focus = (score) => { let best = -1, bs = -1e9; for (let t = 0; t < N; t++) { if (comp[t] !== 2 || dead[t]) continue; const s = score(t); if (s > bs) { bs = s; best = t; } } return best; };
@@ -1431,12 +1440,14 @@
       // beat, or now and then at random
       const f = focus(t => -Math.abs(A.sN[t] - (0.55 + 0.35 * focusPick)) * 3 - Math.abs(A.tf[t] - 0.5) + (A.pos[t][0] > 1.5 ? 1 : 0) - Math.abs(A.pos[t][2] + 1.5) * 0.5);
       pms.push({ node: f, coupled: true, coupling: pvcEarly, every: pvcEvery, pair: pvcPair, pairGap: PAIR_GAP * vary(7, 0.08), count: 0, next: Infinity });
+      markAt(A.pos[f], 'focus', 'Ventricular ectopic focus');
     }
     if (rhythm === 'vt') {
       // automatic focus in the inferolateral left ventricle (170/min unless set)
       // where the focus sits decides what the VT looks like, so no two are alike
       const f = focus(t => -Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
       addPM(f, 60000 / vtRate, { next: 400 });
+      markAt(A.pos[f], 'focus', 'VT focus, ' + Math.round(vtRate) + '/min');
       // an automatic focus fires as soon as its own cells can
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
     }
@@ -1445,6 +1456,7 @@
       // focus deep in the muscle sends a broad, low complex every few seconds
       const f = focus(t => -Math.abs(A.sN[t] - 0.75) * 2 - Math.abs(A.tf[t] - 0.5) - Math.abs(A.pos[t][0] + 0.5) * 0.2);
       addPM(f, 60000 / Math.max(6, rate), { next: 500 });
+      markAt(A.pos[f], 'focus', 'Dying ventricular focus');
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
       for (let t = 0; t < N; t++) if (comp[t] === 2) { slow[t] *= 1.5; amp[t] *= 0.55; apdF[t] *= 1.1; }
     }
@@ -1471,6 +1483,7 @@
         tdpRing.push(focus(t => -len(sub(A.pos[t], aim)) - Math.abs(A.sN[t] - 0.45) * 1.5));
       }
       for (const f of tdpRing) { thr[f] = 0.15; const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+      tdpRing.forEach((f, k) => markAt(A.pos[f], 'focus', k ? '' : 'The source steps round this ring, a place a beat'));
     }
     let pvtRing = null;
     if (rhythm === 'pvt') {
@@ -1494,6 +1507,7 @@
         pvtRing.push(focus(t => -len(sub(A.pos[t], aim)) - Math.abs(A.sN[t] - 0.45) * 1.5));
       }
       for (const f of pvtRing) { thr[f] = 0.15; const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
+      pvtRing.forEach((f, k) => markAt(A.pos[f], 'focus', k ? '' : 'The circling wave breaks out somewhere on this ring'));
     }
     if (rhythm === 'aivr') {
       // a slow automatic focus in the left ventricle, a little faster than
@@ -1501,6 +1515,7 @@
       // reset it (capture and fusion beats)
       const f = focus(t => -Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
       addPM(f, 60000 / rate, { next: 500, reset: true });
+      markAt(A.pos[f], 'focus', 'Idioventricular focus, ' + Math.round(rate) + '/min');
       thr[f] = 0.15; { const L = A.faceNb[f]; for (let q = 0; q < L.length; q += 2) thr[L[q]] = 0.15; }
     }
     // implanted pacemaker leads: right atrial appendage and right ventricular
@@ -1560,7 +1575,7 @@
       // many self-sustaining wavelets on their own.
       const near = pt => { let b = -1, bd = 1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) { const d = len(sub(A.pos[t], pt)); if (d < bd) { bd = d; b = t; } } return b; };
       [LM.RSPV, LM.LIPV, LM.RIPV, LM.LAA, LM.SVC, add(LM.IVC, [0.5, 1.5, 0])]
-        .forEach((pt, k) => addPM(near(pt), 140 + 13 * k, { next: 320 + 37 * k, jitter: 70 }));
+        .forEach((pt, k) => { const v = near(pt); addPM(v, 140 + 13 * k, { next: 320 + 37 * k, jitter: 70 }); markAt(A.pos[v], 'focus', k ? '' : 'Atrial sites firing out of step'); });
     }
     if (rhythm === 'aflut') {
       // Flutter is a wave circling the tricuspid valve ring at about 300/min.
@@ -1569,6 +1584,7 @@
       // driven at the circuit's rate: the atria are then activated upward from
       // there every 200 ms, which gives the saw-tooth in the inferior leads.
       addPM(A.ctiVox, 60000 / flutRate, { next: 400 });
+      markAt(A.pos[A.ctiVox], 'focus', 'Flutter circuit leaves here, ' + Math.round(flutRate) + '/min');
     }
     // pacemakers placed by hand: reset by any wave that reaches them first,
     // as real pacemaker cells are, so the fastest one takes over
@@ -1981,6 +1997,9 @@
       rhythm, rate, advance, leadsAt, vecAt, phaseAt, leadsAtSel, vecParts, vmAt, sinceAct, dead, amp, ventLog, atrLog, refLog, paceLog, infZone, LAG, patient: pt, elec,
       // WPW: where the accessory pathway runs, for the picture
       ap: apA >= 0 ? { a: apA, v: apV, delay: AP_DELAY, site: apSite } : null,
+      // broken or slowed conduction, and where beats start that the sinus
+      // node did not: for the picture only
+      marks,
       get simT() { return simT; }, get outT() { return outT; },
     };
   }
