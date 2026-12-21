@@ -272,8 +272,12 @@
         <label for="cond">Bundle branches</label>
         <select id="cond">
           <option value="normal">Normal</option>
+          <option value="lbbb_inc">Left bundle branch block, incomplete</option>
           <option value="lbbb">Left bundle branch block</option>
+          <option value="lbbb_sick">Left bundle branch block, slow ventricle</option>
+          <option value="rbbb_inc">Right bundle branch block, incomplete</option>
           <option value="rbbb">Right bundle branch block</option>
+          <option value="rbbb_sick">Right bundle branch block, slow ventricle</option>
         </select>
       </div>
       <div>
@@ -444,7 +448,7 @@
     <details class="howto"><summary>The heart</summary>
       <ul><li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through ectopy, slow, fast and narrow, wide, arrest and paced. Bigeminy, trigeminy, couplets and R on T each sit in the list in their own right; Sinus with PVCs is the one to pick when you want to set the pattern and the coupling yourself. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
         <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
-        <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. How far a bundle branch block has gone comes from the seed, so changing the person changes it: about a quarter still conduct down the bundle, slowly, and read as incomplete; a little over half have lost the bundle with ordinary muscle around it; and about a fifth have lost it in a ventricle that conducts slowly too, which is where the very broad notched complexes come from. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
+        <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. Each bundle branch block comes in three. <b>Incomplete</b> still conducts down the bundle, only slowly, so the complex is slurred rather than notched and stays under 120 ms. The plain one has lost the bundle with ordinary muscle around it. <b>Slow ventricle</b> has lost it in a ventricle that conducts slowly too, which is where the very broad notched complexes come from. Where inside its own kind a patient lands still comes from the seed, so two people with the same block are not the same patient. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
         <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
         <li><b>Manual conduction</b>, above the heart, holds the three things you can do to it by hand. <b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. The button shows whichever tool is in your hand, and its setting appears under the heart; tap the tool again to put it down.</li>
         <li><b>Defib</b> only appears for the rhythms a shock treats: VF, VT, polymorphic VT and torsades. It depolarises every cell at once, so whatever was running stops, the line stays flat for about a second and a half, and then sinus rhythm starts. It also takes away pacemakers you placed. On anything else, asystole included, there is no button, because a shock would do nothing.</li>
@@ -505,7 +509,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=37"></script>
+<script src="ecg_lab_model.js?v=38"></script>
 <script>
 (function () {
   'use strict';
@@ -864,7 +868,7 @@
     // 120 ms the fibres are still being reached, late, which is what a machine
     // calls incomplete.
     if (bbb) lines.push((m && m.QRS && m.QRS < 120 ? 'INCOMPLETE ' : '')
-      + (bbb === 'lbbb' ? 'LEFT' : 'RIGHT') + ' BUNDLE BRANCH BLOCK'
+      + (bbb.slice(0, 4) === 'lbbb' ? 'LEFT' : 'RIGHT') + ' BUNDLE BRANCH BLOCK'
       + (m && m.QRS ? ', QRS ' + m.QRS + ' MS' : ''));
     if (r === 'avb1' && m && m.PR) lines.push('PR INTERVAL ' + m.PR + ' MS');
 
@@ -2043,7 +2047,10 @@
     let bundle = 'normal', cnd = 'none', inf = 'none';
     if (NO_LAYER.indexOf(r) < 0) {
       const paced = PACED.indexOf(r) >= 0;
-      if (!paced && chance(0.2)) bundle = anyOf(['lbbb', 'rbbb']);
+      // the three kinds turn up about as often as they used to when the
+      // severity was drawn: ordinary complete over half, then incomplete,
+      // then the slow ventricle
+      if (!paced && chance(0.2)) bundle = anyOf(['lbbb', 'rbbb']) + anyOf(['', '', '', '', '', '', '', '', '', '', '_inc', '_inc', '_inc', '_inc', '_inc', '_sick', '_sick', '_sick', '_sick']);
       if (chance(0.3)) {
         const list = Object.keys(lab.CONDITIONS).filter(k => k !== 'none' && !(paced && k === 'wpw'));
         cnd = anyOf(list);
