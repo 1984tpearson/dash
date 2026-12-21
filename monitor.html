@@ -67,6 +67,7 @@ body { background: #0a0d14; color: #e0e0e0; font-family: 'Courier New', monospac
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
+<script src="ecg_heart.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 #ecg-section {
@@ -444,6 +445,50 @@ let _ecgInst       = null;
 let _currentRhythm = null;
 let _ecgFrozen     = false;
 let _ecgSeed       = null;
+let _heartLoop     = null;   // this patient's trace, recorded off the simulated heart
+let _heartWant     = '';     // the rhythm the loop should be for
+let _heartJob      = 0;      // a recording being worked on
+
+// The same patient on both devices. The seed decides whose heart it is, and
+// both screens work it out from the same scenario, so the assessor and the
+// student monitor show one patient's trace and not two. When the assessor
+// sends a seed of its own, that one wins.
+function _seedFrom(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 1000000000 + 1;
+}
+function heartPatient() {
+  const s = scenario || {}, v = s.vitals || {};
+  const sub = (s.subtitle || '') + '';
+  const am = sub.match(/(\d+)\s*(?:yo|years?\s*old)?\s*(?:male|female|m\b|f\b)/i);
+  const sm = sub.match(/\b(male|female)\b/i) || sub.match(/\b(m|f)\b/i);
+  const wm = String(v.Weight || '').match(/(\d+(?:\.\d+)?)/);
+  const p = { seed: _ecgSeed || _seedFrom(String(s.id || sub || 'dash')) };
+  if (am) p.age = parseInt(am[1]);
+  if (sm) p.sex = /^f/i.test(sm[1]) ? 'f' : 'm';
+  if (wm) p.weight = parseFloat(wm[1]);
+  return p;
+}
+
+// Ask the simulated heart for this patient's trace. Until it comes back the
+// screen keeps the trace it already has, so there is never a gap.
+function wantHeart(rhythmStr, hr) {
+  if (typeof ECGHeart === 'undefined') return;
+  const want = rhythmStr + '|' + hr + '|' + JSON.stringify(heartPatient());
+  if (want === _heartWant) return;
+  _heartWant = want;
+  if (_heartJob) { ECGHeart.drop(_heartJob); _heartJob = 0; }
+  const spec = ECGHeart.mapRhythm(rhythmStr, hr);
+  spec.patient = heartPatient();
+  const mine = want;
+  _heartJob = ECGHeart.request(spec, (packed, err) => {
+    _heartJob = 0;
+    if (err || !packed || mine !== _heartWant) return;
+    _heartLoop = ECGHeart.unpack(packed);
+    if (_ecgInst) _ecgInst.setHeartLoop(_heartLoop);
+  });
+}
 
 function ecgFlash() {
   const el = document.getElementById('ecgCaptureFlash');
@@ -478,6 +523,7 @@ function initECG(rhythmKey, bpm, bbbMode, showGrid) {
   });
   _ecgInst.setRhythm(rhythmKey, bpm, bbbMode);
   if (_ecgSeed) _ecgInst.applySeed(_ecgSeed);
+  if (_heartLoop) _ecgInst.setHeartLoop(_heartLoop);
   setGridVisible(showGrid);
   document.getElementById('ecg-section').classList.add('visible');
 }
@@ -515,6 +561,7 @@ renderRevealed = function(revealed) {
   const hr = parseInt(vitals.HR) || 72;
   if (!rhythmStr) return;
   const mapped = ECGEngine.mapRhythm(rhythmStr, hr);
+  wantHeart(rhythmStr, hr);
   const wantLeadII = !!revealed.LeadII;
   const want12Lead = !!revealed.ECG;
   if (!wantLeadII && !want12Lead) {

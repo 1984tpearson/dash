@@ -129,6 +129,9 @@ class ECGEngine {
   triggerShockArtifact() { if (this._pub.triggerShockArtifact) this._pub.triggerShockArtifact(); }
   getMorphSeed()  { return this._pub.getMorphSeed ? this._pub.getMorphSeed() : null; }
   applySeed(seed) { if (this._pub.applySeed) this._pub.applySeed(seed); }
+  // Draw from a trace recorded off the ECG Lab's simulated heart. Pass null to
+  // go back to this file's own built-in rhythms.
+  setHeartLoop(loop) { this._heartLoop = loop || null; if (this._pub.setHeartLoop) this._pub.setHeartLoop(loop); }
   capture()       { if (this._pub.toggleCapture) this._pub.toggleCapture(); }
   resume()        { this._frozen = false; this._leadsFrozen = false; this._captureMode = false; if (this._pub.resume) this._pub.resume(); }
   toggleCapture() { if (this._pub.toggleCapture) this._pub.toggleCapture(); }
@@ -1353,6 +1356,42 @@ let lastMs=0;
 const ERASE_PX=2;
 
 // =====================================================================
+// A RECORDED TRACE FROM THE SIMULATED HEART
+// When a page hands this engine a loop recorded from the ECG Lab's heart,
+// every sample drawn comes off that loop as it stands. The shaping this file
+// does for its own built-in rhythms is skipped, and so is its noise: nothing
+// here changes what a recorded trace looks like. Only the pacing marks are
+// drawn on top, the way a monitor puts them over a pacing spike.
+// =====================================================================
+let heartLoop=null, heartLeadPos=0, heartStripPos=0;
+const heartLeadTmp={}, heartStripTmp={};
+const HEART_PXMV = SMALL_SQ_PX*10;   // ten millimetres to the millivolt, as on paper
+function heartRead(pos, dtMs, out){
+  const adv=dtMs*heartLoop.hz/1000;
+  ECGHeart.at(heartLoop,pos,out);
+  for(const k in out){ if(k!=='_spike') out[k]*=HEART_PXMV; }
+  out._spike=ECGHeart.paceBetween(heartLoop,pos,pos+adv);
+  out._next=(pos+adv)%heartLoop.n;
+  return out;
+}
+function heartLeadSamples(dtMs){
+  if(!heartLoop) return null;
+  const out=heartRead(heartLeadPos,dtMs,heartLeadTmp);
+  heartLeadPos=out._next;
+  return out;
+}
+function heartStripSamples(dtMs){
+  if(!heartLoop) return null;
+  const out=heartRead(heartStripPos,dtMs,heartStripTmp);
+  heartStripPos=out._next;
+  return out;
+}
+function setHeartLoop(loop){
+  heartLoop = (loop && typeof ECGHeart!=='undefined') ? loop : null;
+  heartLeadPos=0; heartStripPos=0;
+}
+
+// =====================================================================
 // RENDER LOOP
 // =====================================================================
 function drawSpikesOn(ctx, spikes, W, hX, erasePx, mid, fullH){
@@ -1406,15 +1445,19 @@ function draw(ts){
     for(let i=0;i<leadSteps;i++){
       if(captureMode && headX > 0 && (headX+1) % LEAD_W === 0) {
         const bbbMs=state.ms;
-        const samples=computeSamples(state,msPerLeadPx,currentBpm,currentKey);
+        const heart=heartLeadSamples(msPerLeadPx);
+        const samples=heart||computeSamples(state,msPerLeadPx,currentBpm,currentKey);
         const x=headX%LEAD_W;
-        const noiseVal=sampleNoise();
+        const noiseVal=heart?0:sampleNoise();
         LEAD_LAYOUT.forEach(n=>{
-          const bbb=applyBBB(samples[n],bbbMs,n);
-          traceData[n][x]=MID_LEAD-(bbb*patient.ampScale+noiseVal);
+          const bbb=heart?samples[n]:applyBBB(samples[n],bbbMs,n)*patient.ampScale;
+          traceData[n][x]=MID_LEAD-(bbb+noiseVal);
           spikeData[n][x]=0;
-          if(state.spikeA){spikeData[n][x]=1;}
-          if(state.spikeV){spikeData[n][x]=(spikeData[n][x]===1)?3:2;}
+          if(heart){ if(samples._spike) spikeData[n][x]=2; }
+          else {
+            if(state.spikeA){spikeData[n][x]=1;}
+            if(state.spikeV){spikeData[n][x]=(spikeData[n][x]===1)?3:2;}
+          }
           if(shockArtifactLeadRemaining>0){spikeData[n][x]=9;}
         });
         if(state.spikeA) state.spikeA=false;
@@ -1425,15 +1468,19 @@ function draw(ts){
         break;
       }
       const bbbMs=state.ms;
-      const samples=computeSamples(state,msPerLeadPx,currentBpm,currentKey);
+      const heart=heartLeadSamples(msPerLeadPx);
+      const samples=heart||computeSamples(state,msPerLeadPx,currentBpm,currentKey);
       const x=headX%LEAD_W;
-      const noiseVal=sampleNoise();
+      const noiseVal=heart?0:sampleNoise();
       LEAD_LAYOUT.forEach(n=>{
-        const bbb=applyBBB(samples[n],bbbMs,n);
-        traceData[n][x]=MID_LEAD-(bbb*patient.ampScale+noiseVal);
+        const bbb=heart?samples[n]:applyBBB(samples[n],bbbMs,n)*patient.ampScale;
+        traceData[n][x]=MID_LEAD-(bbb+noiseVal);
         spikeData[n][x]=0;
-        if(state.spikeA){ spikeData[n][x]=1; }
-        if(state.spikeV){ spikeData[n][x]=(spikeData[n][x]===1)?3:2; }
+        if(heart){ if(samples._spike) spikeData[n][x]=2; }
+        else {
+          if(state.spikeA){ spikeData[n][x]=1; }
+          if(state.spikeV){ spikeData[n][x]=(spikeData[n][x]===1)?3:2; }
+        }
         if(shockArtifactLeadRemaining>0){ spikeData[n][x]=9; }
       });
       if(state.spikeA) state.spikeA=false;
@@ -1447,28 +1494,32 @@ function draw(ts){
     for(let i=0;i<stripSteps;i++){
       if(leadsFrozen && stripHead > 0 && (stripHead+1) % STRIP_W === 0) {
         const stripBbbMs=stripState.ms;
-        const samples=computeSamplesStrip(msPerStripPx);
+        const heartS=heartStripSamples(msPerStripPx);
+        const samples=heartS||computeSamplesStrip(msPerStripPx);
         const x=stripHead%STRIP_W;
-        const stripBBB=applyBBB(samples[stripLeadName],stripBbbMs,stripLeadName);
-        traceData['strip'][x]=MID_STRIP-(stripBBB*patient.ampScale+sampleNoise()*0.5);
+        const stripBBB=heartS?samples[stripLeadName]:applyBBB(samples[stripLeadName],stripBbbMs,stripLeadName)*patient.ampScale;
+        traceData['strip'][x]=MID_STRIP-(stripBBB+(heartS?0:sampleNoise()*0.5));
         spikeData['strip'][x]=0;
         if(_self._stripHook){ try{ _self._stripHook(x, samples.II, msPerStripPx, STRIP_W); }catch(e){} }
-        if(stripState.spikeA){ spikeData['strip'][x]=1; stripState.spikeA=false; }
-        if(stripState.spikeV){ spikeData['strip'][x]=(spikeData['strip'][x]===1)?3:2; stripState.spikeV=false; }
+        if(heartS){ if(samples._spike) spikeData['strip'][x]=2; }
+        if(!heartS && stripState.spikeA){ spikeData['strip'][x]=1; stripState.spikeA=false; }
+        if(!heartS && stripState.spikeV){ spikeData['strip'][x]=(spikeData['strip'][x]===1)?3:2; stripState.spikeV=false; }
         if(shockArtifactStripRemaining>0){ spikeData['strip'][x]=9; shockArtifactStripRemaining--; }
         stripHead=(stripHead+1)%STRIP_W;
         doCapture();
         break;
       }
       const stripBbbMs=stripState.ms;
-      const samples=computeSamplesStrip(msPerStripPx);
+      const heartS=heartStripSamples(msPerStripPx);
+      const samples=heartS||computeSamplesStrip(msPerStripPx);
       const x=stripHead%STRIP_W;
-      const stripBBB=applyBBB(samples[stripLeadName],stripBbbMs,stripLeadName);
-      traceData['strip'][x]=MID_STRIP-(stripBBB*patient.ampScale+sampleNoise()*0.5);
+      const stripBBB=heartS?samples[stripLeadName]:applyBBB(samples[stripLeadName],stripBbbMs,stripLeadName)*patient.ampScale;
+      traceData['strip'][x]=MID_STRIP-(stripBBB+(heartS?0:sampleNoise()*0.5));
       spikeData['strip'][x]=0;
       if(_self._stripHook){ try{ _self._stripHook(x, samples.II, msPerStripPx, STRIP_W); }catch(e){} }
-      if(stripState.spikeA){ spikeData['strip'][x]=1; stripState.spikeA=false; }
-      if(stripState.spikeV){ spikeData['strip'][x]=(spikeData['strip'][x]===1)?3:2; stripState.spikeV=false; }
+      if(heartS){ if(samples._spike) spikeData['strip'][x]=2; }
+      if(!heartS && stripState.spikeA){ spikeData['strip'][x]=1; stripState.spikeA=false; }
+      if(!heartS && stripState.spikeV){ spikeData['strip'][x]=(spikeData['strip'][x]===1)?3:2; stripState.spikeV=false; }
       if(shockArtifactStripRemaining>0){ spikeData['strip'][x]=9; shockArtifactStripRemaining--; }
       stripHead=(stripHead+1)%STRIP_W;
     }
@@ -1859,6 +1910,7 @@ function doCapture() {
     _self._pub.setTheme     = setTheme;
     _self._pub.setBBB       = setBBB;
     _self._pub.setStripLead = setStripLead;
+    _self._pub.setHeartLoop = setHeartLoop;
     _self._pub.triggerShockArtifact = triggerShockArtifact;
     _self._pub.onSlider     = onSlider;
     _self._pub.toggleCapture = (typeof toggleCapture !== 'undefined') ? toggleCapture : null;
