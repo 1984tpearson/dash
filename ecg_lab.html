@@ -102,7 +102,7 @@
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); margin-top:8px; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:4px; }
   .meas { display:flex; flex-wrap:wrap; gap:2px 16px; background:#0e1626; border:1px solid var(--line);
-    border-radius:8px; padding:6px 10px; margin-bottom:8px; min-height:31px; }
+    border-radius:8px; padding:6px 10px; margin-top:8px; min-height:31px; }
   .meas div { display:flex; align-items:baseline; gap:6px; }
   .meas span { font-size:12px; color:var(--muted); }
   .meas b { font-size:14px; font-variant-numeric: tabular-nums; }
@@ -455,7 +455,6 @@
           <button id="openPaper" class="menubtn"><span class="lg">Capture </span>12-lead</button>
         </div>
       </div>
-      <div class="meas" id="meas"></div>
       <div id="monView">
         <canvas id="strip"></canvas>
         <div class="show" id="ecgShow">
@@ -472,6 +471,7 @@
         <canvas id="axis"></canvas>
         <div class="axisread"><span>QRS axis <b id="axisVal">&mdash;</b></span><span id="axisKind"></span></div>
       </div>
+      <div class="meas" id="meas"></div>
     </section>
   </div>
 
