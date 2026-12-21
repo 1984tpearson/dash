@@ -605,7 +605,8 @@ body.deep-loading #create-panel { visibility: hidden; }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
 <script src="sim_session_prep.js"></script>
-<script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
+<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=3"></script>
+<script src="ecg_heart.js?v=1"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
 <script src="https://1984tpearson.github.io/dash/monitor_alarms.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_config_schema.js"></script>
@@ -1973,9 +1974,10 @@ function closeDebrief() {
 // Same inputs sim_patient.html's ensureECG() uses — the scripted rhythm
 // (SimEngine.getRhythmAt) falling back to the HR-derived sinus bucket — fed
 // to the same shared ECGEngine, so it shows the same rhythm at the same rate.
-// Not a pixel copy of the student's screen: the engine varies beat morphology
-// slightly per instance and no seed is synced, which is no more than a
-// second real printout would differ by.
+// Both devices work the same patient out from the same scenario, so the
+// paper shows that patient's own heart. It is not a pixel copy of the
+// student's screen: this records its own stretch of trace, which is no more
+// than a second real printout would differ by.
 // Recorded the way the engine's own capture mode works: one full sweep (~6s
 // of trace), then frozen. Print is disabled until then so a half-drawn trace
 // can't be printed.
@@ -1985,6 +1987,50 @@ function closeDebrief() {
 // Same ~1.85:1 proportions as the engine's default (856x470, which index.html
 // uses): wave heights are fixed in pixels, so a taller build only adds empty
 // grid around them and the trace reads as flat.
+// The heart behind the printout. The patient device works the same patient
+// out from the same scenario, so the paper handed to the crew is that
+// patient's own trace and not a second reading of it. This is one recording
+// when the button is pressed, on a background thread: no heart runs on this
+// device while a scenario is going, which is what keeps a mass casualty off
+// the control screen.
+function _ecg12SeedFrom(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 1000000000 + 1;
+}
+// Age and gender are read exactly the way the patient device reads them,
+// including the fall back to sniffing the title and subtitle for scenarios
+// written before patient_meta carried a gender. If the two devices read them
+// differently they would build two different hearts for one patient.
+function _ecg12Years(age) {
+  if (age == null) return null;
+  if (typeof age === 'string') {
+    if (/newborn/i.test(age)) return 0;
+    const m = age.match(/(\d+(?:\.\d+)?)\s*month/i);
+    if (m) return parseFloat(m[1]) / 12;
+    const n = parseFloat(age);
+    return Number.isFinite(n) ? n : null;
+  }
+  return Number.isFinite(age) ? age : null;
+}
+function ecg12Patient(s) {
+  s = s || {};
+  const meta = s.patient_meta || {};
+  const p = { seed: _ecg12SeedFrom(String(s.id || 'dash')) };
+  const age = meta.age != null ? meta.age : (typeof SimEngine !== 'undefined' ? SimEngine.parseAgeFromScenario(s) : null);
+  const years = _ecg12Years(age);
+  if (years) p.age = years;
+  let g = String(meta.gender || '').toLowerCase();
+  if (g !== 'male' && g !== 'female') {
+    const text = (s.title || '') + ' ' + (s.subtitle || '');
+    g = /\bfemale\b/i.test(text) ? 'female' : /\bmale\b/i.test(text) ? 'male' : '';
+  }
+  if (g === 'male' || g === 'female') p.sex = g.charAt(0);
+  const wm = String((s.vitals || {}).Weight || '').match(/(\d+(?:\.\d+)?)/);
+  if (wm) p.weight = parseFloat(wm[1]);
+  return p;
+}
+
 const ECG12_BUILD_W = 1200;
 const ECG12_BUILD_H = 650;
 let _ecg12Inst = null;
@@ -2061,8 +2107,27 @@ function show12LeadPrint() {
     }
   });
   inst.setRhythm(mapped.key, mapped.bpm, mapped.bbbMode);
-  inst.capture();
   _ecg12Inst = inst;
+
+  // The sweep is recorded once and then frozen, so the heart's trace has to
+  // be in hand before it starts: half a page of one trace and half of
+  // another would be no use to anybody. If the recording can't be made, the
+  // engine's own drawing is printed instead, as it was before.
+  const startCapture = () => { if (_ecg12Inst === inst) inst.capture(); };
+  if (typeof ECGHeart === 'undefined') { startCapture(); return; }
+  const st0 = document.getElementById('ecg12-status');
+  if (st0) st0.textContent = 'Running this patient\u2019s heart\u2026';
+  const spec = ECGHeart.mapRhythm(rhythmStr, hr);
+  spec.patient = ecg12Patient(s);
+  ECGHeart.request(spec, (packed, err) => {
+    if (_ecg12Inst !== inst) return;
+    if (!err && packed) {
+      try { inst.setHeartLoop(ECGHeart.unpack(packed)); } catch (e) {}
+    }
+    const st = document.getElementById('ecg12-status');
+    if (st) st.textContent = 'Recording 12-lead\u2026';
+    startCapture();
+  });
 }
 
 // --- Printable patient summary ---------------------------------------------
