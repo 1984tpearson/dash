@@ -1112,7 +1112,8 @@ body.student-mode [onclick^="goToGenerator"] { display: none !important; }
 <script src="cpg_pack_loader.js"></script>
 <script src="pack_overlay.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
-<script src="https://1984tpearson.github.io/dash/ecg_engine.js"></script>
+<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=3"></script>
+<script src="ecg_heart.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script src="dev_notice.js"></script>
@@ -3494,7 +3495,7 @@ function loadScenario(id) {
         const w = le.getBoundingClientRect().width || le.clientWidth || 700;
         le.style.width = Math.floor(w)+'px';
         const mapped = ECGEngine.mapRhythm(rhythm, hr);
-        try { const _ecgInst = new ECGEngine(le,{mode:'12lead',theme:'paper'}); _ecgInst.setRhythm(mapped.key,mapped.bpm,mapped.bbbMode); } catch(e2){console.warn('12-lead ECG:',e2);}
+        try { const _ecgInst = new ECGEngine(le,{mode:'12lead',theme:'paper'}); _ecgInst.setRhythm(mapped.key,mapped.bpm,mapped.bbbMode); heartFor(_ecgInst, rhythm, hr, s); } catch(e2){console.warn('12-lead ECG:',e2);}
       });
       // Card is final at this point — safe to arm the fly animation now
       armDispatchFlyAnimation();
@@ -6827,6 +6828,49 @@ async function openCreatorAvatarLightbox(creatorUuid) {
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeECGLightbox(); });
 
+// ── The simulated heart behind the ECG ───────────────────────────────
+// The trace comes from the ECG Lab's 3D heart: it is recorded once for this
+// patient on a background thread, and the display above draws it as it
+// stands. The engine's own drawn rhythms keep the screen filled until the
+// recording arrives, so there is never a blank box.
+let _heartPacked = null;   // this patient's recorded trace, ready to hand on
+
+function _ecgSeedFrom(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 1000000000 + 1;
+}
+
+// Whose heart it is. The student monitor works this out the same way from the
+// same scenario, so both screens show one patient and not two.
+function heartPatientFor(s) {
+  s = s || currentScenario || {};
+  const v = s.vitals || {}, sub = (s.subtitle || '') + '';
+  const p = { seed: _ecgSeedFrom(String(s.id || sub || 'dash')) };
+  const age = parseAgeFromSubtitle(sub);
+  if (age) p.age = age;
+  const sm = sub.match(/\b(male|female)\b/i) || sub.match(/\b(m|f)\b/i);
+  if (sm) p.sex = /^f/i.test(sm[1]) ? 'f' : 'm';
+  const wm = String(v.Weight || '').match(/(\d+(?:\.\d+)?)/);
+  if (wm) p.weight = parseFloat(wm[1]);
+  return p;
+}
+
+// Ask the heart for this patient's trace and give it to the displays listed.
+function heartFor(insts, rhythmStr, hr, s) {
+  if (typeof ECGHeart === 'undefined' || !rhythmStr) return;
+  const spec = ECGHeart.mapRhythm(rhythmStr, parseInt(hr) || 0);
+  spec.patient = heartPatientFor(s);
+  ECGHeart.request(spec, (packed, err) => {
+    if (err || !packed) return;
+    _heartPacked = packed;
+    const loop = ECGHeart.unpack(packed);
+    (Array.isArray(insts) ? insts : [insts]).forEach(fn => {
+      try { const inst = (typeof fn === 'function') ? fn() : fn; if (inst) inst.setHeartLoop(loop); } catch (e) {}
+    });
+  });
+}
+
 // ── Live ECG Engine (assessor side) ──────────────────────────────────
 let _assessorStrip = null;
 let _assessorLead  = null;
@@ -6859,6 +6903,10 @@ function initAssessorECG(rhythmStr, hr) {
 
   }
 
+  // The same recording drives both, so the strip and the twelve lead show
+  // one patient's heart and not two readings of it.
+  heartFor([() => _assessorStrip, () => _assessorLead], rhythmStr, hr);
+
   // Show real ECG link
   const ecgImg = getECGImage(rhythmStr);
   const linkEl = document.getElementById('ecg-real-link');
@@ -6885,7 +6933,7 @@ function reInitECGAfterRender(scenarioId, rhythm) {
       const w = le.getBoundingClientRect().width || le.clientWidth || 700;
       le.style.width = Math.floor(w) + 'px';
       const mapped = ECGEngine.mapRhythm(r, hr);
-      try { const _ei = new ECGEngine(le,{mode:'12lead',theme:'paper'}); _ei.setRhythm(mapped.key,mapped.bpm,mapped.bbbMode); } catch(e){console.warn('ECG re-init:',e);}
+      try { const _ei = new ECGEngine(le,{mode:'12lead',theme:'paper'}); _ei.setRhythm(mapped.key,mapped.bpm,mapped.bbbMode); heartFor(_ei, r, hr); } catch(e){console.warn('ECG re-init:',e);}
     });
   }, 300);
 }
