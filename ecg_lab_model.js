@@ -1528,11 +1528,11 @@
     // so it paces on top of them (no sensing), or it sees noise as beats and
     // holds its own, leaving pauses (oversensing)
     const PF = { noCapture: fault === 'capture', reset: fault !== 'sense', skipP: fault === 'over' ? 0.45 : 0 };
-    if (rhythm === 'aai' || rhythm === 'ddd') addPM(raa, 60000 / rate, Object.assign({ next: 300, spike: true }, PF));
-    if (rhythm === 'vvi') addPM(rvApex, 60000 / rate, Object.assign({ next: 500, spike: true }, PF));
+    if (rhythm === 'aai' || rhythm === 'ddd') { addPM(raa, 60000 / rate, Object.assign({ next: 300, spike: true }, PF)); markAt(A.pos[raa], 'focus', 'Atrial lead paces here'); }
+    if (rhythm === 'vvi') { addPM(rvApex, 60000 / rate, Object.assign({ next: 500, spike: true }, PF)); markAt(A.pos[rvApex], 'focus', 'Ventricular lead paces here'); }
     // DDD: the ventricular lead paces a set time after each atrial beat
     // (paced or sensed) unless the ventricles get there first
-    if (rhythm === 'ddd') addPM(rvApex, Infinity, Object.assign({ next: Infinity, trig: raa, delay: PACE_AV, spike: true }, PF, { reset: fault !== 'sense' }));
+    if (rhythm === 'ddd') { addPM(rvApex, Infinity, Object.assign({ next: Infinity, trig: raa, delay: PACE_AV, spike: true }, PF, { reset: fault !== 'sense' })); markAt(A.pos[rvApex], 'focus', 'Ventricular lead paces here'); }
     // WPW: an accessory pathway joining an atrium to a ventricle across one of
     // the valve rings. It conducts with no AV-nodal delay, so the ventricles
     // start early (short PR) from there and the wave creeps through ordinary

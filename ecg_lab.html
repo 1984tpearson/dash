@@ -393,7 +393,7 @@
                 <button data-k="loop"><i class="sw" style="background:linear-gradient(90deg,#7ee081 33%,#4fc3f7 33% 66%,#be5aff 66%)"></i>Vector loop</button>
                 <button data-k="cs" class="on"><i class="sw" style="background:linear-gradient(90deg,#4fb3e0 50%,#2ec4a6 50%)"></i>Conduction system</button>
                 <button data-k="cslab">Pathway names</button>
-                <button data-k="marks" class="on"><i class="sw" style="background:linear-gradient(90deg,#ff4d4d 33%,#ffb020 33% 66%,#ff5fd0 66%)"></i>Blocks and abnormal pacemakers</button>
+                <button data-k="marks" class="on"><i class="sw" style="background:linear-gradient(90deg,#ff4d4d 33%,#ffb020 33% 66%,#4ea8ff 66%)"></i>Blocks and abnormal pacemakers</button>
                 <button data-k="scar" class="on"><i class="sw" style="background:#555"></i>Scar</button>
                 <button data-k="inj" class="on"><i class="sw" style="background:#ff4d6d"></i>Painted injury</button>
                 <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
@@ -486,7 +486,7 @@
         <li><b>The arrow</b> is the sum of every cell's current right now. Its loop is green for P, blue for QRS and violet for T. The Heart axis panel shows it from the front on the hexaxial circle.</li>
         <li><b>Whose heart:</b> the reference heart is the same every time. A person gives this heart a body: the chest around it, how it sits and is turned, where the electrodes actually land, and how the muscle changes with age. Each person has a number, and the same number always gives the same heart, so a patient's ECG stays theirs. Another person changes all of it at once, and the rhythm changes with them, so one patient's VT is not another's.</li>
         <li><b>Pacing:</b> in the three paced rhythms a lead tip is placed in the right atrial appendage, the right ventricular apex, or both. Each senses its own chamber and paces with a spike only when nothing arrives in time, so the patient's own beats come through between paced ones.</li>
-        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. WPW is a condition rather than a rhythm, so it can sit on top of whatever the atria are doing, and where the pathway crosses varies by person. The left bundle's three fascicles are named separately: anterior and posterior to the two papillary muscles, and the septal one straight down the middle of the septum between them. Pathway names turns their names on or off; it starts off, and so do the heart vector arrow and its loop. <b>Blocks and abnormal pacemakers</b> (on to start with) marks three things on the heart: a red cross where nothing gets past, two amber bars where the wave still gets past but late, and a pink breathing dot wherever a beat starts that the sinus node did not, such as a VT focus, an ectopic focus, a junctional or ventricular escape, the sites driving atrial fibrillation, or the ring the source steps round in torsades. Turning Pathway names on names each one. The marks are drawn from what the heart is doing and change nothing about it. Heart surface lays the skin of a scanned heart over the model. It is the scan's own surface pulled onto the shape of the heart here, so it sits where the heart sits, and the cubes underneath are turned down while it is on so you can see it. It starts off, changes nothing about the conduction or the ECG, and is only downloaded the first time you switch it on. With the conduction system off the muscle is drawn see-through, so the chambers behind the front wall and the great vessels still read through it.</li>
+        <li><b>Layers</b>, above the heart, changes only what is drawn. Conduction system and Wave arriving also have chips under the heart, since those two get turned on and off most. Conduction system (on to start with) fades the muscle to show the SA node, the atrial pathways (light blue), the AV node, His bundle, bundle branches, fascicles and Purkinje fibres (teal) lighting up with each beat. In WPW the accessory pathway shows too, in violet, crossing the valve ring from atrium to ventricle, labelled with where it crosses. WPW is a condition rather than a rhythm, so it can sit on top of whatever the atria are doing, and where the pathway crosses varies by person. The left bundle's three fascicles are named separately: anterior and posterior to the two papillary muscles, and the septal one straight down the middle of the septum between them. Pathway names turns their names on or off; it starts off, and so do the heart vector arrow and its loop. <b>Blocks and abnormal pacemakers</b> (on to start with) puts a dot on the heart in three colours: red where nothing gets past, amber where the wave still gets past but late, and a blue breathing dot wherever a beat starts that the sinus node did not, such as a VT focus, an ectopic focus, a junctional or ventricular escape, the sites driving atrial fibrillation, a pacing lead's tip, or the ring the source steps round in torsades. Turning Pathway names on names each one. The marks are drawn from what the heart is doing and change nothing about it. Heart surface lays the skin of a scanned heart over the model. It is the scan's own surface pulled onto the shape of the heart here, so it sits where the heart sits, and the cubes underneath are turned down while it is on so you can see it. It starts off, changes nothing about the conduction or the ECG, and is only downloaded the first time you switch it on. With the conduction system off the muscle is drawn see-through, so the chambers behind the front wall and the great vessels still read through it.</li>
       </ul>
     </details>
     <details class="howto"><summary>The monitor</summary>
@@ -537,7 +537,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=39"></script>
+<script src="ecg_lab_model.js?v=40"></script>
 <script>
 (function () {
   'use strict';
@@ -1676,7 +1676,7 @@
   // Where conduction is broken or slowed, and where beats start that the
   // sinus node did not. The model hands these over ready made; drawing them
   // changes nothing about the heart or the trace.
-  const MK_BREAK = '#ff4d4d', MK_SLOW = '#ffb020', MK_FOCUS = '#ff5fd0';
+  const MK_BREAK = '#ff4d4d', MK_SLOW = '#ffb020', MK_FOCUS = '#4ea8ff';
   function drawMarks(g, P, T) {
     const ms = (eng && eng.marks) || []; if (!ms.length) return;
     // the focus markers breathe, so the eye finds them on a busy heart
@@ -1684,32 +1684,12 @@
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const m of ms) {
       const q = P(m.p);
-      if (m.kind === 'focus') {
-        g.strokeStyle = 'rgba(11,18,32,0.85)'; g.lineWidth = 4.5;
-        g.beginPath(); g.arc(q[0], q[1], 4.5 + 2.5 * puls, 0, 2 * Math.PI); g.stroke();
-        g.strokeStyle = MK_FOCUS; g.lineWidth = 2;
-        g.beginPath(); g.arc(q[0], q[1], 4.5 + 2.5 * puls, 0, 2 * Math.PI); g.stroke();
-        g.fillStyle = MK_FOCUS;
-        g.beginPath(); g.arc(q[0], q[1], 3, 0, 2 * Math.PI); g.fill();
-      } else if (m.kind === 'break') {
-        // a cross on the fibre, where nothing gets past
-        const r = 6;
-        for (const [col, wd] of [['rgba(11,18,32,0.85)', 6], [MK_BREAK, 3]]) {
-          g.strokeStyle = col; g.lineWidth = wd; g.beginPath();
-          g.moveTo(q[0] - r, q[1] - r); g.lineTo(q[0] + r, q[1] + r);
-          g.moveTo(q[0] + r, q[1] - r); g.lineTo(q[0] - r, q[1] + r);
-          g.stroke();
-        }
-      } else {
-        // two bars across the fibre, where the wave still gets past but late
-        const r = 6;
-        for (const [col, wd] of [['rgba(11,18,32,0.85)', 6], [MK_SLOW, 3]]) {
-          g.strokeStyle = col; g.lineWidth = wd; g.beginPath();
-          g.moveTo(q[0] - 3, q[1] - r); g.lineTo(q[0] - 3, q[1] + r);
-          g.moveTo(q[0] + 3, q[1] - r); g.lineTo(q[0] + 3, q[1] + r);
-          g.stroke();
-        }
-      }
+      // a blue dot breathes, so the eye finds where a beat starts; red and
+      // amber sit still, since they mark a place rather than an event
+      const r = m.kind === 'focus' ? 4 + 1.8 * puls : 5;
+      g.fillStyle = m.kind === 'break' ? MK_BREAK : m.kind === 'slow' ? MK_SLOW : MK_FOCUS;
+      g.beginPath(); g.arc(q[0], q[1], r, 0, 2 * Math.PI); g.fill();
+      g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 1.5; g.stroke();
     }
     if (!show.cslab) return;
     g.font = '600 12px system-ui, sans-serif';
