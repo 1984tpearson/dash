@@ -29,6 +29,10 @@
   // for 500, which is the diagnostic standard.
   var HZ_SCREEN = 250, HZ_PRINT = 500;
 
+  // the Lab's own controls for how a rhythm runs, passed through as given
+  var CTRL_KEYS = ['rate', 'vtRate', 'svtRate', 'afRate', 'escape', 'ratio',
+    'flutRatio', 'every', 'swing', 'pauseOdds', 'fault', 'vfCoarse', 'vfAtria'];
+
   // Rhythms with no cycle to cut on, so the loop has to be long enough that
   // the repeat is not obvious.
   var CHAOTIC = { af: 1, vf: 1, tdp: 1, pvt: 1, agonal: 1 };
@@ -36,49 +40,62 @@
   // ── what the site's words mean to the heart ────────────────────────────
   // Scenario text comes in as free prose, the same strings the old engine
   // matched. Each row is [pattern, rhythm, condition, infarct|stage, rate].
+  // Order matters: the first row that matches wins, so anything that only
+  // says what the underlying rhythm is sits at the bottom. "Sinus rhythm
+  // with PVCs" has to reach the ectopic row, not stop at the plain sinus
+  // one, and "supraventricular tachycardia" has to be read before
+  // "ventricular tachycardia", which is written inside it.
   var MAP = [
-    ['sinus tachycardia',        'stach',   'none',    '',                 130],
-    ['sinus bradycardia',        'sbrady',  'none',    '',                  48],
-    ['sinus arrhythmia',         'sarrh',   'none',    '',                  72],
-    ['normal sinus',             'nsr',     'none',    '',                  72],
-    ['sinus rhythm',             'nsr',     'none',    '',                  72],
-    ['sinus pause',              'spause',  'none',    '',                  62],
-    ['atrial fibrillation',      'af',      'none',    '',                 110],
-    ['atrial flutter',           'aflut',   'none',    '',                  75],
+    // what stops a heart, first
+    ['ventricular fibrillation', 'vf',      'none',    '',                   0],
+    ['\\bvf\\b',                 'vf',      'none',    '',                   0],
+    ['asystole',                 'asys',    'none',    '',                   0],
+    ['agonal',                   'agonal',  'none',    '',                  18],
+    ['pulseless electrical',     'sbrady',  'none',    '',                  50],
+    ['\\bpea\\b',                'sbrady',  'none',    '',                  50],
+    // the fast ones above the ventricles, before the ventricular ones:
+    // "supraventricular tachycardia" has "ventricular tachycardia" in it
     ['supraventricular',         'svt',     'none',    '',                 190],
     ['avnrt',                    'svt',     'none',    '',                 190],
     ['\\bsvt\\b',                'svt',     'none',    '',                 190],
     ['torsades',                 'tdp',     'longqt',  '',                 220],
     ['polymorphic',              'pvt',     'none',    '',                 220],
     ['ventricular tachycardia',  'vt',      'none',    '',                 175],
-    ['ventricular fibrillation', 'vf',      'none',    '',                   0],
-    ['\\bvf\\b',                 'vf',      'none',    '',                   0],
     ['\\bvt\\b',                 'vt',      'none',    '',                 175],
-    ['asystole',                 'asys',    'none',    '',                   0],
-    ['agonal',                   'agonal',  'none',    '',                  18],
+    // blocks, the narrower reading before the wider one
     ['complete heart block',     'chb',     'none',    '',                  38],
     ['3rd degree',               'chb',     'none',    '',                  38],
     ['third degree',             'chb',     'none',    '',                  38],
     ['\\bchb\\b',                'chb',     'none',    '',                  38],
-    ['wenckebach',               'wenck',   'none',    '',                  60],
-    ['mobitz i',                 'wenck',   'none',    '',                  60],
     ['mobitz ii',                'mobitz2', 'none',    '',                  50],
     ['2:1',                      'avb2',    'none',    '',                  45],
+    ['mobitz i\\b',                'wenck',   'none',    '',                  60],
+    ['wenckebach',               'wenck',   'none',    '',                  60],
     ['2nd degree',               'wenck',   'none',    '',                  60],
     ['second degree',            'wenck',   'none',    '',                  60],
     ['first degree',             'avb1',    'none',    '',                  70],
     ['1st degree',               'avb1',    'none',    '',                  70],
-    ['junctional',               'junct',   'none',    '',                  50],
-    ['\\bwpw\\b',                'nsr',     'wpw',     '',                  72],
-    ['wolff',                    'nsr',     'wpw',     '',                  72],
+    // extra beats, which a label usually hangs off a sinus rhythm
     ['bigeminy',                 'bigem',   'none',    '',                  70],
     ['trigeminy',                'trigem',  'none',    '',                  70],
     ['couplet',                  'couplet', 'none',    '',                  70],
     ['r on t',                   'ront',    'none',    '',                  70],
-    ['\\bpvc',                   'pvc',     'none',    '',                  70],
+    ['\\bpvc',                     'pvc',     'none',    '',                  70],
     ['premature ventricular',    'pvc',     'none',    '',                  70],
     ['ectopic',                  'pvc',     'none',    '',                  70],
-    ['idioventricular',          'aivr',    'none',    '',                  35],
+    // pacing
+    ['\\bvvi',                     'vvi',     'none',    '',                  72],
+    ['\\baai',                     'aai',     'none',    '',                  72],
+    ['\\bddd',                     'ddd',     'none',    '',                  72],
+    ['paced',                    'vvi',     'none',    '',                  72],
+    // the rest of the rhythms
+    ['atrial fibrillation',      'af',      'none',    '',                 110],
+    ['atrial flutter',           'aflut',   'none',    '',                  75],
+    ['junctional',               'junct',   'none',    '',                  50],
+    ['idioventricular',          'aivr',    'none',    '',                  70],
+    // what is wrong with the heart rather than how it is beating
+    ['\\bwpw\\b',                'nsr',     'wpw',     '',                  72],
+    ['wolff',                    'nsr',     'wpw',     '',                  72],
     ['hyperkalaemia',            'nsr',     'hyperk',  '',                  65],
     ['hyperkalemia',             'nsr',     'hyperk',  '',                  65],
     ['hypokalaemia',             'nsr',     'hypok',   '',                  72],
@@ -102,12 +119,13 @@
     ['old anterior',             'nsr',     'none',    'anterior|old',      72],
     ['\\bstemi\\b',              'nsr',     'none',    'anterior|acute',    72],
     ['st elevation',             'nsr',     'none',    'anterior|acute',    72],
-    ['pulseless electrical',     'sbrady',  'none',    '',                  50],
-    ['\\bpea\\b',                'sbrady',  'none',    '',                  50],
-    ['\\bvvi',                   'vvi',     'none',    '',                  72],
-    ['\\baai',                   'aai',     'none',    '',                  72],
-    ['\\bddd',                   'ddd',     'none',    '',                  72],
-    ['paced',                    'vvi',     'none',    '',                  72],
+    // last, the labels that only say the heart is in sinus
+    ['sinus pause',              'spause',  'none',    '',                  62],
+    ['sinus arrhythmia',         'sarrh',   'none',    '',                  72],
+    ['sinus tachycardia',        'stach',   'none',    '',                 130],
+    ['sinus bradycardia',        'sbrady',  'none',    '',                  48],
+    ['normal sinus',             'nsr',     'none',    '',                  72],
+    ['sinus rhythm',             'nsr',     'none',    '',                  72],
   ];
 
   // Bundle branch block rides on top of whatever rhythm the text names, so it
@@ -121,22 +139,61 @@
     ['\\brbbb\\b',              'rbbb'],
   ];
 
+  // Each rhythm's rate belongs to its own control. A ventricular
+  // tachycardia's rate is its focus's, an SVT's is the circuit's, atrial
+  // fibrillation's is what gets through the AV node, and complete heart
+  // block's is the escape. Put the pulse on the plain sinus rate instead and
+  // the sinus node runs at it as well, so the two fight over the ventricles:
+  // at a fast rate the sinus beats win most of them and a ventricular
+  // tachycardia comes out looking like a sinus tachycardia.
+  // The limits are the ones the Lab itself allows for each control.
+  var RATE_CTRL = {
+    vt:     { key: 'vtRate',  min: 120, max: 200 },
+    svt:    { key: 'svtRate', min: 150, max: 230 },
+    af:     { key: 'afRate',  min: 70,  max: 180 },
+    chb:    { key: 'escape',  min: 20,  max: 60  },
+    // only every second beat reaches the ventricles, so the atria run at
+    // twice the pulse
+    avb2:   { key: 'rate',    min: 30,  max: 180, times: 2 },
+    agonal: { key: 'rate',    min: 6,   max: 40  },
+    // An escape focus only takes over while it is faster than the sinus
+    // node, and the sinus node will not go below about 50 here, so asking
+    // for a slower idioventricular rhythm gets it overdriven and the trace
+    // comes out as narrow sinus beats. Kept at or above the rate where the
+    // focus still wins.
+    aivr:   { key: 'rate',    min: 55,  max: 180 },
+    // These set their own pace out of what the heart is doing, so nothing is
+    // asked of them. Fibrillation has no rate, a flutter's pulse follows how
+    // many waves get through, and torsades and polymorphic VT run at
+    // whatever their own breakout does.
+    vf: null, asys: null, pvt: null, tdp: null, aflut: null, quiet: null,
+  };
+  var RATE_DEF = { key: 'rate', min: 30, max: 180 };
+  var hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+
   function mapRhythm(rhythmStr, hrOverride) {
     var out = { rhythm: 'nsr', condition: 'none', infarct: 'none', stage: 'acute',
-                conduction: 'normal', rate: hrOverride || 72 };
-    if (!rhythmStr) return out;
-    var r = String(rhythmStr).toLowerCase();
-    for (var i = 0; i < MAP.length; i++) {
-      if (new RegExp(MAP[i][0]).test(r)) {
-        out.rhythm = MAP[i][1];
-        out.condition = MAP[i][2];
-        if (MAP[i][3]) { var p = MAP[i][3].split('|'); out.infarct = p[0]; out.stage = p[1]; }
-        out.rate = hrOverride || MAP[i][4];
-        break;
+                conduction: 'normal' };
+    var want = hrOverride || 72;
+    var r = rhythmStr ? String(rhythmStr).toLowerCase() : '';
+    if (r) {
+      for (var i = 0; i < MAP.length; i++) {
+        if (new RegExp(MAP[i][0]).test(r)) {
+          out.rhythm = MAP[i][1];
+          out.condition = MAP[i][2];
+          if (MAP[i][3]) { var p = MAP[i][3].split('|'); out.infarct = p[0]; out.stage = p[1]; }
+          want = hrOverride || MAP[i][4];
+          break;
+        }
+      }
+      for (var j = 0; j < BBB.length; j++) {
+        if (new RegExp(BBB[j][0]).test(r)) { out.conduction = BBB[j][1]; break; }
       }
     }
-    for (var j = 0; j < BBB.length; j++) {
-      if (new RegExp(BBB[j][0]).test(r)) { out.conduction = BBB[j][1]; break; }
+    var ctrl = hasOwn(RATE_CTRL, out.rhythm) ? RATE_CTRL[out.rhythm] : RATE_DEF;
+    if (ctrl && want) {
+      var v = Math.round(want * (ctrl.times || 1));
+      out[ctrl.key] = Math.max(ctrl.min, Math.min(ctrl.max, v));
     }
     return out;
   }
@@ -199,7 +256,11 @@
       infarct: sp.infarct || 'none',
       stage: sp.stage || 'acute',
     };
-    if (sp.rate) scene.rate = sp.rate;
+    // whichever control sets this rhythm's rate, and any other the caller set
+    for (var ck = 0; ck < CTRL_KEYS.length; ck++) {
+      var cKey = CTRL_KEYS[ck];
+      if (sp[cKey] !== undefined && sp[cKey] !== null) scene[cKey] = sp[cKey];
+    }
     var durMs = Math.round(sec * 1000);
     var warm = 2000;
     var rec = P.record(scene, warm, durMs);
