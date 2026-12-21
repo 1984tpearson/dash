@@ -1366,26 +1366,34 @@ const ERASE_PX=2;
 let heartLoop=null, heartLeadPos=0, heartStripPos=0;
 const heartLeadTmp={}, heartStripTmp={};
 const HEART_PXMV = SMALL_SQ_PX*10;   // ten millimetres to the millivolt, as on paper
-let heartPxMv = HEART_PXMV;
-function heartRead(pos, dtMs, out){
+let heartPxMv = HEART_PXMV, heartStripPxMv = HEART_PXMV, heartPeaks = null;
+function heartRead(pos, dtMs, out, pxmv){
   const adv=dtMs*heartLoop.hz/1000;
   ECGHeart.at(heartLoop,pos,out);
-  for(const k in out){ if(k!=='_spike'&&k!=='_next') out[k]*=heartPxMv; }
+  for(const k in out){ if(k!=='_spike'&&k!=='_next') out[k]*=pxmv; }
   out._spike=ECGHeart.paceBetween(heartLoop,pos,pos+adv);
   out._next=(pos+adv)%heartLoop.n;
   return out;
 }
 function heartLeadSamples(dtMs){
   if(!heartLoop) return null;
-  const out=heartRead(heartLeadPos,dtMs,heartLeadTmp);
+  const out=heartRead(heartLeadPos,dtMs,heartLeadTmp,heartPxMv);
   heartLeadPos=out._next;
   return out;
 }
 function heartStripSamples(dtMs){
   if(!heartLoop) return null;
-  const out=heartRead(heartStripPos,dtMs,heartStripTmp);
+  const out=heartRead(heartStripPos,dtMs,heartStripTmp,heartStripPxMv);
   heartStripPos=out._next;
   return out;
+}
+// The rhythm strip is its own display with its own box, so it is sized on the
+// one lead it shows. The twelve boxes above share a gain, the way a twelve
+// lead does, so the leads can be read against each other.
+function heartFitStrip(){
+  if(!heartPeaks) { heartStripPxMv=HEART_PXMV; return; }
+  const pk=heartPeaks[stripLeadName]||heartPeaks.II||0;
+  heartStripPxMv = pk>0.05 ? Math.min(HEART_PXMV, (STRIP_H*0.42)/pk) : HEART_PXMV;
 }
 function setHeartLoop(loop){
   heartLoop = (loop && typeof ECGHeart!=='undefined') ? loop : null;
@@ -1395,17 +1403,21 @@ function setHeartLoop(loop){
   // recording would run off the top of it. The gain comes down just enough
   // for that complex to fit, the way a monitor's does, and never goes above
   // what paper uses. Every lead moves together, so the shape is untouched.
-  heartPxMv = HEART_PXMV;
+  heartPxMv = HEART_PXMV; heartStripPxMv = HEART_PXMV; heartPeaks = null;
   if(!heartLoop) return;
-  const probe={}; let peak=0;
+  const probe={}, peaks={}; let peak=0;
+  for(let j=0;j<LEAD_LAYOUT.length;j++) peaks[LEAD_LAYOUT[j]]=0;
   for(let i=0;i<heartLoop.n;i++){
     ECGHeart.at(heartLoop,i,probe);
     for(let j=0;j<LEAD_LAYOUT.length;j++){
-      const v=Math.abs(probe[LEAD_LAYOUT[j]]);
+      const nm=LEAD_LAYOUT[j], v=Math.abs(probe[nm]);
+      if(v>peaks[nm]) peaks[nm]=v;
       if(v>peak) peak=v;
     }
   }
-  if(peak>0.05) heartPxMv=Math.min(HEART_PXMV, (LEAD_H*0.42)/peak);
+  heartPeaks=peaks;
+  if(peak>0.05) heartPxMv=Math.min(HEART_PXMV, (LEAD_H*0.45)/peak);
+  heartFitStrip();
 }
 
 // =====================================================================
@@ -1619,6 +1631,7 @@ function computeSamplesStrip(dtMs){
   return computeSamples(stripState,dtMs,currentBpm,currentKey);
 }
 function setStripLead(name){
+  if(typeof heartFitStrip==='function') setTimeout(heartFitStrip,0);
   if(LEAD_LAYOUT.indexOf(name)===-1) return; // unknown lead name, ignore
   if(name===stripLeadName) return; // already showing this lead — no-op, avoids a reset glitch on every call
   stripLeadName=name;
