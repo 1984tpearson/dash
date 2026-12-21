@@ -18,6 +18,8 @@
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   .topline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 4px; }
   .topline h1 { flex: 1 1 auto; }
+  .helpbtn { flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border-radius: 50%;
+    font-size: 16px; font-weight: 700; line-height: 1; order: 3; }
   .setupbtn { flex: 0 1 auto; width: auto; max-width: 100%; padding: 9px 14px; font-size: 15px;
     border-color: var(--accent); background: #16263f; text-align: left;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -63,6 +65,24 @@
   .grid2 { display:grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
   @media (min-width: 1000px) { .grid2 { grid-template-columns: 1fr 1fr; } }
   canvas { display:block; width:100%; touch-action: none; }
+  /* The two boxes share whatever is left under the title and come out the
+     same height, so the page sits in one screen. The 12-lead view is the
+     exception: twelve rows need room, and there the page scrolls. */
+  @media (min-height: 480px) {
+    main { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+    .grid2 { flex: 1 1 auto; min-height: 0; align-items: stretch; margin-bottom: 0; }
+    .grid2 > .panel { display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; }
+    .heartwrap { flex: 1 1 auto; min-height: 150px; }
+    #heart { height: 100%; aspect-ratio: auto; }
+    #monView { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #strip { flex: 1 1 auto; height: auto; min-height: 120px; }
+    #axisView:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #axis { flex: 1 1 auto; height: auto; min-height: 170px; }
+  }
+  @media (min-height: 480px) and (max-width: 999px) {
+    .grid2 { grid-template-rows: 1fr 1fr; }
+    #strip.all { min-height: 520px; }
+  }
   #heart { aspect-ratio: 1 / 1; border-radius: 8px; background: radial-gradient(circle at 50% 45%, #16223a, #0a0f1b 70%); }
   /* stacked, the heart would be as wide as the page and push the monitor off
      the screen; it stays square, so it is drawn exactly as it is on a monitor */
@@ -100,7 +120,7 @@
   @media print {
     @page { size: landscape; margin: 10mm; }
     html, body { background:#fff; color:#000; }
-    main > *:not(#paperModal), .busy { display:none !important; }
+    main > *:not(#paperModal), .busy, #helpModal { display:none !important; }
     #paperModal { position:static; inset:auto; background:none; padding:0; display:block; overflow:visible; }
     #paperModal .box { background:#fff; border:0; max-width:none; padding:0; margin:0; }
     #paperModal h2, #paperModal .hint, #paperModal .paperbtns, #paperModal .tick { display:none !important; }
@@ -229,6 +249,7 @@
 <main>
   <div class="topline">
     <h1>ECG Lab <span style="font-size:13px;color:var(--muted);font-weight:500">prototype</span></h1>
+    <button id="openHelp" class="helpbtn" title="Help" aria-label="Help">?</button>
     <button id="openPar" class="setupbtn">Sinus rhythm</button>
   </div>
   <div class="who" id="whoLine"></div>
@@ -272,12 +293,16 @@
         <label for="cond">Bundle branches</label>
         <select id="cond">
           <option value="normal">Normal</option>
-          <option value="lbbb_inc">Left bundle branch block, incomplete</option>
           <option value="lbbb">Left bundle branch block</option>
-          <option value="lbbb_sick">Left bundle branch block, slow ventricle</option>
-          <option value="rbbb_inc">Right bundle branch block, incomplete</option>
           <option value="rbbb">Right bundle branch block</option>
-          <option value="rbbb_sick">Right bundle branch block, slow ventricle</option>
+        </select>
+      </div>
+      <div id="bbTypeWrap" hidden>
+        <label for="bbType">Kind of block</label>
+        <select id="bbType">
+          <option value="inc">Incomplete</option>
+          <option value="" selected>Complete</option>
+          <option value="sick">Complete, slow ventricle</option>
         </select>
       </div>
       <div>
@@ -444,12 +469,15 @@
     </section>
   </div>
 
-  <section class="panel">
+  <!-- Everything explanatory lives behind the ? button, so the page itself
+       stays at the size of one screen. -->
+  <div class="modal" id="helpModal" hidden>
+   <div class="box wide">
     <h2>Help</h2>
     <details class="howto"><summary>The heart</summary>
       <ul><li><b>Picking a rhythm:</b> the list is grouped by what it looks like on the strip, from sinus through ectopy, slow, fast and narrow, wide, arrest and paced. Bigeminy, trigeminy, couplets and R on T each sit in the list in their own right; Sinus with PVCs is the one to pick when you want to set the pattern and the coupling yourself. Tap the box and start typing to search it: "twist" finds torsades, "delta" finds WPW, "paced" finds the three pacing modes.</li>
         <li><b>When a pacemaker goes wrong:</b> each paced rhythm has a Pacemaker control. Failure to capture leaves the spike with nothing after it, so the patient's own escape rhythm shows through. Failure to sense paces on top of a heart whose own conduction is working, so spikes land wherever they fall. Oversensing has the box mistake noise for beats and hold its own, which leaves pauses.</li>
-        <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. Each bundle branch block comes in three. <b>Incomplete</b> still conducts down the bundle, only slowly, so the complex is slurred rather than notched and stays under 120 ms. The plain one has lost the bundle with ordinary muscle around it. <b>Slow ventricle</b> has lost it in a ventricle that conducts slowly too, which is where the very broad notched complexes come from. Where inside its own kind a patient lands still comes from the seed, so two people with the same block are not the same patient. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
+        <li><b>Setup</b> holds the bundle branches, the condition, the infarct and the person; the button names whatever is set, so nothing hides behind it. Pick a bundle branch block and a second picker appears for the kind of block. <b>Complete</b> is the one it starts on, being much the commonest. <b>Incomplete</b> still conducts down the bundle, only slowly, so the complex is slurred rather than notched and stays under 120 ms. Complete has lost the bundle with ordinary muscle around it. <b>Complete, slow ventricle</b> has lost it in a ventricle that conducts slowly too, which is where the very broad notched complexes come from. Where inside its own kind a patient lands still comes from the seed, so two people with the same block are not the same patient. <b>Condition</b> sits on top of whatever rhythm is running, as Bundle branches and Infarct already do, so you can put hyperkalaemia on atrial fibrillation or Brugada on a paced heart. Torsades carries its own long QT, so choosing Prolonged QT with it changes nothing.</li>
         <li><b>Turn it:</b> drag the heart or the x y z box in its corner. Tap an end of the box to look from that side (L and R are the patient's, H head, F feet, A front, P back). From the front, the patient's left is on your right.</li>
         <li><b>Manual conduction</b>, above the heart, holds the three things you can do to it by hand. <b>Spark</b> fires the spot you tap once. <b>Pacemaker</b> puts one there at the chosen rate; tap it again to take it away. <b>Paint infarct</b> paints injury or scar through the ventricle wall. The button shows whichever tool is in your hand, and its setting appears under the heart; tap the tool again to put it down.</li>
         <li><b>Defib</b> only appears for the rhythms a shock treats: VF, VT, polymorphic VT and torsades. It depolarises every cell at once, so whatever was running stops, the line stays flat for about a second and a half, and then sinus rhythm starts. It also takes away pacemakers you placed. On anything else, asystole included, there is no button, because a shock would do nothing.</li>
@@ -481,9 +509,6 @@
       <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
     </ul>
     </details>
-  </section>
-
-    <section class="panel">
     <details>
       <summary>How this works, and what is simplified</summary>
       <ul>
@@ -506,7 +531,9 @@
         <li>Training prototype only. Not for clinical use.</li>
       </ul>
     </details>
-  </section>
+    <div class="paperbtns"><button id="helpDone" class="close">Done</button></div>
+   </div>
+  </div>
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
@@ -680,7 +707,7 @@
   }
   function opts() {
     const inf = $('inf').value.split('|');
-    const sc = { rhythm: quiet ? 'quiet' : $('rhythm').value, rate: +$('rate').value, conduction: $('cond').value, condition: $('cnd').value, infarct: inf[0], stage: inf[1] || 'acute' };
+    const sc = { rhythm: quiet ? 'quiet' : $('rhythm').value, rate: +$('rate').value, conduction: bundleValue(), condition: $('cnd').value, infarct: inf[0], stage: inf[1] || 'acute' };
     const pt = ptSpec(); if (pt) sc.patient = pt;
     if (sc.rhythm === 'vf') sc.vfAtria = $('vfAtria').value;
     if (pacers.length) sc.pacers = pacers.map(p => ({ node: p.node, rate: p.rate }));
@@ -1392,7 +1419,7 @@
   function drawHeart() {
     const c = $('heart'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = c.clientWidth, h = c.clientHeight;
-    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const scale = (Math.min(w, h) * 0.47) / viewR, ox = w / 2, oy = h / 2;
@@ -2103,6 +2130,9 @@
       // severity was drawn: ordinary complete over half, then incomplete,
       // then the slow ventricle
       if (!paced && chance(0.2)) bundle = anyOf(['lbbb', 'rbbb']) + anyOf(['', '', '', '', '', '', '', '', '', '', '_inc', '_inc', '_inc', '_inc', '_inc', '_sick', '_sick', '_sick', '_sick']);
+      // the two pickers hold the side and the kind separately
+      const bbCut = bundle.indexOf('_');
+      const bbSide = bbCut < 0 ? bundle : bundle.slice(0, bbCut), bbKind = bbCut < 0 ? '' : bundle.slice(bbCut + 1);
       if (chance(0.3)) {
         const list = Object.keys(lab.CONDITIONS).filter(k => k !== 'none' && !(paced && k === 'wpw'));
         cnd = anyOf(list);
@@ -2111,7 +2141,9 @@
       // two things at once is plenty to read
       if (bundle !== 'normal' && cnd !== 'none' && inf !== 'none') bundle = 'normal';
     }
-    $('cond').value = bundle; $('cnd').value = cnd; $('inf').value = inf;
+    $('cond').value = bundle === 'normal' ? 'normal' : bbSide; $('bbType').value = bundle === 'normal' ? '' : bbKind;
+    showBbType();
+    $('cnd').value = cnd; $('inf').value = inf;
     // not setupXControl here: choosing the rhythm already laid that control out
     // and put its default in, and the random value above has replaced it
     updateRateControl(); setupSummary(); schedule();
@@ -2132,11 +2164,12 @@
   $('openPar').addEventListener('click', () => { $('parModal').hidden = false; });
   $('closePar').addEventListener('click', () => { $('parModal').hidden = true; });
   $('parModal').addEventListener('click', e => { if (e.target === $('parModal')) $('parModal').hidden = true; });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('parModal').hidden = true; $('paperModal').hidden = true; } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('parModal').hidden = true; $('paperModal').hidden = true; $('helpModal').hidden = true; } });
   $('rate').addEventListener('input', () => { updateRateControl(); schedule(); });
   $('xRange').addEventListener('input', () => { updateRateControl(); schedule(); });
   $('xSel').addEventListener('change', schedule);
-  $('cond').addEventListener('change', schedule);
+  $('cond').addEventListener('change', () => { showBbType(); schedule(); });
+  $('bbType').addEventListener('change', schedule);
   $('inf').addEventListener('change', schedule);
   $('stripLead').addEventListener('change', () => { if (speed === 0) drawStripStatic(); else resetStrip(); });
   $('vfAtria').addEventListener('change', schedule);
@@ -2260,18 +2293,26 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(null); });
 
   // the one button at the top says what is set, so nothing hides behind it
+  // The side of the block and how far it has gone are two pickers; the model
+  // takes them as one word. Complete is the default, being much the commonest.
+  function bundleValue() {
+    const side = $('cond').value;
+    return side === 'normal' ? 'normal' : side + ($('bbType').value ? '_' + $('bbType').value : '');
+  }
+  function showBbType() { $('bbTypeWrap').hidden = $('cond').value === 'normal'; }
+
   function setupSummary() {
     const name = sel => sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
     const R = lab && lab.RHYTHMS ? lab.RHYTHMS[$('rhythm').value] : null;
     const bits = [quiet ? 'Stopped' : (R ? R.name : 'Rhythm')];
-    if ($('cond').value !== 'normal') bits.push(name($('cond')));
+    if ($('cond').value !== 'normal') bits.push(name($('cond')) + ($('bbType').value ? ', ' + name($('bbType')).toLowerCase() : ''));
     if ($('cnd').value && $('cnd').value !== 'none') bits.push(name($('cnd')));
     if ($('inf').value !== 'none') bits.push(name($('inf')));
     $('openPar').textContent = bits.join(' · ');
     $('openPar').title = 'Rhythm, rate, condition, infarct and the person';
     updateShockBtn();
   }
-  ['cond', 'cnd', 'inf', 'rhythm'].forEach(id => $(id).addEventListener('change', setupSummary));
+  ['cond', 'bbType', 'cnd', 'inf', 'rhythm'].forEach(id => $(id).addEventListener('change', setupSummary));
 
   // the monitor and the heart axis are two views of one box
   function setView(v) {
@@ -2309,6 +2350,9 @@
     fitSet = true; $('paperWrap').classList.toggle('fit', $('paperFit').checked);
   });
   $('closePaper').addEventListener('click', () => { $('paperModal').hidden = true; });
+  $('openHelp').addEventListener('click', () => { $('helpModal').hidden = false; });
+  $('helpDone').addEventListener('click', () => { $('helpModal').hidden = true; });
+  $('helpModal').addEventListener('click', e => { if (e.target === $('helpModal')) $('helpModal').hidden = true; });
   $('savePaper').addEventListener('click', () => {
     $('paper').toBlob(b => {
       if (!b) return;
