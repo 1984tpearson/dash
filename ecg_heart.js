@@ -435,15 +435,21 @@
   // second or two, and several seconds for the chaotic rhythms, so it is done
   // on a worker thread. The page carries on drawing meanwhile. The answer
   // comes back packed, which is also the form one device hands to another.
-  var BASE = '';
+  var BASE = '', VER = '';
   if (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) {
-    BASE = document.currentScript.src.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+    var SRC = document.currentScript.src;
+    BASE = SRC.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+    // The worker loads these two files itself, so it has to ask for the same
+    // version the page did. Without that it can be handed an older copy out
+    // of the browser's own store and run code the page has moved past.
+    var q = SRC.indexOf('?');
+    if (q >= 0) VER = SRC.slice(q).replace(/#.*$/, '');
   }
   var worker = null, seq = 0, waiting = {};
 
   function startWorker() {
     if (worker) return worker;
-    var src = "importScripts('" + BASE + "ecg_lab_model.js','" + BASE + "ecg_heart.js');\n"
+    var src = "importScripts('" + BASE + "ecg_lab_model.js" + VER + "','" + BASE + "ecg_heart.js" + VER + "');\n"
       + "self.onmessage=function(e){try{"
       + "var l=ECGHeart.makeLoop(e.data.spec);"
       + "postMessage({id:e.data.id,packed:ECGHeart.pack(l)});"
@@ -622,7 +628,7 @@
   // ── running the heart from a page ──────────────────────────────────────
   // start(spec, onReady) gives back a handle: f.feed is the ring the page
   // draws from, f.scene(spec) changes the rhythm, f.stop() ends it.
-  var RUN_SRC = "importScripts('{B}ecg_lab_model.js','{B}ecg_heart.js');\n" +
+  var RUN_SRC = "importScripts('{B}ecg_lab_model.js{V}','{B}ecg_heart.js{V}');\n" +
     "var R=null,F=null,hz=250,timer=0,t0=0,made=0;\n" +
     "function send(c,extra){var m={len:c.len,marks:c.marks};if(extra)for(var k in extra)m[k]=extra[k];" +
     "m.block=c.block;postMessage(m,[c.block.buffer]);}\n" +
@@ -649,7 +655,7 @@
       return null;
     }
     var hz = spec.hz || HZ_SCREEN;
-    var src = RUN_SRC.replace(/\{B\}/g, BASE)
+    var src = RUN_SRC.replace(/\{B\}/g, BASE).replace(/\{V\}/g, VER)
                      .replace(/\{AHEAD\}/g, String(RUN_AHEAD_MS))
                      .replace(/\{CHUNK\}/g, String(RUN_CHUNK_MS));
     var w;
