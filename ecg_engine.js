@@ -1971,7 +1971,7 @@ function doCapture() {
     _self._pub.setBBB       = setBBB;
     _self._pub.setStripLead = setStripLead;
     _self._pub.setHeartLoop = setHeartLoop;
-  _pub.setHeartOnly = setHeartOnly;
+    _self._pub.setHeartOnly = setHeartOnly;
     _self._pub.triggerShockArtifact = triggerShockArtifact;
     _self._pub.onSlider     = onSlider;
     _self._pub.toggleCapture = (typeof toggleCapture !== 'undefined') ? toggleCapture : null;
