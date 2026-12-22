@@ -503,7 +503,8 @@
 
   // How far ahead the heart works, how much the ring holds, and how far back
   // the trace repeats if a device cannot keep up.
-  var RUN_AHEAD_MS = 2500, RUN_CHUNK_MS = 250, RING_SEC = 30, HOLD_MS = 2000;
+  var RUN_AHEAD_MS = 2500, RUN_SPARE_MS = 6000, RUN_CHUNK_MS = 250,
+      RING_SEC = 30, HOLD_MS = 2000;
 
   // The ring the page draws from. Samples are written at the head and read
   // behind it. It is read with the same at() as a recorded loop, so nothing
@@ -629,20 +630,25 @@
   // start(spec, onReady) gives back a handle: f.feed is the ring the page
   // draws from, f.scene(spec) changes the rhythm, f.stop() ends it.
   var RUN_SRC = "importScripts('{B}ecg_lab_model.js{V}','{B}ecg_heart.js{V}');\n" +
-    "var R=null,F=null,hz=250,timer=0,t0=0,made=0;\n" +
+    "var R=null,F=null,hz=250,timer=0,t0=0,made=0,read=0;\n" +
     "function send(c,extra){var m={len:c.len,marks:c.marks};if(extra)for(var k in extra)m[k]=extra[k];" +
     "m.block=c.block;postMessage(m,[c.block.buffer]);}\n" +
     "function tick(){" +
     "var want=(Date.now()-t0)+{AHEAD};if(want>made+2000)want=made+2000;" +
+    // never work further ahead than the screen can use: if the page has
+    // fallen behind, or its tab is in the background and not drawing, the
+    // heart waits rather than filling a buffer nobody is reading
+    "if(want>read+{SPARE})want=read+{SPARE};" +
     "while(made<want){var c=R.chunk({CHUNK});if(!c)break;made+=c.len*1000/hz;send(c);}" +
     "timer=setTimeout(tick,{CHUNK});}\n" +
     "self.onmessage=function(e){var d=e.data||{};try{\n" +
     " if(d.stop){clearTimeout(timer);timer=0;R=null;return;}\n" +
+    " if(d.read!==undefined){read=d.read;return;}\n" +
     " if(d.hz)hz=d.hz;\n" +
     " if(!R)R=ECGHeart.runner(hz);\n" +
     " clearTimeout(timer);\n" +
     " var info=R.scene(d.spec);\n" +
-    " t0=Date.now();made=0;\n" +
+    " t0=Date.now();made=0;read=0;\n" +
     " var first=R.chunk({AHEAD});\n" +
     " send(first,{reset:1,peaks:info.peaks,rate:info.rate,rhythm:info.rhythm,gain:R.gain});\n" +
     " made=first.len*1000/hz;\n" +
@@ -657,6 +663,7 @@
     var hz = spec.hz || HZ_SCREEN;
     var src = RUN_SRC.replace(/\{B\}/g, BASE).replace(/\{V\}/g, VER)
                      .replace(/\{AHEAD\}/g, String(RUN_AHEAD_MS))
+                     .replace(/\{SPARE\}/g, String(RUN_SPARE_MS))
                      .replace(/\{CHUNK\}/g, String(RUN_CHUNK_MS));
     var w;
     try { w = new Worker(G.URL.createObjectURL(new Blob([src], { type: 'application/javascript' }))); }
@@ -674,11 +681,19 @@
       if (d.reset && onEvent) onEvent(f, null);
     };
     w.onerror = function (e) { if (onEvent) onEvent(null, (e && e.message) || 'worker failed'); };
+    // Tell the heart how far the screen has got, so it works no further
+    // ahead than the screen can use.
+    var tell = setInterval(function () {
+      if (live) try { w.postMessage({ read: Math.round((f.read || 0) * 1000 / hz) }); } catch (x) {}
+    }, 1000);
     var handle = {
       feed: f,
       running: function () { return live; },
       scene: function (sp) { if (live) w.postMessage({ spec: sp, hz: hz }); },
-      stop: function () { live = false; try { w.postMessage({ stop: 1 }); w.terminate(); } catch (x) {} },
+      stop: function () {
+        live = false; clearInterval(tell);
+        try { w.postMessage({ stop: 1 }); w.terminate(); } catch (x) {}
+      },
     };
     handle.scene(spec);
     return handle;
