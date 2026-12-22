@@ -605,8 +605,8 @@ body.deep-loading #create-panel { visibility: hidden; }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
 <script src="sim_session_prep.js"></script>
-<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=3"></script>
-<script src="ecg_heart.js?v=3"></script>
+<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=4"></script>
+<script src="ecg_heart.js?v=4"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
 <script src="https://1984tpearson.github.io/dash/monitor_alarms.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_config_schema.js"></script>
@@ -2106,27 +2106,42 @@ function show12LeadPrint() {
       if (st) st.textContent = 'Recorded. Close and reopen to record a fresh one if the rhythm changes.';
     }
   });
+  // The printout is this patient's own heart or nothing: the engine's drawn
+  // rhythms are never printed, since a 12-lead is the thing a clinician reads
+  // most closely.
+  inst.setHeartOnly(true);
   inst.setRhythm(mapped.key, mapped.bpm, mapped.bbbMode);
   _ecg12Inst = inst;
 
   // The sweep is recorded once and then frozen, so the heart's trace has to
   // be in hand before it starts: half a page of one trace and half of
-  // another would be no use to anybody. If the recording can't be made, the
-  // engine's own drawing is printed instead, as it was before.
-  const startCapture = () => { if (_ecg12Inst === inst) inst.capture(); };
-  if (typeof ECGHeart === 'undefined') { startCapture(); return; }
+  // another would be no use to anybody.
+  const failed = (why) => {
+    const st = document.getElementById('ecg12-status');
+    if (st) st.textContent = why;
+  };
+  if (typeof ECGHeart === 'undefined') {
+    failed('This patient\u2019s heart didn\u2019t load, so there is no trace to print. Close this and try again.');
+    return;
+  }
   const st0 = document.getElementById('ecg12-status');
   if (st0) st0.textContent = 'Running this patient\u2019s heart\u2026';
   const spec = ECGHeart.mapRhythm(rhythmStr, hr);
   spec.patient = ecg12Patient(s);
   ECGHeart.request(spec, (packed, err) => {
     if (_ecg12Inst !== inst) return;
-    if (!err && packed) {
-      try { inst.setHeartLoop(ECGHeart.unpack(packed)); } catch (e) {}
+    if (err || !packed) {
+      failed('This patient\u2019s heart couldn\u2019t be run, so there is no trace to print. Close this and try again.');
+      return;
+    }
+    try { inst.setHeartLoop(ECGHeart.unpack(packed)); }
+    catch (e) {
+      failed('This patient\u2019s heart couldn\u2019t be read, so there is no trace to print. Close this and try again.');
+      return;
     }
     const st = document.getElementById('ecg12-status');
     if (st) st.textContent = 'Recording 12-lead\u2026';
-    startCapture();
+    inst.capture();
   });
 }
 

@@ -132,6 +132,7 @@ class ECGEngine {
   // Draw from a trace recorded off the ECG Lab's simulated heart. Pass null to
   // go back to this file's own built-in rhythms.
   setHeartLoop(loop) { this._heartLoop = loop || null; if (this._pub.setHeartLoop) this._pub.setHeartLoop(loop); }
+  setHeartOnly(v) { if (this._pub.setHeartOnly) this._pub.setHeartOnly(v); }
   capture()       { if (this._pub.toggleCapture) this._pub.toggleCapture(); }
   resume()        { this._frozen = false; this._leadsFrozen = false; this._captureMode = false; if (this._pub.resume) this._pub.resume(); }
   toggleCapture() { if (this._pub.toggleCapture) this._pub.toggleCapture(); }
@@ -1364,11 +1365,31 @@ const ERASE_PX=2;
 // drawn on top, the way a monitor puts them over a pacing spike.
 // =====================================================================
 let heartLoop=null, heartLeadPos=0, heartStripPos=0;
-const heartLeadTmp={}, heartStripTmp={};
+// A page can say that this display shows a simulated heart and nothing else.
+// Then, in the moment before a heart is handed over or while a new rhythm is
+// being built, the trace sits on the baseline rather than falling back to the
+// shapes this file draws itself.
+let heartOnly=false;
+const heartLeadTmp={}, heartStripTmp={}, heartFlatLead={}, heartFlatStrip={};
+function heartFlat(o){
+  for(let j=0;j<LEAD_LAYOUT.length;j++) o[LEAD_LAYOUT[j]]=0;
+  o.II=0; o._spike=false; return o;
+}
 const HEART_PXMV = SMALL_SQ_PX*10;   // ten millimetres to the millivolt, as on paper
 let heartPxMv = HEART_PXMV, heartStripPxMv = HEART_PXMV, heartPeaks = null;
 function heartRead(pos, dtMs, out, pxmv){
   const adv=dtMs*heartLoop.hz/1000;
+  if(heartLoop.isFeed){
+    // A heart still beating: the trace walks forward through what the heart
+    // has made. If it runs out, because the device cannot keep up, it goes
+    // back a couple of seconds rather than slow down and show a wrong rate.
+    const at=heartLoop.clamp(pos);
+    ECGHeart.feedAt(heartLoop,at,out);
+    for(const k in out){ if(k!=='_spike'&&k!=='_next') out[k]*=pxmv; }
+    out._spike=ECGHeart.feedPaceBetween(heartLoop,at,at+adv);
+    out._next=at+adv;
+    return out;
+  }
   ECGHeart.at(heartLoop,pos,out);
   for(const k in out){ if(k!=='_spike'&&k!=='_next') out[k]*=pxmv; }
   out._spike=ECGHeart.paceBetween(heartLoop,pos,pos+adv);
@@ -1376,13 +1397,13 @@ function heartRead(pos, dtMs, out, pxmv){
   return out;
 }
 function heartLeadSamples(dtMs){
-  if(!heartLoop) return null;
+  if(!heartLoop) return heartOnly?heartFlat(heartFlatLead):null;
   const out=heartRead(heartLeadPos,dtMs,heartLeadTmp,heartPxMv);
   heartLeadPos=out._next;
   return out;
 }
 function heartStripSamples(dtMs){
-  if(!heartLoop) return null;
+  if(!heartLoop) return heartOnly?heartFlat(heartFlatStrip):null;
   const out=heartRead(heartStripPos,dtMs,heartStripTmp,heartStripPxMv);
   heartStripPos=out._next;
   return out;
@@ -1395,6 +1416,7 @@ function heartFitStrip(){
   const pk=heartPeaks[stripLeadName]||heartPeaks.II||0;
   heartStripPxMv = pk>0.05 ? Math.min(HEART_PXMV, (STRIP_H*0.42)/pk) : HEART_PXMV;
 }
+function setHeartOnly(v){ heartOnly=!!v; }
 function setHeartLoop(loop){
   heartLoop = (loop && typeof ECGHeart!=='undefined') ? loop : null;
   heartLeadPos=0; heartStripPos=0;
@@ -1405,14 +1427,22 @@ function setHeartLoop(loop){
   // what paper uses. Every lead moves together, so the shape is untouched.
   heartPxMv = HEART_PXMV; heartStripPxMv = HEART_PXMV; heartPeaks = null;
   if(!heartLoop) return;
-  const probe={}, peaks={}; let peak=0;
-  for(let j=0;j<LEAD_LAYOUT.length;j++) peaks[LEAD_LAYOUT[j]]=0;
-  for(let i=0;i<heartLoop.n;i++){
-    ECGHeart.at(heartLoop,i,probe);
-    for(let j=0;j<LEAD_LAYOUT.length;j++){
-      const nm=LEAD_LAYOUT[j], v=Math.abs(probe[nm]);
-      if(v>peaks[nm]) peaks[nm]=v;
-      if(v>peak) peak=v;
+  let peaks, peak=0;
+  if(heartLoop.isFeed){
+    // A running heart has no finished recording to look through, so it says
+    // how tall its leads ran while it was settling.
+    peaks=heartLoop.peaks||{};
+    for(let j=0;j<LEAD_LAYOUT.length;j++) peak=Math.max(peak, peaks[LEAD_LAYOUT[j]]||0);
+  } else {
+    const probe={}; peaks={};
+    for(let j=0;j<LEAD_LAYOUT.length;j++) peaks[LEAD_LAYOUT[j]]=0;
+    for(let i=0;i<heartLoop.n;i++){
+      ECGHeart.at(heartLoop,i,probe);
+      for(let j=0;j<LEAD_LAYOUT.length;j++){
+        const nm=LEAD_LAYOUT[j], v=Math.abs(probe[nm]);
+        if(v>peaks[nm]) peaks[nm]=v;
+        if(v>peak) peak=v;
+      }
     }
   }
   heartPeaks=peaks;
@@ -1941,6 +1971,7 @@ function doCapture() {
     _self._pub.setBBB       = setBBB;
     _self._pub.setStripLead = setStripLead;
     _self._pub.setHeartLoop = setHeartLoop;
+  _pub.setHeartOnly = setHeartOnly;
     _self._pub.triggerShockArtifact = triggerShockArtifact;
     _self._pub.onSlider     = onSlider;
     _self._pub.toggleCapture = (typeof toggleCapture !== 'undefined') ? toggleCapture : null;

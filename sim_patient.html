@@ -605,8 +605,8 @@ body.mode-avatar #monitor-col { display: none !important; }
   </div>
 </div>
 
-<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=3"></script>
-<script src="ecg_heart.js?v=3"></script>
+<script src="https://1984tpearson.github.io/dash/ecg_engine.js?v=4"></script>
+<script src="ecg_heart.js?v=4"></script>
 <script src="https://1984tpearson.github.io/dash/pleth.js"></script>
 <script src="https://1984tpearson.github.io/dash/sim_engine.js"></script>
 <script src="https://1984tpearson.github.io/dash/patient_voice.js"></script>
@@ -2178,7 +2178,7 @@ let _lastHR = 90;
 // that work on the control screen. Until a recording arrives the engine's own
 // drawn rhythms fill the monitor, so the screen is never blank and a failure
 // costs nothing.
-let _heartLoop = null, _heartWant = '', _heartRhythm = '', _heartJob = 0, _heartScenarioId = null;
+let _heartRun = null, _heartWant = '', _heartScenarioId = null;
 
 function _heartSeedFrom(str) {
   let h = 2166136261;
@@ -2200,35 +2200,42 @@ function heartPatient() {
   return p;
 }
 
-// A recording holds one rhythm at one rate, so a fresh one is asked for when
-// the rhythm changes or the rate has moved by more than a few beats. Smaller
-// drifts are left alone: re-recording for them would run the heart constantly
-// and change nothing anyone can see.
-// A changed rhythm drops the recording at once, so a shock or an arrest shows
-// on the monitor the moment it happens, with the engine's own drawing until
-// the new recording lands a second or two later.
+// The heart runs on this device for as long as the monitor is up, a couple of
+// seconds ahead of what is on screen, and the trace is drawn off it as it
+// comes. So a scripted rhythm shows almost at once: all it costs is building
+// the heart for the new rhythm and letting it settle, which is what the ECG
+// Lab does when you change the rhythm there.
+//
+// Until the new rhythm's first beats arrive the heart keeps running on the
+// old one, the way a monitor carries on showing what the patient was in. A
+// device that cannot keep up repeats its last couple of seconds rather than
+// slow the trace down, which would show a rate the patient does not have.
+//
+// A rate that has only drifted a few beats is left alone: building the heart
+// again would restart it mid-beat for a change nobody can see.
 function wantHeart(rhythmStr, hr) {
   if (typeof ECGHeart === 'undefined' || !_ecgInst) return;
   const band = Math.round((parseInt(hr) || 0) / 8);
   const want = rhythmStr + '|' + band + '|' + JSON.stringify(heartPatient());
   if (want === _heartWant) return;
-  if (rhythmStr !== _heartRhythm) {
-    _heartLoop = null;
-    try { _ecgInst.setHeartLoop(null); } catch (e) {}
-  }
   _heartWant = want;
-  _heartRhythm = rhythmStr;
-  if (_heartJob) { ECGHeart.drop(_heartJob); _heartJob = 0; }
   const spec = ECGHeart.mapRhythm(rhythmStr, parseInt(hr) || 0);
   spec.patient = heartPatient();
-  const mine = want;
-  _heartJob = ECGHeart.request(spec, (packed, err) => {
-    _heartJob = 0;
-    if (err || !packed || mine !== _heartWant) return;
-    _heartLoop = ECGHeart.unpack(packed);
-    if (_ecgInst) _ecgInst.setHeartLoop(_heartLoop);
+  spec.hz = ECGHeart.HZ_SCREEN;
+  if (_heartRun) { _heartRun.scene(spec); return; }
+  _heartRun = ECGHeart.start(spec, (feed, err) => {
+    if (err || !feed || !_ecgInst) return;
+    _ecgInst.setHeartLoop(feed);
   });
 }
+
+// The heart is stopped when the monitor goes, so nothing keeps running on the
+// device behind a closed session.
+function stopHeart() {
+  if (_heartRun) { try { _heartRun.stop(); } catch (e) {} _heartRun = null; }
+  _heartWant = '';
+}
+window.addEventListener('pagehide', stopHeart);
 
 function ensureECG(hr) {
   // HR alone can't distinguish arrest rhythms (asystole/VF/PEA all show "no
@@ -2249,8 +2256,12 @@ function ensureECG(hr) {
     // into a rebuild.
     _ecgBuiltBox = { w: Math.round(wrap.clientWidth), h: Math.round(availH) };
     _ecgInst = new ECGEngine(container, { mode: '12lead', theme: 'monitor', height: availH });
+    // This monitor shows the simulated heart and nothing else: the engine's
+    // own drawn rhythms are never put on screen here, not even in the moment
+    // before the heart has its first beats ready.
+    _ecgInst.setHeartOnly(true);
     _ecgInst.setRhythm(mapped.key, mapped.bpm, mapped.bbbMode);
-    if (_heartLoop) _ecgInst.setHeartLoop(_heartLoop);
+    if (_heartRun && _heartRun.feed) _ecgInst.setHeartLoop(_heartRun.feed);
     _currentRhythmKey = mapped.key;
     setLeadDisplay();
     wantHeart(rhythmStr, hr);

@@ -487,9 +487,202 @@
   // wanted. The worker finishes it; the answer is dropped.
   function drop(id) { delete waiting[id]; }
 
+  // ── the heart running on, rather than a recording of it ───────────────
+  // A monitor shows a heart that is still beating, so the trace can come off
+  // the heart as it goes instead of off a stretch recorded earlier. The heart
+  // runs on a worker thread a little ahead of the screen and sends what it
+  // has made; the page keeps those samples in a ring and draws its way along
+  // them. Changing the rhythm costs only the moment it takes to build the new
+  // heart and let it settle, which is why the Lab answers at once.
+
+  // How far ahead the heart works, how much the ring holds, and how far back
+  // the trace repeats if a device cannot keep up.
+  var RUN_AHEAD_MS = 2500, RUN_CHUNK_MS = 250, RING_SEC = 30, HOLD_MS = 2000;
+
+  // The ring the page draws from. Samples are written at the head and read
+  // behind it. It is read with the same at() as a recorded loop, so nothing
+  // downstream has to know which of the two it has.
+  function feed(hz) {
+    var n = Math.round(hz * RING_SEC), leads = {};
+    for (var i = 0; i < LEADS8.length; i++) leads[LEADS8[i]] = new Float32Array(n);
+    return {
+      isFeed: true, hz: hz, n: n, leads: leads, pace: [],
+      head: 0,      // samples written since this heart started
+      read: 0,      // where the trace has got to
+      peaks: null, rate: 0, rhythm: '',
+      // Keep only the pacing marks still inside the ring.
+      trim: function () {
+        var low = this.head - this.n;
+        while (this.pace.length && this.pace[0] < low) this.pace.shift();
+      },
+      push: function (block, len, marks) {
+        var w = this.head % this.n;
+        for (var li = 0; li < LEADS8.length; li++) {
+          var a = this.leads[LEADS8[li]], o = li * len;
+          for (var s = 0; s < len; s++) a[(w + s) % this.n] = block[o + s];
+        }
+        if (marks) for (var m = 0; m < marks.length; m++) this.pace.push(this.head + marks[m]);
+        this.head += len;
+        this.trim();
+      },
+      // What is there to draw. A device that cannot keep up runs out of
+      // samples; rather than slow the trace down, which would show the wrong
+      // rate, it goes back a couple of seconds and draws those again.
+      clamp: function (pos) {
+        var oldest = Math.max(0, this.head - this.n);
+        if (pos > this.head - 1) return this.head - 1 - Math.round(HOLD_MS * this.hz / 1000);
+        if (pos < oldest) return oldest;
+        return pos;
+      },
+    };
+  }
+
+  // One sample out of a running feed, all twelve leads, as at() does for a
+  // loop. The ring wraps, so a sample is found at its place inside it.
+  function feedAt(f, s, out) {
+    out = out || {};
+    var n = f.n, L = f.leads;
+    var i = Math.floor(s), w = s - i;
+    var a = ((i % n) + n) % n, b = (a + 1) % n;
+    var I = L.I[a] + (L.I[b] - L.I[a]) * w;
+    var II = L.II[a] + (L.II[b] - L.II[a]) * w;
+    out.I = I; out.II = II; out.III = II - I;
+    out.aVR = -(I + II) / 2; out.aVL = I - II / 2; out.aVF = II - I / 2;
+    for (var k = 1; k <= 6; k++) {
+      var v = L['V' + k];
+      out['V' + k] = v[a] + (v[b] - v[a]) * w;
+    }
+    return out;
+  }
+
+  function feedPaceBetween(f, from, to) {
+    for (var i = 0; i < f.pace.length; i++) if (f.pace[i] >= from && f.pace[i] < to) return true;
+    return false;
+  }
+
+  // ── the heart itself, kept running ─────────────────────────────────────
+  // Used inside the worker. It builds the heart once, then a scene for the
+  // rhythm asked for, lets it settle and hands out the leads as they come.
+  function runner(hz) {
+    var H = heart(), P = null, E = null, made = 0, warm = 0, lastPace = 0;
+    var step = 1000 / hz;
+    return {
+      gain: H.gain,
+      // Build the heart for this rhythm and let it settle before it is shown.
+      scene: function (sp) {
+        var sc = {
+          rhythm: sp.rhythm || 'nsr', conduction: sp.conduction || 'normal',
+          condition: sp.condition || 'none', infarct: sp.infarct || 'none',
+          stage: sp.stage || 'acute',
+        };
+        for (var ck = 0; ck < CTRL_KEYS.length; ck++) {
+          var k = CTRL_KEYS[ck];
+          if (sp[k] !== undefined && sp[k] !== null) sc[k] = sp[k];
+        }
+        P = H.forPatient(sp.patient || { seed: 1 });
+        E = P.engine(sc);
+        warm = 1500; made = warm; lastPace = 0;
+        E.advance(warm + E.LAG + 2);
+        // How tall this rhythm's leads run, so the screen can set its gain
+        // before the first sample is drawn.
+        var probe = {}, peaks = {};
+        for (var li = 0; li < LEADS12.length; li++) peaks[LEADS12[li]] = 0;
+        for (var t = 200; t < warm; t += 2) {
+          E.leadsAt(t, probe);
+          for (var lj = 0; lj < LEADS12.length; lj++) {
+            var nm = LEADS12[lj], v = Math.abs(probe[nm]);
+            if (v > peaks[nm]) peaks[nm] = v;
+          }
+        }
+        return { peaks: peaks, rate: P.rate, rhythm: sc.rhythm };
+      },
+      // The next stretch of heart, ready to send.
+      chunk: function (ms) {
+        var len = Math.round(ms / step);
+        if (!E || len < 1) return null;
+        var to = made + len * step;
+        E.advance(to + E.LAG + 2);
+        var block = new Float32Array(LEADS8.length * len), tmp = {};
+        for (var s = 0; s < len; s++) {
+          E.leadsAt(made + s * step, tmp);
+          for (var li = 0; li < LEADS8.length; li++) block[li * len + s] = tmp[LEADS8[li]];
+        }
+        var marks = [], pl = E.paceLog || [];
+        for (var pi = lastPace; pi < pl.length; pi++) {
+          var ps = Math.round((pl[pi] - made) / step);
+          if (ps >= 0 && ps < len) marks.push(ps);
+        }
+        lastPace = pl.length;
+        made = to;
+        return { block: block, len: len, marks: marks };
+      },
+    };
+  }
+
+  // ── running the heart from a page ──────────────────────────────────────
+  // start(spec, onReady) gives back a handle: f.feed is the ring the page
+  // draws from, f.scene(spec) changes the rhythm, f.stop() ends it.
+  var RUN_SRC = "importScripts('{B}ecg_lab_model.js','{B}ecg_heart.js');\n" +
+    "var R=null,F=null,hz=250,timer=0,t0=0,made=0;\n" +
+    "function send(c,extra){var m={len:c.len,marks:c.marks};if(extra)for(var k in extra)m[k]=extra[k];" +
+    "m.block=c.block;postMessage(m,[c.block.buffer]);}\n" +
+    "function tick(){" +
+    "var want=(Date.now()-t0)+{AHEAD};if(want>made+2000)want=made+2000;" +
+    "while(made<want){var c=R.chunk({CHUNK});if(!c)break;made+=c.len*1000/hz;send(c);}" +
+    "timer=setTimeout(tick,{CHUNK});}\n" +
+    "self.onmessage=function(e){var d=e.data||{};try{\n" +
+    " if(d.stop){clearTimeout(timer);timer=0;R=null;return;}\n" +
+    " if(d.hz)hz=d.hz;\n" +
+    " if(!R)R=ECGHeart.runner(hz);\n" +
+    " clearTimeout(timer);\n" +
+    " var info=R.scene(d.spec);\n" +
+    " t0=Date.now();made=0;\n" +
+    " var first=R.chunk({AHEAD});\n" +
+    " send(first,{reset:1,peaks:info.peaks,rate:info.rate,rhythm:info.rhythm,gain:R.gain});\n" +
+    " made=first.len*1000/hz;\n" +
+    " timer=setTimeout(tick,{CHUNK});\n" +
+    "}catch(err){postMessage({error:String((err&&err.message)||err)});}};";
+
+  function start(spec, onEvent) {
+    if (typeof Worker === 'undefined' || !BASE || !G.URL || !G.Blob) {
+      if (onEvent) onEvent(null, 'no worker here');
+      return null;
+    }
+    var hz = spec.hz || HZ_SCREEN;
+    var src = RUN_SRC.replace(/\{B\}/g, BASE)
+                     .replace(/\{AHEAD\}/g, String(RUN_AHEAD_MS))
+                     .replace(/\{CHUNK\}/g, String(RUN_CHUNK_MS));
+    var w;
+    try { w = new Worker(G.URL.createObjectURL(new Blob([src], { type: 'application/javascript' }))); }
+    catch (e) { if (onEvent) onEvent(null, String(e.message || e)); return null; }
+    var f = feed(hz), live = true;
+    w.onmessage = function (e) {
+      var d = e.data || {};
+      if (d.error) { if (onEvent) onEvent(null, d.error); return; }
+      if (d.reset) {
+        f = feed(hz);
+        f.peaks = d.peaks; f.rate = d.rate; f.rhythm = d.rhythm;
+        handle.feed = f;
+      }
+      f.push(d.block, d.len, d.marks);
+      if (d.reset && onEvent) onEvent(f, null);
+    };
+    w.onerror = function (e) { if (onEvent) onEvent(null, (e && e.message) || 'worker failed'); };
+    var handle = {
+      feed: f,
+      running: function () { return live; },
+      scene: function (sp) { if (live) w.postMessage({ spec: sp, hz: hz }); },
+      stop: function () { live = false; try { w.postMessage({ stop: 1 }); w.terminate(); } catch (x) {} },
+    };
+    handle.scene(spec);
+    return handle;
+  }
+
   var api = { LEADS8: LEADS8, LEADS12: LEADS12, HZ_SCREEN: HZ_SCREEN, HZ_PRINT: HZ_PRINT,
               mapRhythm: mapRhythm, makeLoop: makeLoop, pack: pack, unpack: unpack, at: at,
-              paceBetween: paceBetween, request: request, drop: drop };
+              paceBetween: paceBetween, request: request, drop: drop,
+              feed: feed, feedAt: feedAt, feedPaceBetween: feedPaceBetween,
+              runner: runner, start: start };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ECGHeart = api;
 })(typeof self !== 'undefined' ? self : this);

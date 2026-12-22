@@ -1,0 +1,41 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Running heart check</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#06101c;color:#cfe;font:14px system-ui;margin:0;padding:12px}
+#box{height:420px;background:#000;margin:10px 0}button{margin:2px;padding:8px 10px}
+#log{white-space:pre;font:12px ui-monospace;color:#9fc}</style></head><body>
+<div id="bar"></div>
+<div id="box"></div>
+<div id="log">starting…</div>
+<script src="ecg_engine.js?v=4"></script>
+<script src="ecg_heart.js?v=4"></script>
+<script>
+const PT={seed:7,age:55,sex:'m',weight:82};
+let inst=null,run=null,t0=0,waiting='';
+const R=['Sinus rhythm|72','Ventricular tachycardia|170','Ventricular fibrillation|0','Paced rhythm (VVI)|72',
+         'Atrial flutter|150','Complete heart block|38','Sinus rhythm with PVCs|70','Asystole|0'];
+const bar=document.getElementById('bar');
+R.forEach(r=>{const b=document.createElement('button');b.textContent=r.split('|')[0];b.onclick=()=>go(r);bar.appendChild(b);});
+inst=new ECGEngine(document.getElementById('box'),{mode:'12lead',theme:'monitor',height:420});
+inst.setHeartOnly(true);
+inst.setRhythm('nsr',72,'none');
+function go(r){
+  const [name,hr]=r.split('|');
+  const spec=ECGHeart.mapRhythm(name,parseInt(hr)||0);
+  spec.patient=PT; spec.hz=ECGHeart.HZ_SCREEN;
+  t0=performance.now(); waiting=name;
+  if(run){ run.scene(spec); return; }
+  run=ECGHeart.start(spec,(feed,err)=>{
+    if(err){document.getElementById('log').textContent='ERROR: '+err;return;}
+    inst.setHeartLoop(feed);
+    document.getElementById('log').textContent='first beats of '+waiting+' after '+Math.round(performance.now()-t0)+' ms';
+  });
+}
+go(R[0]);
+setInterval(()=>{
+  if(!run||!run.feed)return;
+  const f=run.feed;
+  document.getElementById('log').textContent =
+    'rhythm '+f.rhythm+'  rate '+f.rate+'  made '+(f.head/f.hz).toFixed(1)+'s  drawn '+(f.read||0)+
+    '  ahead '+((f.head-(f.read||0))/f.hz).toFixed(1)+'s  pace marks '+f.pace.length;
+},500);
+</script></body></html>
