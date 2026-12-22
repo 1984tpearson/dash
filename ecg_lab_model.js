@@ -103,20 +103,18 @@
   // ------------------------------------------------------------ physiology
   // Speeds in cm/ms. Ventricular muscle conducts about 2.5 times faster
   // along its fibres than across them.
-  const CV_ATRIA = 0.1, CV_LONG = 0.07, CV_TRANS = 0.028;
+  const CV_ATRIA = 0.1, CV_LONG = 0.045, CV_TRANS = 0.018;
   // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
   // endocardium, so the wave spreads over the inner surface more slowly.
   const CV_PK = 0.4;
   const PMJ_FRACTION = 0.2;        // share of sites along the Purkinje branches that join the muscle (every fibre end does)
-  const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 12, PMJ_RETRO_FRACTION = 0.35;
+  const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 25, PMJ_RETRO_FRACTION = 0.25;
   // A wave that enters the Purkinje fibres backwards from the muscle (a beat
   // that starts in the ventricles) still runs through the network and up to
   // the His bundle and lower AV node, leaving them refractory, but gets back
   // out into the muscle at only some junctions, and late. So such beats spread
   // mostly through muscle and come out wide, as they do in real hearts.
-  const RETRO_EXIT = 0.4, RETRO_EXIT_DELAY = 30;
-  // VF's sick muscle is slowed relative to the old muscle speed (0.045/0.018)
-  // it was tuned at, so its wavelets keep the same size
+  const RETRO_EXIT = 0.3, RETRO_EXIT_DELAY = 60;
   // Torsades de pointes: on a long QT heart the source of each beat travels,
   // a step round the ventricles every time, so the heart's vector turns with
   // it and the complexes grow, shrink and flip over about a dozen beats: the
@@ -132,7 +130,7 @@
   // steady twist of torsades and on a heart whose QT is normal.
   const PVT_SITES = 12;
   const PVT_RATE = 210;      // how often the circling wave breaks out, a minute
-  const VF_SLOW = 1.55;
+  const VF_SLOW = 1;        // VF's sick muscle needs no extra slowing at the real muscle speed
   // places to start a wave again if VF dies out (see the vfwatch kick)
   const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
   const RVS_PK = 0.3, RVOT_PK = -0.4;
@@ -569,10 +567,12 @@
     for (let q = 0; q < NPK; q++) {
       const t = pkVox[q], a = N + q;
       // junctions with the muscle: at every fibre end and at some sites along
-      // the branches (fewer conduct from muscle back into the fibre)
+      // the branches. The other way is much harder, because a sheet of muscle
+      // has to charge a thin fibre, so only the ends can be driven, only some
+      // of them, and slowly.
       if (isEnd[t] || hash01(t * 7 + 1) < PMJ_FRACTION) {
         link(a, t, PMJ_DELAY, 1);
-        if (hash01(t * 13 + 5) < PMJ_RETRO_FRACTION) link(t, a, PMJ_RETRO_DELAY, 2);
+        if (isEnd[t] && hash01(t * 13 + 5) < PMJ_RETRO_FRACTION) link(t, a, PMJ_RETRO_DELAY, 2);
       }
     }
     // AV junction: atria -> AV node (3 in series) -> His; slow pathway in parallel
