@@ -1388,6 +1388,7 @@ function heartRead(pos, dtMs, out, pxmv){
     for(const k in out){ if(k!=='_spike'&&k!=='_next') out[k]*=pxmv; }
     out._spike=ECGHeart.feedPaceBetween(heartLoop,at,at+adv);
     out._next=at+adv;
+    heartLoop.read=out._next;
     return out;
   }
   ECGHeart.at(heartLoop,pos,out);
