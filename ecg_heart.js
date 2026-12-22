@@ -152,9 +152,21 @@
     svt:    { key: 'svtRate', min: 150, max: 230 },
     af:     { key: 'afRate',  min: 70,  max: 180 },
     chb:    { key: 'escape',  min: 20,  max: 60  },
-    // only every second beat reaches the ventricles, so the atria run at
-    // twice the pulse
-    avb2:   { key: 'rate',    min: 30,  max: 180, times: 2 },
+    // Only every second beat reaches the ventricles, so the atria run at twice
+    // the pulse. The ratio has to be said: left out, the heart falls back to
+    // its own default of four, which is a 4:1 block and a quarter of the rate.
+    avb2:   { key: 'rate',    min: 30,  max: 180, times: 2, set: { ratio: 2 } },
+    // Mobitz II drops a beat now and then, so the ventricles run slower than
+    // the sinus node. Measured on this heart, about four in five get through
+    // at the ratio the Lab uses, so the sinus node is set a little above the
+    // pulse that was asked for.
+    mobitz2: { key: 'rate',   min: 30,  max: 180, times: 1.25, set: { ratio: 4 } },
+    // Every sinus beat in bigeminy is followed by an extra one, and every
+    // second in trigeminy, so the heart makes two complexes for each sinus
+    // beat, or three for every two. The rate the monitor counts is all of
+    // them, so the sinus node runs at the share of it that is its own.
+    bigem:  { key: 'rate',    min: 30,  max: 180, times: 0.5 },
+    trigem: { key: 'rate',    min: 30,  max: 180, times: 2 / 3 },
     agonal: { key: 'rate',    min: 6,   max: 40  },
     // An escape focus only takes over while it is faster than the sinus
     // node, and the sinus node will not go below about 50 here, so asking
@@ -166,8 +178,17 @@
     // asked of them. Fibrillation has no rate, a flutter's pulse follows how
     // many waves get through, and torsades and polymorphic VT run at
     // whatever their own breakout does.
-    vf: null, asys: null, pvt: null, tdp: null, aflut: null, quiet: null,
+    vf: null, asys: null, pvt: null, tdp: null, aflut: 'flutter', quiet: null,
   };
+
+  // A flutter's circuit runs at about 300 a minute whatever the pulse is; what
+  // sets the pulse is how many of those waves the AV node blocks. So a rate is
+  // asked for by choosing the block: 2:1 is about 150, 3:1 about 100 and 4:1
+  // about 75, which is as slow as the Lab's blocks go.
+  var FLUT_CIRCUIT = 300;
+  function flutterRatio(hr) {
+    return String(Math.max(2, Math.min(4, Math.round(FLUT_CIRCUIT / hr))));
+  }
   var RATE_DEF = { key: 'rate', min: 30, max: 180 };
   var hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
@@ -191,9 +212,12 @@
       }
     }
     var ctrl = hasOwn(RATE_CTRL, out.rhythm) ? RATE_CTRL[out.rhythm] : RATE_DEF;
-    if (ctrl && want) {
+    if (ctrl === 'flutter') {
+      if (want) out.flutRatio = flutterRatio(want);
+    } else if (ctrl && want) {
       var v = Math.round(want * (ctrl.times || 1));
       out[ctrl.key] = Math.max(ctrl.min, Math.min(ctrl.max, v));
+      if (ctrl.set) for (var k in ctrl.set) if (hasOwn(ctrl.set, k)) out[k] = ctrl.set[k];
     }
     return out;
   }
