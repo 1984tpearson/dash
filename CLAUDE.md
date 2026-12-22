@@ -1951,6 +1951,13 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **Live sim monitor: a Capture 12-lead button (Tim, 22 Dec 2026).** His
+  words: "the monitor side of the live sim needs a 'capture' function the
+  same as the ECG lab, that shows a simulated printout of the 12 lead". So
+  the patient device gets the same button the Lab has, and it shows the
+  printed 12-lead for the patient the monitor is already running. The control
+  screen has one already; this is the same thing on the monitor side.
+
 - **ECG Lab: print a captured 12-lead (Tim, 19 Dec 2026, for later).** His
   words: "at some point i want to be able to print a capture of the 12 lead,
   in standard 12 lead dimensions and layout". What is wanted: take the

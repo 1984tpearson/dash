@@ -543,7 +543,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=40"></script>
+<script src="ecg_lab_model.js?v=41"></script>
 <script>
 (function () {
   'use strict';
@@ -1216,8 +1216,14 @@
         cells.push({ x0: j * (cw + gap), y0, w: cw, h: rh, lead: l, label: l, mid, pmv, lo: -(y0 + rh - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
       }));
     }
-    const win = sel === 'ALL' ? 2500 : 4000;
-    cells.forEach(c => { c.ppm = c.w / win; c.lastY = null; });
+    // The trace moves at 25 mm a second against 10 mm to the millivolt, so the
+    // two scales come off the same millimetre: pmv is pixels to the millivolt,
+    // so a millimetre is pmv/10 pixels and a millisecond is a fortieth of that.
+    // How many seconds a cell holds then follows from how wide it is, the way
+    // a wider monitor shows more of the trace instead of a stretched copy of
+    // the same few seconds.
+    cells.forEach(c => { c.ppm = c.pmv / 400; c.lastY = null; });
+    const win = Math.round(cells[0].w / cells[0].ppm);
     return { win, cells, thin: cells.length > 1 };
   }
   function resetStrip() {

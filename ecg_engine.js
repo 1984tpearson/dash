@@ -235,7 +235,16 @@ const LEAD_W = Math.floor(MONITOR_W / 4);
 const STRIP_W = MONITOR_W;
 
 // Timing
-const PX_PER_MS       = STRIP_W / 6000;
+// A monitor is paper moving at 25 mm a second, with a millivolt standing
+// 10 mm tall. Both scales have to come off the same millimetre, or a wide
+// window spreads the same few seconds over more pixels: the beats come out
+// wider without coming out taller, and small waves flatten into long humps.
+// So the millimetre is set by how tall a lead's row is, and the width of the
+// window then decides how many seconds it holds, the way a wider monitor
+// shows more of the trace rather than a stretched version of the same trace.
+const LEAD_MM         = 24;                      // a lead's row, in millimetres
+const MM_PX           = LEAD_H / LEAD_MM;        // one millimetre, in pixels
+const PX_PER_MS       = MM_PX * 25 / 1000;       // 25 millimetres a second
 const STRIP_PX_PER_MS = PX_PER_MS;
 const SMALL_SQ_MS  = 40;
 const SMALL_SQ_PX  = SMALL_SQ_MS * PX_PER_MS;
@@ -1412,10 +1421,17 @@ function heartStripSamples(dtMs){
 // The rhythm strip is its own display with its own box, so it is sized on the
 // one lead it shows. The twelve boxes above share a gain, the way a twelve
 // lead does, so the leads can be read against each other.
+// Ten millimetres to the millivolt is the standard, and a monitor that cannot
+// fit the trace drops to half of it and says so, rather than inventing a
+// scale of its own. Anything taller than half standard will fit is left to
+// run past the edge of its row, as it does on a real monitor.
+function heartGain(peak, hPx){
+  if(!(peak>0.05)) return HEART_PXMV;
+  return (peak*HEART_PXMV <= hPx*0.45) ? HEART_PXMV : HEART_PXMV/2;
+}
 function heartFitStrip(){
   if(!heartPeaks) { heartStripPxMv=HEART_PXMV; return; }
-  const pk=heartPeaks[stripLeadName]||heartPeaks.II||0;
-  heartStripPxMv = pk>0.05 ? Math.min(HEART_PXMV, (STRIP_H*0.42)/pk) : HEART_PXMV;
+  heartStripPxMv = heartGain(heartPeaks[stripLeadName]||heartPeaks.II||0, STRIP_H);
 }
 function setHeartOnly(v){ heartOnly=!!v; }
 function setHeartLoop(loop){
@@ -1447,7 +1463,7 @@ function setHeartLoop(loop){
     }
   }
   heartPeaks=peaks;
-  if(peak>0.05) heartPxMv=Math.min(HEART_PXMV, (LEAD_H*0.45)/peak);
+  heartPxMv=heartGain(peak, LEAD_H);
   heartFitStrip();
 }
 

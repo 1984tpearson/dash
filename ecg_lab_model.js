@@ -2064,6 +2064,12 @@
     let tEnd = null;
     for (let t = lim; t > q1 + 80; t--) { let m = 0; for (const l of LEADS) m = Math.max(m, Math.abs(L[l][t])); if (m > 0.03 * qrsMax) { tEnd = t; break; } }
     if (tEnd !== null && tEnd < lim - 5 && res.regular) { res.QT = tEnd - q0; const RRs = (rr.length ? rr.reduce((a, c) => a + c, 0) / rr.length : 1000) / 1000; res.QTc = Math.round(res.QT / Math.sqrt(RRs)); }
+    // When the atria fire on their own between the beats, as they do in
+    // flutter and in fibrillation, what sits on the baseline after the QRS is
+    // atrial and not the end of the T wave, so reading the QT off the
+    // baseline measures the gap to the next beat instead. A machine reports
+    // that it cannot measure it, and so does this one.
+    if (E.rhythm === 'af' || E.rhythm === 'aflut') { res.QT = null; res.QTc = null; }
     let aI = 0, aF = 0; for (let t = q0; t <= Math.min(durMs - 1, q1 + 10); t++) { aI += L.I[t]; aF += L.aVF[t]; }
     res.axis = Math.round(Math.atan2(aF, aI) * 180 / Math.PI);
     // the P and T axes the same way: the net direction of lead I and aVF over
