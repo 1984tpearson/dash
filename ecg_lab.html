@@ -543,7 +543,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=41"></script>
+<script src="ecg_lab_model.js?v=42"></script>
 <script>
 (function () {
   'use strict';
@@ -1206,13 +1206,13 @@
       // to read a complex in.
       const rh = h / 12;
       LEADS.forEach((l, i) => {
-        const y0 = i * rh, mid = y0 + rh * 0.62, pmv = rh * 0.36;
+        const y0 = i * rh, mid = y0 + rh * 0.62, pmv = rh * 0.45;
         cells.push({ x0: 0, y0, w, h: rh, lead: l, label: l, mid, pmv, lo: -(y0 + rh - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
       });
     } else {
       const gap = 8, cw = (w - gap) / 2, rh = h / 6;
       ROWS12.forEach((r, i) => r.forEach((l, j) => {
-        const y0 = i * rh, mid = y0 + rh * 0.6, pmv = rh * 0.34;
+        const y0 = i * rh, mid = y0 + rh * 0.6, pmv = rh * 0.45;
         cells.push({ x0: j * (cw + gap), y0, w: cw, h: rh, lead: l, label: l, mid, pmv, lo: -(y0 + rh - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
       }));
     }
