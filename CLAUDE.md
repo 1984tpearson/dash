@@ -2008,6 +2008,17 @@ of them, and don't quietly work around it.
   this heart's own P, which is backwards. Worth looking at the whole trace's
   size before touching the atria.
 
+## How numbers in this file are measured
+
+Tim, 23 Dec 2026, after asking how many examples each check used: any number
+used to judge the heart or decide a change comes from **at least ten seeds**,
+and is reported as a range, saying how many seeds it came from. One patient is
+not enough, because the seed moves the chest wall, the electrode distance, the
+heart's angle and the conduction speed, so a single reading can be the patient
+rather than the heart. Say "one script said" until a second method agrees: on
+this task four different width measures, a VF frequency and the first flutter
+heights were all wrong the first time.
+
 ## Open TODOs
 
 - **The fibre network has far too few ends (measured 23 Dec 2026).** Asked for
