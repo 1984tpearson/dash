@@ -1951,6 +1951,14 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
+- **Check the heart's size and how many Purkinje ends it has (Tim, 23 Dec
+  2026).** His words: "remind me we need to check the heart size". A beat that
+  spreads through muscle alone takes 220 to 300 ms to cross this ventricle,
+  where a real heart manages 140 to 180, so either the model heart is bigger
+  than life or its fibre network has too few ends to deliver the wave. Measure
+  the heart against real dimensions and count the fibre ends (PK_SPACING is
+  0.6 cm) before changing any conduction speed again.
+
 - **Live sim monitor: a Capture 12-lead button (Tim, 22 Dec 2026).** His
   words: "the monitor side of the live sim needs a 'capture' function the
   same as the ECG lab, that shows a simulated printout of the 12 lead". So

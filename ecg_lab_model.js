@@ -103,7 +103,7 @@
   // ------------------------------------------------------------ physiology
   // Speeds in cm/ms. Ventricular muscle conducts about 2.5 times faster
   // along its fibres than across them.
-  const CV_ATRIA = 0.1, CV_LONG = 0.045, CV_TRANS = 0.018;
+  const CV_ATRIA = 0.1, CV_LONG = 0.07, CV_TRANS = 0.028;
   // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
   // endocardium, so the wave spreads over the inner surface more slowly.
   const CV_PK = 0.4;
@@ -130,7 +130,9 @@
   // steady twist of torsades and on a heart whose QT is normal.
   const PVT_SITES = 12;
   const PVT_RATE = 210;      // how often the circling wave breaks out, a minute
-  const VF_SLOW = 1;        // VF's sick muscle needs no extra slowing at the real muscle speed
+  // VF's sick muscle is slowed to the speed its wavelets were tuned at
+  // (0.045/0.018), so they keep their size at the muscle speed above
+  const VF_SLOW = 1.55;
   // places to start a wave again if VF dies out (see the vfwatch kick)
   const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
   const RVS_PK = 0.3, RVOT_PK = -0.4;
