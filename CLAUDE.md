@@ -1949,6 +1949,26 @@ becomes a task.
 so their docs can't be fetched from there. Paste the model's
 `llms-full.txt` in instead — it carries the exact body params and task shape.
 
+## Known inaccuracies in the simulated heart
+
+Measured, understood and left alone on purpose. Tim's call, 23 Dec 2026: these
+two are complex enough to risk breaking what works, so they are recorded here
+rather than fixed. Say so plainly if a rhythm's appearance traces back to one
+of them, and don't quietly work around it.
+
+- **Too few Purkinje ends, and far too few ways back in.** The network has
+  1,673 fibre cells, 730 places where a fibre hands its beat to muscle and
+  only 129 where muscle gets back into a fibre, across a ventricle of 13,791
+  cells. A real heart has hundreds of thousands of junctions. A beat that
+  starts in muscle therefore walks through muscle nearly the whole way instead
+  of jumping into the network and re-emerging somewhere far off, so ectopic,
+  paced and idioventricular beats spread over 220 to 260 ms where a real one
+  takes 140 to 180. Adding junctions means more blocks, which costs run time.
+- **The atria carry about three times the muscle they should.** The atrial
+  wall comes to 83 g against a real 30, because a wall cannot be thinner than
+  one 2.5 mm block and a real atrial wall is 2 to 3 mm. The ventricles are
+  right: 226 g in total, 45 on the right, against a real 250.
+
 ## Open TODOs
 
 - **The fibre network has far too few ends (measured 23 Dec 2026).** Asked for
