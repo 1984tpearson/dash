@@ -1965,9 +1965,10 @@ of them, and don't quietly work around it.
   paced and idioventricular beats spread over 220 to 260 ms where a real one
   takes 140 to 180. Adding junctions means more blocks, which costs run time.
 - **Coarse and fine VF look too much alike, and need a review.** Tim, 23 Dec
-  2026: "it will do for now. Just keep a note that it needs review." Coarse
-  reads 0.32 mV and fine 0.27, where on a real monitor the two are plainly
-  different. Both now come from the heart with nothing forcing their size,
+  2026: "it will do for now. Just keep a note that it needs review." Across ten seeds
+  coarse reads 0.341 to 0.497 mV in lead II and fine 0.221 to 0.399, two
+  ranges that almost entirely overlap, where on a real monitor the two are
+  plainly different. Both now come from the heart with nothing forcing their size,
   which is right, so the difference has to come from how patchy the recovery
   is rather than from a number applied to the trace.
 - **Ventricular fibrillation is about half as tall as it should be.** Measured
@@ -1999,14 +2000,26 @@ of them, and don't quietly work around it.
   2026, before and after the 3 mm wall went in. The sinus P in lead II fell
   from 0.27 mV to 0.14, flutter waves in II from 0.21 to 0.077, and AF's
   fibrillation waves hardly moved, 0.057 to 0.041, so AF was already flat.
-  The QRS did not change, so this is the atria and not the gain. Taken on
-  their own the new numbers are not wrong: a real P in II is 0.1 to 0.25 mV.
-  What is wrong is what they sit beside. This heart's QRS in II is 1.7 mV
-  against a real 0.8 to 1.6, and its tallest lead reads about 4.0 mV peak to
-  peak against a real 1.5 to 2.5, so a correct P looks half size on screen.
-  Flutter at 0.077 is genuinely too small, below a real 0.1 to 0.3 and below
-  this heart's own P, which is backwards. Worth looking at the whole trace's
-  size before touching the atria.
+  The QRS did not change, so this is the atria and not the gain. Remeasured the same day
+  across ten seeds: P in II 0.101 to 0.156 (median 0.138), flutter in II
+  0.051 to 0.083 (0.074), AF in II 0.032 to 0.051 (0.041).
+
+  The P is right, in two ways. A real P in II is 0.1 to 0.25 mV, and against
+  this heart's own lead II QRS it sits at about 1 to 9, which is the real
+  ratio. The three-seed version of this note said the QRS in II was 1.7 mV
+  and oversized: that was the biggest of three. Across ten it is 1.025 to
+  1.871, median 1.268, which is normal for lead II.
+
+  What IS oversized is the tallest lead of the twelve: 2.85 to 6.44 mV peak
+  to peak, median 3.67, against a real 1.5 to 2.5, and the spread between
+  patients is the real problem. The gain (line ~2182) is 1.1 divided by the
+  biggest deflection anywhere in the twelve, so a patient whose chest leads
+  come out huge has the whole trace squashed, P waves included, while another
+  patient's look right. That, not the atria, is why the atrial signal looks
+  flat on some patients and not others.
+
+  Flutter at 0.051 to 0.083 is genuinely too small, below a real 0.1 to 0.3
+  and below this heart's own P, which is backwards.
 
 ## How numbers in this file are measured
 
