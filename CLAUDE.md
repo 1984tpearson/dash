@@ -1951,13 +1951,20 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
-- **Check the heart's size and how many Purkinje ends it has (Tim, 23 Dec
-  2026).** His words: "remind me we need to check the heart size". A beat that
-  spreads through muscle alone takes 220 to 300 ms to cross this ventricle,
-  where a real heart manages 140 to 180, so either the model heart is bigger
-  than life or its fibre network has too few ends to deliver the wave. Measure
-  the heart against real dimensions and count the fibre ends (PK_SPACING is
-  0.6 cm) before changing any conduction speed again.
+- **The fibre network has far too few ends (measured 23 Dec 2026).** Asked for
+  by Tim: "remind me we need to check the heart size". Measured, and the size
+  is not the problem. The heart is 12.0 cm base to apex, the ventricles weigh
+  226 g (45 right, 181 left and septum) against a real 250, and the mass is
+  where it should be. The atrial wall comes to 83 g against a real 30, because
+  a wall cannot be thinner than one 2.5 mm cell. The network is the gap: 1,673
+  fibre cells, only 730 places where a fibre hands its beat to muscle across a
+  ventricle of 13,791 cells, and only 129 places where muscle gets back into a
+  fibre, where a real heart has hundreds of thousands of junctions. That is
+  why a beat starting in muscle takes 221 to 261 ms where a real ectopic takes
+  140 to 180, and why paced and idioventricular beats are wide. The AV node is
+  short too: its recovery falls to about 190 ms when beats come fast, where a
+  real one holds 300 or more, so nothing blocks at flutter rates. Nothing has
+  been changed; Tim is choosing which to take on.
 
 - **Live sim monitor: a Capture 12-lead button (Tim, 22 Dec 2026).** His
   words: "the monitor side of the live sim needs a 'capture' function the
