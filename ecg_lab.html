@@ -1225,7 +1225,7 @@
       // muscle made it, so the two added together are the lead above them.
       parts = true;
       const hM = h * 0.52, hP = (h - hM) / 2;
-      cells.push({ x0: 0, y0: 0, w, h: hM, lead: sel, label: null, mid: hM * 0.58, pmv: hM * 0.3, lo: -2.5, hi: 2.5, col: MON_COL });
+      cells.push({ x0: 0, y0: 0, w, h: hM, lead: sel, label: sel === 'CAM' ? 'Camera lead' : 'Lead ' + sel, mid: hM * 0.58, pmv: hM * 0.3, lo: -2.5, hi: 2.5, col: MON_COL });
       [['a', 'A_', 'Atrial only', PART_COL.a], ['v', 'V_', 'Ventricular only', PART_COL.v]].forEach((q, k) => {
         const y0 = hM + k * hP, mid = y0 + hP * 0.5, pmv = hP * 0.3;
         cells.push({ x0: 0, y0, w, h: hP, lead: q[1] + sel, label: q[2], mid, pmv, mult: 1,
@@ -1396,7 +1396,7 @@
       if (strip.off > L.win) { strip.off = 0; fitParts(); L.cells.forEach(c => { c.lastY = null; }); }
       strip.lastT = t + 2;
     }
-    if (L.thin) stripLabels();
+    if (L.thin || L.parts) stripLabels();
   }
 
   // ---------- heart
