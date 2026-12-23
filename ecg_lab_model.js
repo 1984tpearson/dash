@@ -115,7 +115,7 @@
   // out into the muscle at only some junctions, and late. So such beats spread
   // mostly through muscle and come out wide, as they do in real hearts.
   const RETRO_EXIT = 0.3, RETRO_EXIT_DELAY = 60;
-  const FOCUS_CLEAR = 2;          // cells a ventricular focus must sit clear of the fibre network
+  const FRONT_MS = 25, FRONT_MIN = 2;   // how broad a wavefront has to be to drive a fibre, and over what window
   // Torsades de pointes: on a long QT heart the source of each beat travels,
   // a step round the ventricles every time, so the heart's vector turns with
   // it and the complexes grow, shrink and flip over about a dozen beats: the
@@ -1461,16 +1461,12 @@
     if (rhythm === 'vt') {
       // automatic focus in the inferolateral left ventricle (170/min unless set)
       // where the focus sits decides what the VT looks like, so no two are alike.
-      // It has to sit in muscle a couple of cells clear of the fibre network,
-      // in either ventricle: a focus on or beside a fibre hands its beat
-      // straight to the network and the whole ventricle goes at once, which
-      // draws a narrow complex.
-      // In this heart that always puts it on the left: the right wall is one
-      // or two cells thick with fibres on both sides of the septum, so only 82
-      // of its 2752 cells are even two cells clear, and a focus there still
-      // reaches the septal fibres and draws narrow. Right-sided VT waits on a
-      // finer mesh through that wall.
-      const f = focus(t => (A.pkHops[t] >= 0 && A.pkHops[t] < FOCUS_CLEAR ? -99 : 0)
+      // It can sit anywhere in the muscle, including right against a fibre:
+      // what keeps the beat from being handed straight to the network is that
+      // a narrow wavefront cannot drive a fibre. About a quarter of people
+      // have it on the right, which is roughly how often VT starts there.
+      const right = focusPick < 0.25;
+      const f = focus(t => (right === !!A.isRV[t] ? 0 : -99)
         - Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2
         - Math.abs(A.tf[t] - 0.4) * 6
         - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
@@ -1815,6 +1811,15 @@
         if (eFlag[e] === 3 && DIj < (j === A.SP[1] ? 600 : retroDI) && !(rw[i] && j === A.AVN[2])) continue;
         if (kj === K_AVN) d += avD1[j] * Math.exp(-DIj / avTau[j]) + avExtra[j];
         else d *= 1 + KIND[kj].cvR * Math.exp(-DIj / KIND[kj].cvTau);
+        // muscle into a fibre: one block of muscle here stands for hundreds of
+        // thousands of cells, and a narrow wavefront crossing it cannot drive
+        // the fibre it touches. The fewer of the block's neighbours are just
+        // behind the front, the longer the fibre takes to go.
+        if (eFlag[e] === 2) {
+          const L = A.faceNb[i]; let n = 0;
+          for (let q = 0; q < L.length; q += 2) if (t - lastAct[L[q]] <= FRONT_MS) n++;
+          if (n < FRONT_MIN) d += PMJ_RETRO_DELAY * (FRONT_MIN - n);
+        }
         // a backwards wave leaves the network at only some junctions, late
         if (rw[i] && eFlag[e] === 1) { if (hash01(e * 3 + 1) >= RETRO_EXIT) continue; d += RETRO_EXIT_DELAY * (0.3 + 1.4 * hash01(e * 5 + 2)); }
         schedule(j, t + d, eFlag[e] === 2 || (rw[i] && i >= N && j >= N));

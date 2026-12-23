@@ -1951,15 +1951,6 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Open TODOs
 
-- **Right-sided VT needs a finer mesh through the right wall (23 Dec 2026).**
-  The focus now has to sit two cells clear of the fibre network, which in this
-  heart always means the left ventricle. Of 2752 right ventricular cells, 577
-  are on a fibre, 2093 are one cell away and only 82 are two cells clear; none
-  is three. A focus in those 82 still reaches the septal fibres within two or
-  three cells and draws 28 to 44 ms where a left-sided one draws 92 to 120. The
-  wall itself is right at 3 to 5 mm, so it is the 2.5 mm cell size that has to
-  change, not the anatomy. Goes with the heart-size job below.
-
 - **Check the heart's size and how many Purkinje ends it has (Tim, 23 Dec
   2026).** His words: "remind me we need to check the heart size". A beat that
   spreads through muscle alone takes 220 to 300 ms to cross this ventricle,
