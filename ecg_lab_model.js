@@ -115,7 +115,7 @@
   // out into the muscle at only some junctions, and late. So such beats spread
   // mostly through muscle and come out wide, as they do in real hearts.
   const RETRO_EXIT = 0.3, RETRO_EXIT_DELAY = 60;
-  const FRONT_MS = 25, FRONT_MIN = 2;   // how broad a wavefront has to be to drive a fibre, and over what window
+  const FRONT_MS = 25, FRONT_MIN = 1;   // how broad a wavefront has to be to drive a fibre, and over what window
   // Torsades de pointes: on a long QT heart the source of each beat travels,
   // a step round the ventricles every time, so the heart's vector turns with
   // it and the complexes grow, shrink and flip over about a dozen beats: the
