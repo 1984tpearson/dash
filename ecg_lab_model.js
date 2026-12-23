@@ -115,6 +115,7 @@
   // out into the muscle at only some junctions, and late. So such beats spread
   // mostly through muscle and come out wide, as they do in real hearts.
   const RETRO_EXIT = 0.3, RETRO_EXIT_DELAY = 60;
+  const FOCUS_CLEAR = 2;          // cells a ventricular focus must sit clear of the fibre network
   // Torsades de pointes: on a long QT heart the source of each beat travels,
   // a step round the ventricles every time, so the heart's vector turns with
   // it and the complexes grow, shrink and flip over about a dozen beats: the
@@ -451,6 +452,18 @@
     pkRoots.forEach(r => { inTree[r] = 1; });
     const pkOf = new Int32Array(N).fill(-1); const pkVox = [];
     for (let t = 0; t < N; t++) if (inTree[t]) { pkOf[t] = N + pkVox.length; pkVox.push(t); }
+    // how many cells each muscle voxel lies from the nearest fibre. A focus
+    // sitting on or beside a fibre hands its beat straight to the network.
+    const pkHops = new Int16Array(N).fill(-1);
+    { const q = pkVox.slice(); q.forEach(t => { pkHops[t] = 0; });
+      for (let h = 0; h < q.length; h++) {
+        const t = q[h], L = nb[t];
+        for (let k = 0; k < L.length; k += 2) {
+          const m = L[k];
+          if (comp[m] !== comp[t] || pkHops[m] >= 0) continue;
+          pkHops[m] = pkHops[t] + 1; q.push(m);
+        }
+      } }
     const NPK = pkVox.length;
     // network links: each branch to its parent, plus some cross links where
     // neighbouring branches touch, which turns the tree into a mesh
@@ -640,7 +653,7 @@
     let sMaxA = -1e9; for (let t = 0; t < N; t++) if (comp[t] === 1) sMaxA = Math.max(sMaxA, S[t]);
     const atrialRim = []; for (let t = 0; t < N; t++) if (comp[t] === 1 && S[t] > sMaxA - 0.25) atrialRim.push(t);
     const vessels = buildVessels(pos, comp, label, lo, inside, idx);
-    return { N, NPK, M, pos, comp, kind, faceNb, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex,
+    return { N, NPK, M, pos, comp, kind, faceNb, lvEndo, rvEndo, rvSeptal, isRV, epi, S, U: Ux, W: Wx, sN, tf, sApex, pkHops,
       sa, avVox, spVox, pvVox, ctiVox, fib, pkOf, pkVox, conduction, AVN, SP, HIS, LB, RB, eStart, eTo, eDel, eFlag, smoothNb, vessels, gi, H, atrialRim, elec: placeElectrodes(pos, comp) };
   }
 
@@ -1448,10 +1461,16 @@
     if (rhythm === 'vt') {
       // automatic focus in the inferolateral left ventricle (170/min unless set)
       // where the focus sits decides what the VT looks like, so no two are alike.
-      // It has to sit in muscle, well inside the wall and clear of the fibre
-      // network: a focus on a fibre hands its beat straight to the network and
-      // the whole ventricle goes at once, which draws a narrow complex.
-      const f = focus(t => (A.isRV[t] ? -99 : 0) + (A.pkOf[t] >= 0 ? -99 : 0)
+      // It has to sit in muscle a couple of cells clear of the fibre network,
+      // in either ventricle: a focus on or beside a fibre hands its beat
+      // straight to the network and the whole ventricle goes at once, which
+      // draws a narrow complex.
+      // In this heart that always puts it on the left: the right wall is one
+      // or two cells thick with fibres on both sides of the septum, so only 82
+      // of its 2752 cells are even two cells clear, and a focus there still
+      // reaches the septal fibres and draws narrow. Right-sided VT waits on a
+      // finer mesh through that wall.
+      const f = focus(t => (A.pkHops[t] >= 0 && A.pkHops[t] < FOCUS_CLEAR ? -99 : 0)
         - Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2
         - Math.abs(A.tf[t] - 0.4) * 6
         - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
