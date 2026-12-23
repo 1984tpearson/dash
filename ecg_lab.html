@@ -585,6 +585,9 @@
   const PAPER_WARM = 3000, PAPER_MS = 10000, START_AT = 1500;
 
   let nHeart = 0, nVes = 0, drawPos = [], viewC = [0, 0, 0], viewR = 8;
+  let zoom = 1;                      // how far in the 3D heart is zoomed
+  const pinch = new Map(); let pinchD = 0;
+  const setZoom = z => { zoom = Math.max(0.6, Math.min(3.5, z)); };
   let lab, A, surf, eng = null, dispT = 0, vecMax = 1;
   let speed = 0.25, lastSpeed = 0.25, lastFrame = 0;
   let yaw = -0.35, pitch = 0.18, dragging = false, autoRot = true, lastX = 0, lastY = 0;
@@ -1443,7 +1446,7 @@
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const scale = (Math.min(w, h) * 0.47) / viewR, ox = w / 2, oy = h / 2;
+    const scale = (Math.min(w, h) * 0.47) * zoom / viewR, ox = w / 2, oy = h / 2;
     const n = drawPos.length;
     if (!order.idx || order.idx.length !== n) { order.idx = new Int32Array(n); order.depth = new Float32Array(n); order.sx = new Float32Array(n); order.sy = new Float32Array(n); }
     const P = (p) => {
@@ -1453,10 +1456,10 @@
       return [ox + x1 * scale, oy - y2 * scale, z2];
     };
     // re-project and re-sort only when the view has turned noticeably
-    if (order.yaw === undefined || Math.abs(order.yaw - yaw) > 0.004 || order.pitch !== pitch || order.w !== w) {
+    if (order.yaw === undefined || Math.abs(order.yaw - yaw) > 0.004 || order.pitch !== pitch || order.w !== w || order.zoom !== zoom) {
       for (let k = 0; k < n; k++) { const q = P(drawPos[k]); order.sx[k] = q[0]; order.sy[k] = q[1]; order.depth[k] = q[2]; order.idx[k] = k; }
       order.idx.sort((a, b) => order.depth[a] - order.depth[b]);
-      order.yaw = yaw; order.pitch = pitch; order.w = w;
+      order.yaw = yaw; order.pitch = pitch; order.w = w; order.zoom = zoom;
     }
     const sz = Math.max(2, scale * (A.H || 0.2) * 1.2); order.sz = sz;
     // with the skin on, the cubes underneath are turned down so the skin reads
@@ -2378,11 +2381,24 @@
   hc.addEventListener('pointerdown', e => {
     hc.setPointerCapture(e.pointerId); autoRot = false; snap = null;
     downX = lastX = e.clientX; downY = lastY = e.clientY; moved = false;
+    pinch.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch.size === 2) {                       // two fingers: pinch to zoom, don't turn or paint
+      const [a, b] = [...pinch.values()];
+      pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      dragging = false; painting = false; return;
+    }
     onGizmo = gizmoHit(...local(e));
     if (onGizmo) dragging = true;
     else if (tool === 'paint') { painting = true; paintAt(...local(e)); } else dragging = true;
   });
   hc.addEventListener('pointermove', e => {
+    if (pinch.has(e.pointerId)) pinch.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch.size === 2) {
+      const [a, b] = [...pinch.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchD > 8 && d > 8) { setZoom(zoom * d / pinchD); schedule(); }
+      pinchD = d; return;
+    }
     if (painting) {
       if (Math.hypot(e.clientX - lastX, e.clientY - lastY) > 4) { lastX = e.clientX; lastY = e.clientY; paintAt(...local(e)); }
       return;
@@ -2400,7 +2416,12 @@
     }
     dragging = false; onGizmo = false;
   });
-  hc.addEventListener('pointercancel', () => { if (painting) schedule(); painting = false; dragging = false; });
+  hc.addEventListener('pointerup', e => { pinch.delete(e.pointerId); if (pinch.size < 2) pinchD = 0; });
+  hc.addEventListener('pointercancel', e => { if (painting) schedule(); painting = false; dragging = false; pinch.delete(e.pointerId); if (pinch.size < 2) pinchD = 0; });
+  // scroll wheel zooms the heart rather than the page
+  hc.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); schedule(); }, { passive: false });
+  // double click or double tap puts it back where it started
+  hc.addEventListener('dblclick', () => { setZoom(1); schedule(); });
   // Phones fire 'resize' whenever the address bar slides in or out while you
   // scroll. Only start the monitor again when its size really changes (as on
   // the About page).
