@@ -1964,10 +1964,30 @@ of them, and don't quietly work around it.
   of jumping into the network and re-emerging somewhere far off, so ectopic,
   paced and idioventricular beats spread over 220 to 260 ms where a real one
   takes 140 to 180. Adding junctions means more blocks, which costs run time.
+- **Ventricular fibrillation is about half as tall as it should be.** Measured
+  23 Dec 2026. Coarse VF reads 0.32 mV in lead II against a normal beat's
+  1.94 to 2.45 in the same heart, where in life VF is nearer a third of a
+  normal beat. The ventricle is not quiet: 87 to 89 thousand cells fire every
+  second whatever the settings. The trace is small because the waves wander.
+  The biggest one's centre moves 2.45 cm every 50 ms and roams a box 3.0 by
+  3.6 by 4.7 cm, so a firing cell adds only 0.28 to the heart's vector against
+  0.69 in a normal beat: about 60 per cent cancels itself. Narrowing VF's
+  patchy recovery from 30 per cent to 10 takes the wave count from 17 to 7 but
+  makes the trace smaller still, so breaking up and size are separate
+  problems. What a real heart has here and this one lacks is anchors on the
+  endocardium for a rotor to catch on: papillary muscles and trabeculae. Scar,
+  the one anchor the model does have, makes VF worse rather than better, so
+  anchors are not a safe bet. Papillary muscles were scoped at about 300
+  blocks, under 2 per cent, and not built. The fibre twist and the wall
+  thickness are NOT the problem: the fibres already wind from plus 80 degrees
+  inside to minus 60 outside, and the left wall is three or more blocks thick
+  nearly everywhere.
 - **The atria carry about three times the muscle they should.** The atrial
-  wall comes to 83 g against a real 30, because a wall cannot be thinner than
-  one 2.5 mm block and a real atrial wall is 2 to 3 mm. The ventricles are
-  right: 226 g in total, 45 on the right, against a real 250.
+  wall came to 83 g against a real 30. The wall was set to 5 mm and is now 3,
+  which brings it to 52 g; the rest is that the atrial blobs take in the
+  appendages and the vein sleeves. A wall cannot be thinner than one 2.5 mm
+  block. The ventricles are right: 226 g in total, 45 on the right, against a
+  real 250.
 
 ## Open TODOs
 

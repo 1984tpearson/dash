@@ -74,7 +74,7 @@
   // trimmed a little: the fit also took in the stumps of the caval veins.)
   const RA_C = [-7.34, 1.2, 0.59], RA_AX = [2.63, 4.0, 3.65];
   const LA_C = [-4.66, 4.29, -2.45], LA_AX = [4.09, 3.47, 1.66];
-  const ATR_WALL = 0.5;
+  const ATR_WALL = 0.3;
   const inBlob = (p, c, ax, shrink) => {
     const d = sub(p, c); let q = 0;
     for (let k = 0; k < 3; k++) { const a = ax[k] - shrink; q += (d[k] * d[k]) / (a * a); }
@@ -115,6 +115,8 @@
   // out into the muscle at only some junctions, and late. So such beats spread
   // mostly through muscle and come out wide, as they do in real hearts.
   const RETRO_EXIT = 0.3, RETRO_EXIT_DELAY = 60;
+  // the crista terminalis and the eustachian ridge, and how flutter is started
+  const RIDGE_R = 0.3, RIDGE_DELAY = 120, RIDGE_TAU = 150;
   const FRONT_MS = 25, FRONT_MIN = 1;   // how broad a wavefront has to be to drive a fibre, and over what window
   // Torsades de pointes: on a long QT heart the source of each beat travels,
   // a step round the ventricles every time, so the heart's vector turns with
@@ -133,7 +135,7 @@
   const PVT_RATE = 210;      // how often the circling wave breaks out, a minute
   // VF's sick muscle is slowed to the speed its wavelets were tuned at
   // (0.045/0.018), so they keep their size at the muscle speed above
-  const VF_SLOW = 1.55;
+  const VF_SLOW = 1;
   // places to start a wave again if VF dies out (see the vfwatch kick)
   const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
   const RVS_PK = 0.3, RVOT_PK = -0.4;
@@ -158,12 +160,12 @@
   // margin: a cell can fire again once it is this far past the midpoint of
   // repolarisation (about three quarters recovered).
   const KIND = [
-    { apd: 175, a: 0.6, tau: 100, margin: 9, cvR: 0.6, cvTau: 40 },   // atrial muscle
-    { apd: 310, a: 0.8, tau: 300, margin: 14, cvR: 0.6, cvTau: 50 },  // ventricular muscle
+    { apd: 215, a: 0.2, tau: 100, margin: 9, cvR: 0.6, cvTau: 40 },   // atrial muscle
+    { apd: 310, a: 0.45, tau: 300, margin: 14, cvR: 0.6, cvTau: 50 }, // ventricular muscle
     { apd: 340, a: 0.8, tau: 300, margin: 10, cvR: 0.3, cvTau: 40 },  // Purkinje
     { apd: 250, a: 0.25, tau: 150, margin: 0, cvR: 0, cvTau: 1 },     // AV node (decremental, see below)
     { apd: 280, a: 0.5, tau: 150, margin: 10, cvR: 0.2, cvTau: 40 },  // His and bundle branches
-    { apd: 185, a: 0.6, tau: 100, margin: 9, cvR: 0.5, cvTau: 40 },   // atrial tracts (Bachmann's bundle, internodal tracts)
+    { apd: 225, a: 0.2, tau: 100, margin: 9, cvR: 0.5, cvTau: 40 },   // atrial tracts (Bachmann's bundle, internodal tracts)
   ];
   // Shape of the membrane voltage edges (ms): upstroke and repolarisation.
   // The upstroke is widened to about the time a wave takes to cross one
@@ -557,6 +559,29 @@
       fib[3 * t] = f[0]; fib[3 * t + 1] = f[1]; fib[3 * t + 2] = f[2];
     }
 
+    // The crista terminalis runs down the side of the right atrium from the
+    // superior to the inferior vena cava, and the eustachian ridge closes the
+    // floor between the inferior vena cava and the coronary sinus. Both are
+    // thick bundles: a wave runs along them easily and hardly crosses them,
+    // which is what pens a circling wave into the long way round the
+    // tricuspid ring instead of letting it cut across.
+    const ridgeTan = new Array(N).fill(null);
+    {
+      const lines = [
+        resample(route([LM.SVC, [-9.4, 3.0, -0.6], [-9.0, 0.5, -0.4], LM.IVC], isRAt), 0.3),
+        resample(route([LM.IVC, pos[spVox]], isRAt), 0.3),
+      ];
+      for (let t = 0; t < N; t++) {
+        if (comp[t] !== 1) continue;
+        let best = 1e9, bl = null, bk = 0;
+        for (const line of lines) for (let k = 0; k < line.length; k++) {
+          const dd = len(sub(pos[t], line[k]));
+          if (dd < best) { best = dd; bl = line; bk = k; }
+        }
+        if (best <= RIDGE_R) ridgeTan[t] = norm(sub(bl[Math.min(bk + 1, bl.length - 1)], bl[Math.max(bk - 1, 0)]));
+      }
+    }
+
     // ---- edges (adjacency lists: [to, baseDelayMs, flags])
     const adj = Array.from({ length: M }, () => []);
     const link = (a, b, d, f) => { adj[a].push(b, d, f || 0); };
@@ -564,7 +589,23 @@
     // a step's delay depends on its angle to the fibre (mean of both cells).
     for (let t = 0; t < N; t++) {
       const L = nb[t];
-      if (comp[t] === 1) { for (let q = 0; q < L.length; q += 2) link(t, L[q], L[q + 1] / CV_ATRIA); continue; }
+      if (comp[t] === 1) {
+        for (let q = 0; q < L.length; q += 2) {
+          const m = L[q]; const d = L[q + 1] / CV_ATRIA;
+          // steps that cross the crista or the eustachian ridge are marked:
+          // they carry a wave normally when the tissue has had time to recover
+          // and fail when beats come fast, as these ridges do in life
+          let cross = 0;
+          const ta = ridgeTan[t] || ridgeTan[m];
+          if (ta) {
+            const dx = pos[m][0] - pos[t][0], dy = pos[m][1] - pos[t][1], dz = pos[m][2] - pos[t][2];
+            const ln = Math.hypot(dx, dy, dz) || 1;
+            if (Math.abs((dx * ta[0] + dy * ta[1] + dz * ta[2]) / ln) < 0.5) cross = 4;
+          }
+          link(t, m, d, cross);
+        }
+        continue;
+      }
       const p = pos[t];
       for (let q = 0; q < L.length; q += 2) {
         const m = L[q], d = L[q + 1];
@@ -604,12 +645,13 @@
     for (const [k, c] of Object.entries(cables)) for (let j = 1; j < c.ids.length; j++) {
       const d = len(sub(c.pts[j], c.pts[j - 1])) / cvOf[k]; link(c.ids[j - 1], c.ids[j], d); link(c.ids[j], c.ids[j - 1], d);
     }
-    // atrial pathways: fast along their length, and joined to the muscle under
-    // every node in both directions
+    // atrial pathways: fast along their length, joined to the muscle where
+    // they start and where they end. A bundle is insulated in between, so a
+    // wave crossing one is not picked up and carried along it.
     for (const [k, c] of Object.entries(tracts)) {
       const cv = k === 'bach' ? CV_BACH : CV_INT;
       for (let j = 1; j < c.ids.length; j++) { const d = len(sub(c.pts[j], c.pts[j - 1])) / cv; link(c.ids[j - 1], c.ids[j], d); link(c.ids[j], c.ids[j - 1], d); }
-      for (let j = (k === 'ant' ? 1 : 0); j < c.ids.length; j++) {
+      for (const j of (k === 'ant' ? [c.ids.length - 1] : [0, c.ids.length - 1])) {
         const v = nearest(c.pts[j], atrOK);
         if (v >= 0 && len(sub(pos[v], c.pts[j])) < 0.45) { link(c.ids[j], v, TRACT_JUNCTION); link(v, c.ids[j], TRACT_JUNCTION); }
       }
@@ -1409,8 +1451,7 @@
       const f = 1 - vfCoarse;
       for (let t = 0; t < N; t++) if (comp[t] === 2) {
         apdF[t] *= 0.9 * (0.7 + 0.6 * patch(t, 4)) * (1 - 0.12 * f); slow[t] = (1.3 + 0.5 * f) * VF_SLOW;
-        amp[t] *= 0.35 + 0.85 * vfCoarse;
-        restA[t] = 0.7 / KIND[K_VEN].a; tauF[t] = 0.5;
+        tauF[t] = 1;
       }
       floorRel = true;
     }
@@ -1660,7 +1701,17 @@
         if (p.node !== i) continue;
         if (p.reset && !isSelf(p)) p.next = Math.max(t + p.interval * (p.suppress || 1), p.hold || 0);
         if (p.trig !== undefined && !isSelf(p)) p.next = Infinity;   // ventricular beat sensed: no pacing this time
-        if (p.coupled) { p.count++; if (pvcDue(p, t)) p.next = t + p.coupling; }
+        if (p.coupled) {
+          p.count++;
+          if (p.train) {
+            // a short run of beats and then two early ones: how flutter starts
+            // in life, and how a burst of atrial ectopy starts it
+            if (p.count < p.train) p.next = t + p.s1;
+            else if (p.count === p.train) p.next = t + p.s2;
+            else if (p.count === p.train + 1) p.next = t + p.s3;
+            else p.next = Infinity;
+          } else if (pvcDue(p, t)) p.next = t + p.coupling;
+        }
       }
       // WPW: the accessory pathway hands the atrial wave straight to the
       // ventricle, unless it is still spent from the last one it carried
@@ -1809,6 +1860,7 @@
         // (a wave doesn't turn back up into the slow pathway it came down, so in
         // AV nodal re-entry the circuit runs one way without echo beats)
         if (eFlag[e] === 3 && DIj < (j === A.SP[1] ? 600 : retroDI) && !(rw[i] && j === A.AVN[2])) continue;
+        if (eFlag[e] === 4) d += RIDGE_DELAY * Math.exp(-DIj / RIDGE_TAU);
         if (kj === K_AVN) d += avD1[j] * Math.exp(-DIj / avTau[j]) + avExtra[j];
         else d *= 1 + KIND[kj].cvR * Math.exp(-DIj / KIND[kj].cvTau);
         // muscle into a fibre: one block of muscle here stands for hundreds of
