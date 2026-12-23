@@ -577,7 +577,7 @@
     chb: { label: 'Escape rate', key: 'escape', min: 20, max: 60, step: 2, def: 42, fmt: v => v + ' /min ' + (v >= 40 ? '(junctional)' : '(ventricular)') },
     pvc: { label: 'How often', key: 'every', opts: [['occ', 'Now and then'], [2, 'Every 2nd beat (bigeminy)'], [3, 'Every 3rd beat (trigeminy)'], [4, 'Every 4th beat'], [8, 'Every 8th beat']], def: 'occ' },
     svt: { label: 'Circuit rate', key: 'svtRate', min: 150, max: 230, step: 5, def: 190, fmt: v => v + ' /min' },
-    aflut: { label: 'AV conduction', key: 'flutRatio', opts: [['2', '2:1'], ['3', '3:1'], ['4', '4:1'], ['var', 'Variable']], def: '2' },
+    aflut: { label: 'AV conduction', key: 'flutRatio', opts: [['2', '2:1'], ['3', '3:1'], ['4', '4:1'], ['var', 'Variable']], def: '4' },
     af: { label: 'Ventricular rate (AV node)', key: 'afRate', min: 70, max: 180, step: 5, def: 135, fmt: v => 'about ' + v + ' /min' },
     vt: { label: 'VT rate', key: 'vtRate', min: 120, max: 200, step: 5, def: 170, fmt: v => v + ' /min' },
     vf: { label: 'Coarse or fine', key: 'vfCoarse', min: 0, max: 100, step: 5, def: 60, fmt: v => v >= 67 ? 'coarse' : v >= 34 ? 'medium' : 'fine' },

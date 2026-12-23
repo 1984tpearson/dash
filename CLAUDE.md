@@ -1964,6 +1964,12 @@ of them, and don't quietly work around it.
   of jumping into the network and re-emerging somewhere far off, so ectopic,
   paced and idioventricular beats spread over 220 to 260 ms where a real one
   takes 140 to 180. Adding junctions means more blocks, which costs run time.
+- **Coarse and fine VF look too much alike, and need a review.** Tim, 23 Dec
+  2026: "it will do for now. Just keep a note that it needs review." Coarse
+  reads 0.32 mV and fine 0.27, where on a real monitor the two are plainly
+  different. Both now come from the heart with nothing forcing their size,
+  which is right, so the difference has to come from how patchy the recovery
+  is rather than from a number applied to the trace.
 - **Ventricular fibrillation is about half as tall as it should be.** Measured
   23 Dec 2026. Coarse VF reads 0.32 mV in lead II against a normal beat's
   1.94 to 2.45 in the same heart, where in life VF is nearer a third of a
@@ -1988,6 +1994,19 @@ of them, and don't quietly work around it.
   appendages and the vein sleeves. A wall cannot be thinner than one 2.5 mm
   block. The ventricles are right: 226 g in total, 45 on the right, against a
   real 250.
+
+- **The atrial signal is small beside this heart's QRS.** Measured 23 Dec
+  2026, before and after the 3 mm wall went in. The sinus P in lead II fell
+  from 0.27 mV to 0.14, flutter waves in II from 0.21 to 0.077, and AF's
+  fibrillation waves hardly moved, 0.057 to 0.041, so AF was already flat.
+  The QRS did not change, so this is the atria and not the gain. Taken on
+  their own the new numbers are not wrong: a real P in II is 0.1 to 0.25 mV.
+  What is wrong is what they sit beside. This heart's QRS in II is 1.7 mV
+  against a real 0.8 to 1.6, and its tallest lead reads about 4.0 mV peak to
+  peak against a real 1.5 to 2.5, so a correct P looks half size on screen.
+  Flutter at 0.077 is genuinely too small, below a real 0.1 to 0.3 and below
+  this heart's own P, which is backwards. Worth looking at the whole trace's
+  size before touching the atria.
 
 ## Open TODOs
 
