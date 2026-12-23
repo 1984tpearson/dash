@@ -1050,6 +1050,7 @@
     const pvcEarly = sc.coupling || (ectopy && ectopy.coupling ? ectopy.coupling * vary(6, 0.06) : 400 * vary(6, 0.15));   // PVC: how early it comes after the sinus beat
     const focusPick = pt ? rnd(pt.seed, 107) : 0.5;                            // which spot a ventricular focus sits in
     const vfAtria = sc.vfAtria || 'sinus';                                     // VF: atria in sinus rhythm, or 'af' fibrillating too
+    const vtSinus = sc.sinus === 'on';                                         // VT: the sinus node keeps firing, so a beat captures now and then
 
     // ---- per-node state
     const lastAct = new Float64Array(M).fill(-1e9);
@@ -1412,7 +1413,7 @@
     // the sinus node. In sinus arrhythmia its rate rises and falls with the
     // breath; in sinus pause it simply misses a beat now and then, and if the
     // gap runs long enough the junction below escapes on its own.
-    if (rhythm !== 'asys' && rhythm !== 'quiet' && rhythm !== 'junct' && rhythm !== 'agonal' && !(rhythm === 'vf' && vfAtria === 'af')) {
+    if (rhythm !== 'asys' && rhythm !== 'quiet' && rhythm !== 'junct' && rhythm !== 'agonal' && !(rhythm === 'vf' && vfAtria === 'af') && !(rhythm === 'vt' && !vtSinus)) {
       const o = { next: 20, reset: true };
       if (rhythm === 'sarrh') o.breathe = sc.swing == null ? 0.22 * vary(9, 0.25) : sc.swing;
       if (rhythm === 'spause') o.skipP = sc.pauseOdds == null ? 0.12 : sc.pauseOdds;
@@ -1446,8 +1447,14 @@
     }
     if (rhythm === 'vt') {
       // automatic focus in the inferolateral left ventricle (170/min unless set)
-      // where the focus sits decides what the VT looks like, so no two are alike
-      const f = focus(t => -Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2 - Math.abs(A.tf[t] - 0.3) - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
+      // where the focus sits decides what the VT looks like, so no two are alike.
+      // It has to sit in muscle, well inside the wall and clear of the fibre
+      // network: a focus on a fibre hands its beat straight to the network and
+      // the whole ventricle goes at once, which draws a narrow complex.
+      const f = focus(t => (A.isRV[t] ? -99 : 0) + (A.pkOf[t] >= 0 ? -99 : 0)
+        - Math.abs(A.sN[t] - (0.3 + 0.5 * focusPick)) * 2
+        - Math.abs(A.tf[t] - 0.4) * 6
+        - A.pos[t][1] * 0.3 + A.pos[t][0] * (focusPick < 0.5 ? -0.2 : 0.2));
       addPM(f, 60000 / vtRate, { next: 400 });
       markAt(A.pos[f], 'focus', 'VT focus, ' + Math.round(vtRate) + '/min');
       // an automatic focus fires as soon as its own cells can

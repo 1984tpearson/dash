@@ -285,6 +285,13 @@
         <div class="rate" id="xRangeWrap"><input type="range" id="xRange"><b id="xOut"></b></div>
         <select id="xSel"></select>
       </div>
+      <div id="sinBox" hidden>
+        <label for="vtSinus">Sinus node</label>
+        <select id="vtSinus">
+          <option value="off">Not firing</option>
+          <option value="on">Still firing (capture beats)</option>
+        </select>
+      </div>
       <div id="vfaBox" hidden>
         <label for="vfAtria">Atria</label>
         <select id="vfAtria">
@@ -543,7 +550,7 @@
 </main>
 <div class="busy" id="busy">Working out the heart…</div>
 
-<script src="ecg_lab_model.js?v=44"></script>
+<script src="ecg_lab_model.js?v=45"></script>
 <script>
 (function () {
   'use strict';
@@ -716,6 +723,7 @@
     const sc = { rhythm: quiet ? 'quiet' : $('rhythm').value, rate: +$('rate').value, conduction: bundleValue(), condition: $('cnd').value, infarct: inf[0], stage: inf[1] || 'acute' };
     const pt = ptSpec(); if (pt) sc.patient = pt;
     if (sc.rhythm === 'vf') sc.vfAtria = $('vfAtria').value;
+    if (sc.rhythm === 'vt') sc.sinus = $('vtSinus').value;
     if (pacers.length) sc.pacers = pacers.map(p => ({ node: p.node, rate: p.rate }));
     if (paintMask) {
       const inj = [], scar = [];
@@ -745,6 +753,7 @@
     const x = XCTL[r];
     $('xBox').hidden = !x;
     $('vfaBox').hidden = r !== 'vf';
+    $('sinBox').hidden = r !== 'vt';
     if (x) { $('xLbl').textContent = x.label; if (!x.opts) $('xOut').textContent = x.fmt(+$('xRange').value); }
   }
 
@@ -2113,6 +2122,7 @@
       else { const q = $('xRange'); q.value = randInt(+q.min, +q.max); }
     }
     if (r === 'vf') $('vfAtria').value = anyOf(['none', 'af', 'sinus']);
+    if (r === 'vt') $('vtSinus').value = anyOf(['off', 'off', 'on']);
     // what to lay on top: most of the time nothing, so a plain rhythm still
     // comes up as often as a complicated one
     let bundle = 'normal', cnd = 'none', inf = 'none';
@@ -2165,6 +2175,7 @@
   $('inf').addEventListener('change', schedule);
   $('stripLead').addEventListener('change', () => { if (speed === 0) drawStripStatic(); else resetStrip(); });
   $('vfAtria').addEventListener('change', schedule);
+  $('vtSinus').addEventListener('change', schedule);
   // take the beat as the slider is touched, so the drag lands inside it
   $('scrub').addEventListener('pointerdown', () => { if (!beatWin) { pauseNow(); setWin(findBeat()); } });
   $('scrub').addEventListener('input', () => { scrubbing = true; setT(headT + +$('scrub').value); });
