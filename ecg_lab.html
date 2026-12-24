@@ -1223,18 +1223,22 @@
       // once from the atria's share of the signal and once from the
       // ventricles'. Both come from the same modelled activity, split by which
       // muscle made it, so the two added together are the lead above them.
-      // Each panel keeps the page's usual scale for its own height, the same
-      // way a row does in the twelve-lead view, and that scale never changes.
-      // The atria make a twentieth of the ventricles' signal, so the atrial
-      // trace is small. That is what the atria really make.
+      // The atria make about a twentieth of the ventricles' signal, so at one
+      // shared scale the atrial trace is small. That is what the atria really
+      // make, and nothing magnifies it.
       parts = true;
-      const hM = h * 0.52, hP = (h - hM) / 2;
-      cells.push({ x0: 0, y0: 0, w, h: hM, lead: sel, label: sel === 'CAM' ? 'Camera lead' : 'Lead ' + sel, mid: hM * 0.58, pmv: hM * 0.3, lo: -2.5, hi: 2.5, col: MON_COL });
-      [['a', 'A_', 'Atrial only', PART_COL.a], ['v', 'V_', 'Ventricular only', PART_COL.v]].forEach((q, k) => {
-        const y0 = hM + k * hP, mid = y0 + hP * 0.5, pmv = hP * 0.3;
-        cells.push({ x0: 0, y0, w, h: hP, lead: q[1] + sel, label: q[2], mid, pmv,
-          lo: -(y0 + hP - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv, col: q[3], part: q[0] });
-      });
+      // All three run at one scale, so a millivolt is the same height in each.
+      // That decides the heights rather than the other way round: the atrial
+      // trace never reaches a fifth of a millivolt, so its panel can be short,
+      // which leaves the ventricular panel nearly as deep as the lead's own and
+      // able to hold the same size QRS before anything is cut off.
+      const hM = h * 0.44, hA = h * 0.16, hV = h - hM - hA, pmv = hM * 0.3;
+      const box = (y0, ht, lead, label, mid, col, part) =>
+        cells.push({ x0: 0, y0, w, h: ht, lead, label, mid, pmv, col, part,
+          lo: -(y0 + ht - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
+      box(0, hM, sel, sel === 'CAM' ? 'Camera lead' : 'Lead ' + sel, hM * 0.58, MON_COL, null);
+      box(hM, hA, 'A_' + sel, 'Atrial only', hM + hA * 0.5, PART_COL.a, 'a');
+      box(hM + hA, hV, 'V_' + sel, 'Ventricular only', hM + hA + hV * 0.62, PART_COL.v, 'v');
     }
     else if (smallQ.matches) {
       // a phone: twelve rows down the screen, each the full width. Two
