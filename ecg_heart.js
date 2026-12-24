@@ -449,7 +449,7 @@
 
   function startWorker() {
     if (worker) return worker;
-    var src = "importScripts('" + BASE + "ecg_lab_model.js" + VER + "','" + BASE + "ecg_heart.js" + VER + "');\n"
+    var src = "importScripts('" + BASE + "ecg_torso.js" + VER + "','" + BASE + "ecg_lab_model.js" + VER + "','" + BASE + "ecg_heart.js" + VER + "');\n"
       + "self.onmessage=function(e){try{"
       + "var l=ECGHeart.makeLoop(e.data.spec);"
       + "postMessage({id:e.data.id,packed:ECGHeart.pack(l)});"
@@ -629,7 +629,7 @@
   // ── running the heart from a page ──────────────────────────────────────
   // start(spec, onReady) gives back a handle: f.feed is the ring the page
   // draws from, f.scene(spec) changes the rhythm, f.stop() ends it.
-  var RUN_SRC = "importScripts('{B}ecg_lab_model.js{V}','{B}ecg_heart.js{V}');\n" +
+  var RUN_SRC = "importScripts('{B}ecg_torso.js{V}','{B}ecg_lab_model.js{V}','{B}ecg_heart.js{V}');\n" +
     "var R=null,F=null,hz=250,timer=0,t0=0,made=0,read=0;\n" +
     "function send(c,extra){var m={len:c.len,marks:c.marks};if(extra)for(var k in extra)m[k]=extra[k];" +
     "m.block=c.block;postMessage(m,[c.block.buffer]);}\n" +

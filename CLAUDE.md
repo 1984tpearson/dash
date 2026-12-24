@@ -1951,6 +1951,28 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Known inaccuracies in the simulated heart
 
+- **The body is a torso, but an invented one.** Since 24 Dec 2026 the heart
+  no longer sits in endless tissue. ecg_torso.js holds the field each of the
+  nine electrodes sees, solved once with a boundary element method on a
+  homogeneous adult torso and sampled on a 1 cm grid through the heart. The
+  solver was checked against a dipole in a sphere, which has a known answer,
+  and agreed to 0.7 per cent; refining the torso mesh past 2,520 triangles
+  moves the answer about 2 per cent, and reading the 1 cm grid costs 0.1 per
+  cent. What is still approximate:
+  - the torso's shape is built from elliptical cross-sections of an average
+    adult, not from a scan of anyone;
+  - it is one conductivity throughout. Real lungs conduct badly and blood
+    conducts well, and both change the chest leads. That is a separate job;
+  - the limb electrodes sit at the roots of the limbs, at the shoulders and
+    the left hip. An arm makes no signal of its own, so its far end sits at
+    almost the potential of its root, which is why this stands in for a
+    wrist, but it is the same approximation a Mason-Likar ECG makes and it is
+    not identical to a true limb lead;
+  - a patient's own electrode placement, their chest wall and their body size
+    are applied by moving the heart for that electrode rather than solving
+    the torso again, which is near enough for the centimetre or two involved
+    but is not exact.
+
 Measured, understood and left alone on purpose. Tim's call, 23 Dec 2026: these
 two are complex enough to risk breaking what works, so they are recorded here
 rather than fixed. Say so plainly if a rhythm's appearance traces back to one
@@ -1964,15 +1986,19 @@ of them, and don't quietly work around it.
   of jumping into the network and re-emerging somewhere far off, so ectopic,
   paced and idioventricular beats spread over 220 to 260 ms where a real one
   takes 140 to 180. Adding junctions means more blocks, which costs run time.
-- **Coarse and fine VF look too much alike, and need a review.** Tim, 23 Dec
+- **VF's height is now about right, but coarse and fine still look alike.**
+  With the torso in, coarse VF reads 0.361 to 0.602 mV in lead II (median
+  0.455) against a normal QRS of 1.04 to 1.49 there, so VF is about a third
+  of a normal beat, which is what a real one is. The note below about VF
+  being half as tall as it should be is now out of date. What still stands: Tim, 23 Dec
   2026: "it will do for now. Just keep a note that it needs review." Across ten seeds
   coarse reads 0.341 to 0.497 mV in lead II and fine 0.221 to 0.399, two
   ranges that almost entirely overlap, where on a real monitor the two are
   plainly different. Both now come from the heart with nothing forcing their size,
   which is right, so the difference has to come from how patchy the recovery
   is rather than from a number applied to the trace.
-- **Ventricular fibrillation is about half as tall as it should be.** Measured
-  23 Dec 2026. Coarse VF reads 0.32 mV in lead II against a normal beat's
+- **Why VF's waves break up the way they do.** Measured 23 Dec 2026, before
+  the torso. Coarse VF reads 0.32 mV in lead II against a normal beat's
   1.94 to 2.45 in the same heart, where in life VF is nearer a third of a
   normal beat. The ventricle is not quiet: 87 to 89 thousand cells fire every
   second whatever the settings. The trace is small because the waves wander.

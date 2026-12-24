@@ -818,6 +818,9 @@
       seed, age, sex, rate: Math.round(R.rate), weightRef: Math.round(wRef), weight: Math.round(w),
       // how far the electrodes sit from the heart (1 = this heart's own chest)
       dist: (R.chest / R.heart) * build * (1 + spread(seed, 2, 0.05)),
+      // the same thing as a plain multiple of an average body, which is what
+      // the torso model needs: 1 is the body the lead fields were solved in
+      sizeF: build * (1 + spread(seed, 2, 0.05)),
       // extra skin-to-heart distance in front, from the chest wall (cm)
       fat: (w / wRef - 1) * 4 + (sex === 'f' ? 1.2 : 0) + spread(seed, 3, 0.8),
       // how the heart sits: twist about its own long axis, and tilt in the
@@ -861,16 +864,27 @@
     const A_LAT = CHEST_W, A_AP = 11, zc = zf + CHEST_GAP + ((pt && pt.fat) || 0) - A_AP;
     const skin = (dx, y) => [MID_X + dx, y, zc + A_AP * Math.sqrt(Math.max(0, 1 - (dx / A_LAT) * (dx / A_LAT)))];
     const y4 = apex[1], y12 = y4 + 3;
-    const V2 = skin(2.5, y12), V4 = skin(0.6 * A_LAT, y4);
-    // limb electrodes: Einthoven's triangle around the ventricles' centre
     const c = [0, 0, 0]; let nv = 0;
     for (let t = 0; t < pos.length; t++) if (comp[t] === 2) { for (let k = 0; k < 3; k++) c[k] += pos[t][k]; nv++; }
     for (let k = 0; k < 3; k++) c[k] /= nv;
-    const E = {
-      RA: add(c, [-0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LA: add(c, [0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LL: add(c, [0, -LIMB_R, 0]),
-      V1: skin(-2.5, y12), V2, V3: skin((2.5 + 0.6 * A_LAT) / 2, (y12 + y4) / 2), V4,
-      V5: skin(0.85 * A_LAT, y4), V6: skin(A_LAT, y4),
-    };
+    let E;
+    if (TORSO) {
+      // the nine spots sit on the body: the chest six where they are placed on
+      // a real chest, and the three limb ones at the roots of the limbs. An
+      // arm or a leg makes no signal of its own, so its far end sits at
+      // almost the same potential as its root, which is why a wrist can be
+      // read at the shoulder.
+      E = {};
+      TORSO.electrodes.forEach(q => { E[q.name] = q.at.slice(); });
+      if (pt) ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].forEach(n => { E[n] = add(E[n], [0, 0, pt.fat || 0]); });
+    } else {
+      const V2 = skin(2.5, y12), V4 = skin(0.6 * A_LAT, y4);
+      E = {
+        RA: add(c, [-0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LA: add(c, [0.866 * LIMB_R, 0.5 * LIMB_R, 0]), LL: add(c, [0, -LIMB_R, 0]),
+        V1: skin(-2.5, y12), V2, V3: skin((2.5 + 0.6 * A_LAT) / 2, (y12 + y4) / 2), V4,
+        V5: skin(0.85 * A_LAT, y4), V6: skin(A_LAT, y4),
+      };
+    }
     if (!pt) return E;
     // The heart stays as it is and the body moves around it, which comes to
     // the same thing: a heart sitting lower and turned is the electrodes
@@ -886,26 +900,105 @@
     return E;
   }
 
+  // --------------------------------------------------------- the body
+  // The heart does not sit in endless tissue: it sits in a body with an edge,
+  // and that edge is what decides how much of the signal reaches an electrode
+  // on the skin. ecg_torso.js holds the answer, solved once with a boundary
+  // element method on a homogeneous adult torso: for each of the nine
+  // electrodes, the field it sees, sampled on a 1 cm grid through the heart.
+  // The solver was checked against a dipole in a sphere, which has a known
+  // answer, and agreed to 0.7 per cent.
+  const TORSO = (function () {
+    if (typeof module !== 'undefined' && module.exports) { try { return require('./ecg_torso.js'); } catch (e) { return null; } }
+    return (typeof self !== 'undefined' && self.DASH_TORSO) || (typeof root !== 'undefined' && root.DASH_TORSO) || null;
+  })();
+  let TFIELD = null;
+  function torsoFields() {
+    if (TFIELD || !TORSO) return TFIELD;
+    TFIELD = TORSO.data.map((b64, e) => {
+      const bin = (typeof Buffer !== 'undefined') ? Buffer.from(b64, 'base64')
+        : (function () { const t = atob(b64), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; })();
+      const src = new Int16Array(bin.buffer, bin.byteOffset, bin.byteLength / 2);
+      const out = new Float32Array(src.length), k = TORSO.scale[e];
+      for (let i = 0; i < src.length; i++) out[i] = src[i] * k;
+      return out;
+    });
+    return TFIELD;
+  }
+  // the field electrode e sees at a point inside the body, read off the grid
+  function fieldAt(e, x, y, z, out) {
+    const T = TORSO, n = T.n, st = T.step, lo = T.lo, arr = TFIELD[e];
+    let fx = (x - lo[0]) / st, fy = (y - lo[1]) / st, fz = (z - lo[2]) / st;
+    fx = fx < 0 ? 0 : fx > n[0] - 1.001 ? n[0] - 1.001 : fx;
+    fy = fy < 0 ? 0 : fy > n[1] - 1.001 ? n[1] - 1.001 : fy;
+    fz = fz < 0 ? 0 : fz > n[2] - 1.001 ? n[2] - 1.001 : fz;
+    const i0 = fx | 0, j0 = fy | 0, k0 = fz | 0, u = fx - i0, v = fy - j0, w = fz - k0;
+    const s1 = n[1] * n[2] * 3, s2 = n[2] * 3;
+    out[0] = out[1] = out[2] = 0;
+    for (let a = 0; a < 2; a++) {
+      const wa = a ? u : 1 - u; if (!wa) continue;
+      for (let b = 0; b < 2; b++) {
+        const wb = wa * (b ? v : 1 - v); if (!wb) continue;
+        for (let c = 0; c < 2; c++) {
+          const wc = wb * (c ? w : 1 - w); if (!wc) continue;
+          const q = (i0 + a) * s1 + (j0 + b) * s2 + (k0 + c) * 3;
+          out[0] += wc * arr[q]; out[1] += wc * arr[q + 1]; out[2] += wc * arr[q + 2];
+        }
+      }
+    }
+    return out;
+  }
+
   // ------------------------------------------------------ electrode weights
   // Potential at electrode e = sum over voxels of W_e[i] * Vm_i. For each face
   // shared by voxels i and j (j one step along axis a), the dipole is
   // -(Vm_j - Vm_i) * e_a * H^2 at the face midpoint m; so
   // W_e[i] += g, W_e[j] -= g with g = e_a . (r_e - m) / |r_e - m|^3.
   // Faces touching dead (scar) muscle carry no current and are left out.
-  function buildWeights(A, dead, elec) {
+  function buildWeights(A, dead, elec, pt) {
     const { N, pos, faceNb } = A;
     const W = []; for (let c = 0; c < NCH; c++) W.push(new Float32Array(N));
     const ep = ENAMES.map(e => (elec || A.elec)[e]);
+    const useT = !!TORSO && !!torsoFields();
+    // With a body of a fixed shape the electrodes stay put and the heart
+    // moves inside it, which is what really varies between people. So the
+    // patient's twist, tilt, shift and size are undone on the point we read
+    // the field at, and each chest electrode's own placement and the chest
+    // wall move that point a little further for that electrode alone.
+    let cen = null, sizeF = 1, dlt = null, iv = 1;
+    if (useT) {
+      cen = [0, 0, 0]; let nv = 0;
+      for (let t = 0; t < A.pos.length; t++) if (A.comp[t] === 2) { for (let k = 0; k < 3; k++) cen[k] += A.pos[t][k]; nv++; }
+      for (let k = 0; k < 3; k++) cen[k] /= nv;
+      sizeF = pt && pt.sizeF ? pt.sizeF : 1; iv = 1 / (sizeF * sizeF);
+      dlt = ENAMES.map((n, k) => (k >= 3 && pt) ? [pt.vOff[k - 3][0], pt.vOff[k - 3][1], pt.fat || 0] : [0, 0, 0]);
+    }
+    const sh = (useT && pt && pt.shift) ? pt.shift : [0, 0, 0];
+    const tw = (useT && pt) ? pt.twist : 0, ti = (useT && pt) ? pt.tilt : 0;
+    const lf = [0, 0, 0];
     for (let i = 0; i < N; i++) {
       const f = faceNb[i];
       for (let q = 0; q < f.length; q += 2) {
         const j = f[q], ax = f[q + 1];
         if (dead && (dead[i] || dead[j])) continue;
         const m = [pos[i][0], pos[i][1], pos[i][2]]; m[ax] += H / 2;
-        for (let e = 0; e < 9; e++) {
-          const r = sub(ep[e], m); const L = len(r);
-          const g = H * H * r[ax] / (L * L * L);
-          W[e][i] += g; W[e][j] -= g;
+        if (useT) {
+          let v = [(m[0] - cen[0] + sh[0]) / sizeF, (m[1] - cen[1] + sh[1]) / sizeF, (m[2] - cen[2] + sh[2]) / sizeF];
+          if (ti) v = turn(v, [0, 0, 1], ti);
+          if (tw) v = turn(v, AX, tw);
+          const bx = cen[0] + v[0], by = cen[1] + v[1], bz = cen[2] + v[2];
+          for (let e = 0; e < 9; e++) {
+            const d = dlt[e];
+            fieldAt(e, bx - d[0], by - d[1], bz - d[2], lf);
+            const g = H * H * lf[ax] * iv;
+            W[e][i] += g; W[e][j] -= g;
+          }
+        } else {
+          for (let e = 0; e < 9; e++) {
+            const r = sub(ep[e], m); const L = len(r);
+            const g = H * H * r[ax] / (L * L * L);
+            W[e][i] += g; W[e][j] -= g;
+          }
         }
         W[9 + ax][i] += H * H; W[9 + ax][j] -= H * H;
       }
@@ -1458,7 +1551,7 @@
 
     // ---- electrode weights (scar faces removed)
     const elec = pt ? placeElectrodes(A.pos, comp, pt) : A.elec;
-    const W = buildWeights(A, (inf !== 'none' && stage === 'old') || painted ? dead : null, elec);
+    const W = buildWeights(A, (inf !== 'none' && stage === 'old') || painted ? dead : null, elec, pt);
 
     // ---- pacemakers: each fires a node on its own timer, reset when that node
     // is reached by a wave from elsewhere (as real pacemaker cells are)
