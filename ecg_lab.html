@@ -1588,13 +1588,28 @@
       }
     g.globalAlpha = 1;
     g.font = '600 11px system-ui, sans-serif';
-    for (const e of T.electrodes) {
-      const q = P(e.at);
-      g.fillStyle = e.name[0] === 'V' ? '#ffd166' : '#7ee081';
-      g.beginPath(); g.arc(q[0], q[1], 4.5, 0, 2 * Math.PI); g.fill();
+    const dots = T.electrodes.map(e => ({ n: e.name, q: P(e.at) }));
+    for (const d of dots) {
+      g.fillStyle = d.n[0] === 'V' ? '#ffd166' : '#7ee081';
+      g.beginPath(); g.arc(d.q[0], d.q[1], 4.5, 0, 2 * Math.PI); g.fill();
       g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 1.5; g.stroke();
-      g.strokeText(e.name, q[0] + 7, q[1] + 4);
-      g.fillText(e.name, q[0] + 7, q[1] + 4);
+    }
+    // the six chest electrodes sit within a few centimetres of each other, so
+    // the names would land on top of one another: spread them down the view
+    // and run a line from each back to its dot
+    const lab = dots.map(d => ({ n: d.n, q: d.q, x: d.q[0] + 9, y: d.q[1] + 4 }))
+      .sort((a, b) => a.y - b.y);
+    for (let i = 1; i < lab.length; i++)
+      if (lab[i].y - lab[i - 1].y < 13) lab[i].y = lab[i - 1].y + 13;
+    for (const l of lab) {
+      if (Math.abs(l.y - l.q[1] - 4) > 2) {
+        g.strokeStyle = 'rgba(127,212,255,0.45)'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(l.q[0] + 5, l.q[1]); g.lineTo(l.x - 1, l.y - 3.5); g.stroke();
+      }
+      g.fillStyle = l.n[0] === 'V' ? '#ffd166' : '#7ee081';
+      g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 3;
+      g.strokeText(l.n, l.x, l.y);
+      g.fillText(l.n, l.x, l.y);
     }
   }
 
