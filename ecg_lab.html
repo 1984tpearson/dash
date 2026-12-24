@@ -1722,7 +1722,8 @@
     if (show.labels) {
       g.fillStyle = 'rgba(230,236,245,0.6)'; g.font = '12px system-ui, sans-serif';
       const lbl = (p, t) => { const s = P(p); g.fillText(t, s[0] - 10, s[1]); };
-      const c0 = viewC, R0 = viewR * 0.95;
+      // with the body on, these sit out at the skin rather than inside the chest
+      const c0 = viewC, R0 = ((show.body && (self.DASH_TORSO || window.DASH_TORSO)) ? bodyFit() : viewR) * 0.95;
       lbl([c0[0] - R0, c0[1], c0[2]], 'R'); lbl([c0[0] + R0, c0[1], c0[2]], 'L'); lbl([c0[0], c0[1] + R0, c0[2]], 'Head'); lbl([c0[0], c0[1] - R0, c0[2]], 'Feet');
     }
     // what is happening now, read from the cells themselves
