@@ -1949,18 +1949,15 @@ becomes a task.
 so their docs can't be fetched from there. Paste the model's
 `llms-full.txt` in instead — it carries the exact body params and task shape.
 
-## Looking at the body (admin)
+## Looking at the body
 
-Open ecg_lab.html with `?torso=1` and Layers gains "Body and electrodes": the
+Layers in the ECG Lab has "Body and electrodes", off to start with: the
 seven cross-sections the torso was solved on, drawn as rings with lines down
 between them, and the nine electrodes as labelled dots (chest amber, limbs
 green). The view zooms out to fit the body, and the heart's own zoom still
 works from there. The rings come from DASH_TORSO.torso.levels, which is the
 same shape the boundary-element solve ran on, so what you see is where the
 electrodes really sit against this heart, not a drawing of one.
-
-The page has no sign-in of its own, so `?torso=1` only keeps the layer off
-the menu. It is not a role check, and anyone with the address can use it.
 
 ## Known inaccuracies in the simulated heart
 
