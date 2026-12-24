@@ -243,6 +243,8 @@
     .paperwrap.fit + .hint { display: none; }
     .paperread { display: block; }
     #strip.all { height: 560px; }
+    /* one lead is three traces on a phone, so the box needs the room */
+    #strip { height: 260px; height: clamp(230px, 32dvh, 330px); }
     /* the sheet is 1000 px wide; this shows all of it at once */
     .paperwrap.fit #paper { width: 100% !important; }
     .modal { padding: 10px; }
@@ -459,6 +461,10 @@
         </div>
         <div class="row">
           <select id="stripLead"></select>
+          <select id="splitMode" hidden>
+            <option value="av">Split: atria and ventricles</option>
+            <option value="dr">Split: depolarisation and recovery</option>
+          </select>
           <button id="openPaper" class="menubtn"><span class="lg">Capture </span>12-lead</button>
         </div>
       </div>
@@ -602,9 +608,18 @@
   // the single-lead view's three traces: the lead itself, then its atrial and
   // ventricular shares. The atrial blue is the one the atrial pathways use on
   // the heart; amber keeps the ventricular trace apart from the green lead.
-  const MON_COL = '#39ff88', PART_COL = { a: '#4fb3e0', v: '#ffb020' };
-  const selA = { a: 1, v: 0, dep: 1, rep: 1 }, selV = { a: 0, v: 1, dep: 1, rep: 1 };
-  const tmpA = {}, tmpV = {};
+  const MON_COL = '#39ff88';
+  // two ways to split a lead. Atria against ventricles asks which muscle made
+  // the signal; depolarisation against recovery asks what that muscle was
+  // doing. Either pair adds back up to the lead.
+  const SPLITS = {
+    av: { one: { a: 1, v: 0, dep: 1, rep: 1 }, two: { a: 0, v: 1, dep: 1, rep: 1 },
+          names: ['Atrial only', 'Ventricular only'], cols: ['#4fb3e0', '#ffb020'] },
+    dr: { one: { a: 1, v: 1, dep: 1, rep: 0 }, two: { a: 1, v: 1, dep: 0, rep: 1 },
+          names: ['Depolarisation only', 'Recovery only'], cols: ['#ff7ab8', '#9d7bff'] },
+  };
+  const splitNow = () => SPLITS[$('splitMode').value] || SPLITS.av;
+  const sel1 = {}, sel2 = {}, tmp1 = {}, tmp2 = {};
   const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
   let measAxis = null, measQT = null, fMax = 1, snap = null;
   let lastMeas = null, lastPaper = null, lastSc = null;
@@ -1232,13 +1247,22 @@
       // trace never reaches a fifth of a millivolt, so its panel can be short,
       // which leaves the ventricular panel nearly as deep as the lead's own and
       // able to hold the same size QRS before anything is cut off.
-      const hM = h * 0.44, hA = h * 0.16, hV = h - hM - hA, pmv = hM * 0.3;
+      const S = splitNow(), av = $('splitMode').value !== 'dr';
+      // One scale for all three, so the panel heights follow the signal. The
+      // small one goes to whichever part stays small: the atria, which never
+      // reach a fifth of a millivolt, or the recovery, which carries the T
+      // wave. The other part carries the QRS and needs nearly the lead's own
+      // depth.
+      // Measured over ten patients: the atria never pass 0.16 mV, recovery
+      // reaches 0.58 to 1.22, and depolarisation carries the rest.
+      const hM = h * 0.44, pmv = hM * 0.3;
+      const h1 = h * (av ? 0.16 : 0.36), h2 = h - hM - h1, big = Math.max(h1, h2);
       const box = (y0, ht, lead, label, mid, col, part) =>
         cells.push({ x0: 0, y0, w, h: ht, lead, label, mid, pmv, col, part,
           lo: -(y0 + ht - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv });
       box(0, hM, sel, sel === 'CAM' ? 'Camera lead' : 'Lead ' + sel, hM * 0.58, MON_COL, null);
-      box(hM, hA, 'A_' + sel, 'Atrial only', hM + hA * 0.5, PART_COL.a, 'a');
-      box(hM + hA, hV, 'V_' + sel, 'Ventricular only', hM + hA + hV * 0.62, PART_COL.v, 'v');
+      box(hM, h1, 'P1_' + sel, S.names[0], hM + h1 * (h1 === big ? 0.62 : 0.5), S.cols[0], '1');
+      box(hM + h1, h2, 'P2_' + sel, S.names[1], hM + h1 + h2 * (h2 === big ? 0.62 : 0.5), S.cols[1], '2');
     }
     else if (smallQ.matches) {
       // a phone: twelve rows down the screen, each the full width. Two
@@ -1305,12 +1329,19 @@
     // alone. Baseline noise is left off both: it belongs to the recording, not
     // to either muscle, so the two parts add up to the lead before noise.
     if (strip.lay && strip.lay.parts) {
-      selA.dep = selV.dep = ecgSel.dep; selA.rep = selV.rep = ecgSel.rep;
-      eng.leadsAtSel(t, tmpA, selA); eng.leadsAtSel(t, tmpV, selV);
+      // the chips under the monitor still apply: a part is kept only where
+      // both the split and the chips keep it
+      const S = splitNow();
+      Object.assign(sel1, S.one); Object.assign(sel2, S.two);
+      sel1.a = S.one.a && ecgSel.a; sel1.v = S.one.v && ecgSel.v;
+      sel2.a = S.two.a && ecgSel.a; sel2.v = S.two.v && ecgSel.v;
+      sel1.dep = S.one.dep && ecgSel.dep; sel1.rep = S.one.rep && ecgSel.rep;
+      sel2.dep = S.two.dep && ecgSel.dep; sel2.rep = S.two.rep && ecgSel.rep;
+      eng.leadsAtSel(t, tmp1, sel1); eng.leadsAtSel(t, tmp2, sel2);
       if (base === 'CAM') {
         const pr = v => camK * (v[0] * curCam[0] + v[1] * curCam[1] + v[2] * curCam[2]);
-        tmp.A_CAM = pr(tmpA.vec); tmp.V_CAM = pr(tmpV.vec);
-      } else { tmp['A_' + base] = tmpA[base]; tmp['V_' + base] = tmpV[base]; }
+        tmp.P1_CAM = pr(tmp1.vec); tmp.P2_CAM = pr(tmp2.vec);
+      } else { tmp['P1_' + base] = tmp1[base]; tmp['P2_' + base] = tmp2[base]; }
     }
     return tmp;
   }
@@ -2221,7 +2252,9 @@
   $('cond').addEventListener('change', () => { showBbType(); schedule(); });
   $('bbType').addEventListener('change', schedule);
   $('inf').addEventListener('change', schedule);
-  $('stripLead').addEventListener('change', () => { if (speed === 0) drawStripStatic(); else resetStrip(); });
+  const splitShown = () => { $('splitMode').hidden = $('stripLead').value === 'ALL' || $('viewMode').querySelector('.on').dataset.v !== 'mon'; };
+  $('stripLead').addEventListener('change', () => { splitShown(); if (speed === 0) drawStripStatic(); else resetStrip(); });
+  $('splitMode').addEventListener('change', () => { if (speed === 0) drawStripStatic(); else resetStrip(); });
   $('vfAtria').addEventListener('change', schedule);
   $('vtSinus').addEventListener('change', schedule);
   // take the beat as the slider is touched, so the drag lands inside it
@@ -2370,6 +2403,7 @@
     const mon = v !== 'axis';
     $('monView').hidden = !mon; $('axisView').hidden = mon;
     $('stripLead').hidden = !mon;
+    $('splitMode').hidden = !mon || $('stripLead').value === 'ALL';
     document.querySelectorAll('#viewMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'axis') !== mon));
     // the trace was not drawn while it was hidden, so start it again
     if (mon) { if (strip.static) drawStripStatic(); else resetStrip(); }
