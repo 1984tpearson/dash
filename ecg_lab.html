@@ -1603,9 +1603,12 @@
         g.strokeStyle = 'rgba(127,212,255,0.45)'; g.lineWidth = 1;
         g.beginPath(); g.moveTo(l.q[0] + 5, l.q[1]); g.lineTo(l.x - 1, l.y - 3.5); g.stroke();
       }
+      // a name can land on the heart, and amber on orange cannot be read, so
+      // each one sits on its own dark patch
+      const tw = g.measureText(l.n).width;
+      g.fillStyle = 'rgba(11,18,32,0.82)';
+      g.beginPath(); g.roundRect(l.x - 2.5, l.y - 10, tw + 5, 13, 3); g.fill();
       g.fillStyle = l.n[0] === 'V' ? '#ffd166' : '#7ee081';
-      g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 3;
-      g.strokeText(l.n, l.x, l.y);
       g.fillText(l.n, l.x, l.y);
     }
   }
