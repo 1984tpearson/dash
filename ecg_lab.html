@@ -1223,12 +1223,16 @@
       // once from the atria's share of the signal and once from the
       // ventricles'. Both come from the same modelled activity, split by which
       // muscle made it, so the two added together are the lead above them.
+      // Each panel keeps the page's usual scale for its own height, the same
+      // way a row does in the twelve-lead view, and that scale never changes.
+      // The atria make a twentieth of the ventricles' signal, so the atrial
+      // trace is small. That is what the atria really make.
       parts = true;
       const hM = h * 0.52, hP = (h - hM) / 2;
       cells.push({ x0: 0, y0: 0, w, h: hM, lead: sel, label: sel === 'CAM' ? 'Camera lead' : 'Lead ' + sel, mid: hM * 0.58, pmv: hM * 0.3, lo: -2.5, hi: 2.5, col: MON_COL });
       [['a', 'A_', 'Atrial only', PART_COL.a], ['v', 'V_', 'Ventricular only', PART_COL.v]].forEach((q, k) => {
         const y0 = hM + k * hP, mid = y0 + hP * 0.5, pmv = hP * 0.3;
-        cells.push({ x0: 0, y0, w, h: hP, lead: q[1] + sel, label: q[2], mid, pmv, mult: 1,
+        cells.push({ x0: 0, y0, w, h: hP, lead: q[1] + sel, label: q[2], mid, pmv,
           lo: -(y0 + hP - 1 - mid) / pmv, hi: (mid - y0 - 1) / pmv, col: q[3], part: q[0] });
       });
     }
@@ -1269,7 +1273,6 @@
     strip.ctx = c.getContext('2d'); strip.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     strip.w = w; strip.h = h; strip.off = 0; strip.lastT = Math.floor(dispT);
     strip.lay = stripLayout();
-    fitParts();
     strip.ctx.fillStyle = '#000'; strip.ctx.fillRect(0, 0, w, h);
     strip.static = false; stripLabels();
   }
@@ -1306,29 +1309,6 @@
       } else { tmp['A_' + base] = tmpA[base]; tmp['V_' + base] = tmpV[base]; }
     }
     return tmp;
-  }
-  // Scale each part panel to what it holds and say by how much. The atria make
-  // a tenth of the ventricles' signal, so at the lead's own scale the atrial
-  // trace would be a flat line; the multiplier is written on the panel so
-  // nothing is hidden. The zero line stays in the middle of the panel.
-  const FIT_STEPS = [0.25, 0.33, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24];
-  function fitParts() {
-    const L = strip.lay; if (!L || !L.parts || !eng) return;
-    const main = L.cells[0];
-    const t1 = Math.min(Math.floor(dispT), eng.outT - 1), t0 = Math.max(t1 - 3000, eng.outT - 3600);
-    if (!isFinite(t1) || !curCam || t1 - t0 < 400) return;
-    for (const c of L.cells) {
-      if (!c.part) continue;
-      let big = 0;
-      for (let t = t0; t <= t1; t += 4) { const y = Math.abs(stripVals(t)[c.lead]); if (y > big) big = y; }
-      const want = (c.h * 0.42) / Math.max(0.02, big);
-      let m = FIT_STEPS[0];
-      for (const q of FIT_STEPS) if (main.pmv * q <= want) m = q;
-      c.mult = m; c.pmv = main.pmv * m; c.mid = c.y0 + c.h * 0.5;
-      c.lo = -(c.y0 + c.h - 1 - c.mid) / c.pmv; c.hi = (c.mid - c.y0 - 1) / c.pmv;
-      c.label = (c.part === 'a' ? 'Atrial only' : 'Ventricular only') + (m === 1 ? '' : ' \u00d7' + m);
-      c.lastY = null;
-    }
   }
   const yOf = (c, mv) => c.mid - Math.max(c.lo, Math.min(c.hi, mv)) * c.pmv;
   function stripLabels() {
@@ -1393,7 +1373,7 @@
         c.lastY = y;
       }
       strip.off += 2;
-      if (strip.off > L.win) { strip.off = 0; fitParts(); L.cells.forEach(c => { c.lastY = null; }); }
+      if (strip.off > L.win) { strip.off = 0; L.cells.forEach(c => { c.lastY = null; }); }
       strip.lastT = t + 2;
     }
     if (L.thin || L.parts) stripLabels();
