@@ -233,7 +233,10 @@
     /* the monitor: the switch on one line, then the lead and the capture
        button, each big enough to hit */
     .stripbar { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-    .stripbar .row { flex: 1 1 190px; flex-wrap: nowrap; }
+    .stripbar .row { flex: 1 1 190px; flex-wrap: wrap; }
+    /* the split chooser names both halves, so on a phone it takes its own line
+       rather than squeezing the lead and the capture button off the screen */
+    #splitMode { flex: 1 1 100%; order: 3; }
     .stripbar select { flex: 1 1 auto; width: auto; min-width: 0; padding: 8px 8px; }
     #viewMode { flex: 1 1 auto; }
     #openPaper { flex: 0 0 auto; }
