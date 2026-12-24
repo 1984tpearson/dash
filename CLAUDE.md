@@ -1951,6 +1951,19 @@ so their docs can't be fetched from there. Paste the model's
 
 ## Known inaccuracies in the simulated heart
 
+- **The R wave does not grow across the chest leads the way it should.**
+  Measured 24 Dec 2026 over ten patients, R wave medians: V1 0.62, V2 0.66,
+  V3 0.52, V4 0.40, V5 1.40, V6 1.70 mV. On a real chest R grows steadily
+  from V1 to about V5. Here it falls from V2 to V4 and then jumps. R in V1
+  (0.49 to 0.83) is at or over the top of normal, which in a patient would
+  read as a posterior infarct or a thick right ventricle, and S in V6 (0.44
+  to 1.08) is about twice what it should be. This is NOT the torso's doing:
+  the same shape is there before it, with bigger numbers (V1 1.03, V2 1.23,
+  V3 1.00, V4 0.74, V5 2.25, V6 2.66). The likely cause is where V1 to V4
+  sit against this heart, or how the heart is turned. The torso did halve the
+  sizes: R in V5 or V6 passes 2.6 mV in 1 patient of 10 now, where before it
+  reached 4.68 and would have passed in most.
+
 - **The body is a torso, but an invented one.** Since 24 Dec 2026 the heart
   no longer sits in endless tissue. ecg_torso.js holds the field each of the
   nine electrodes sees, solved once with a boundary element method on a
