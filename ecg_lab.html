@@ -418,6 +418,7 @@
                 <button data-k="pacer" class="on"><i class="sw" style="border:2px solid #7cf;background:none"></i>Pacemakers you placed</button>
                 <button data-k="ves" class="on"><i class="sw" style="background:#a04656"></i>Great vessels</button>
                 <button data-k="shell"><i class="sw" style="background:#d6a09e"></i>Heart surface (CT scan)</button>
+                <button data-k="body" id="layBody" hidden><i class="sw" style="background:#7fd4ff"></i>Body and electrodes</button>
                 <button data-k="labels" class="on">Labels</button>
               </div>
               <div class="legend">
@@ -605,7 +606,7 @@
   let paperJob = 0;
   let csSegs = null;
   // what the heart picture draws (display only, never changes the heart)
-  const show = { front: true, repol: true, vec: false, loop: false, cs: true, cslab: false, marks: true, scar: true, inj: true, pacer: true, ves: true, labels: true, shell: false };
+  const show = { front: true, repol: true, vec: false, loop: false, cs: true, cslab: false, marks: true, scar: true, inj: true, pacer: true, ves: true, labels: true, shell: false, body: false };
   // a phone, where the page stacks and everything is packed down to rows
   const smallQ = window.matchMedia('(max-width: 700px)');
   // which parts of the ECG the monitor draws
@@ -681,6 +682,7 @@
     let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     drawPos.forEach(p => { for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], p[d]); hi[d] = Math.max(hi[d], p[d]); } });
     viewC = [0, 1, 2].map(d => (lo[d] + hi[d]) / 2);
+    bodyR = 0;  // the body is measured from this centre, so re-fit it
     viewR = 0; drawPos.forEach(p => { viewR = Math.max(viewR, Math.hypot(p[0] - viewC[0], p[1] - viewC[1], p[2] - viewC[2])); });
     // conduction system drawing: the His bundle and bundle branches are
     // chains of nodes, each step drawn in the colour of the node it reaches;
@@ -1539,13 +1541,71 @@
 
   const PALR = [1, 0.75].map(a => Array.from({ length: 33 }, (_, q) => { const f = Math.min(1, q / 20);
     return 'rgba(' + Math.round(43 + 147 * f) + ',' + Math.round(74 + 16 * f) + ',' + Math.round(122 + 133 * f) + ',' + a + ')'; }));
+  // The body is drawn from the same numbers the lead field was solved on, so
+  // what you see is where the electrodes really sit against this heart. It is
+  // off the menu unless the page is opened with ?torso=1, since it is there to
+  // check the model rather than to teach anyone.
+  const ADMIN_TORSO = (() => { try { return new URLSearchParams(location.search).has('torso'); } catch (e) { return false; } })();
+  let bodyR = 0;
+  function bodyFit() {
+    const T = (self.DASH_TORSO || window.DASH_TORSO); if (!T || bodyR) return bodyR;
+    let r = 0;
+    for (const [y, a, b, zc] of T.torso.levels)
+      for (let k = 0; k < 16; k++) {
+        const th = k * Math.PI / 8;
+        r = Math.max(r, Math.hypot(T.torso.midX + a * Math.cos(th) - viewC[0], y - viewC[1], zc + b * Math.sin(th) - viewC[2]));
+      }
+    for (const e of T.electrodes) r = Math.max(r, Math.hypot(e.at[0] - viewC[0], e.at[1] - viewC[1], e.at[2] - viewC[2]));
+    bodyR = r * 1.04;
+    return bodyR;
+  }
+
+  function drawBody(g, P) {
+    const T = (self.DASH_TORSO || window.DASH_TORSO); if (!T) return;
+    const L = T.torso.levels, mid = T.torso.midX, STEP = 48;
+    const ring = (y, a, b, zc) => {
+      const q = [];
+      for (let k = 0; k <= STEP; k++) {
+        const th = k * 2 * Math.PI / STEP;
+        q.push(P([mid + a * Math.cos(th), y, zc + b * Math.sin(th)]));
+      }
+      return q;
+    };
+    const rings = L.map(l => ring(l[0], l[1], l[2], l[3]));
+    g.lineWidth = 1.2;
+    // the rings, then the lines down the body, each faded by how far back it is
+    const fade = (z) => 0.18 + 0.5 * Math.max(0, Math.min(1, (z + bodyR) / (2 * bodyR)));
+    for (const r of rings)
+      for (let k = 0; k < STEP; k++) {
+        g.strokeStyle = '#7fd4ff'; g.globalAlpha = fade((r[k][2] + r[k + 1][2]) / 2);
+        g.beginPath(); g.moveTo(r[k][0], r[k][1]); g.lineTo(r[k + 1][0], r[k + 1][1]); g.stroke();
+      }
+    for (let k = 0; k < STEP; k += 3)
+      for (let i = 0; i + 1 < rings.length; i++) {
+        const p0 = rings[i][k], p1 = rings[i + 1][k];
+        g.strokeStyle = '#7fd4ff'; g.globalAlpha = fade((p0[2] + p1[2]) / 2) * 0.6;
+        g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
+      }
+    g.globalAlpha = 1;
+    g.font = '600 11px system-ui, sans-serif';
+    for (const e of T.electrodes) {
+      const q = P(e.at);
+      g.fillStyle = e.name[0] === 'V' ? '#ffd166' : '#7ee081';
+      g.beginPath(); g.arc(q[0], q[1], 4.5, 0, 2 * Math.PI); g.fill();
+      g.strokeStyle = 'rgba(11,18,32,0.9)'; g.lineWidth = 1.5; g.stroke();
+      g.strokeText(e.name, q[0] + 7, q[1] + 4);
+      g.fillText(e.name, q[0] + 7, q[1] + 4);
+    }
+  }
+
   function drawHeart() {
     const c = $('heart'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = c.clientWidth, h = c.clientHeight;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const scale = (Math.min(w, h) * 0.47) * zoom / viewR, ox = w / 2, oy = h / 2;
+    const fitR = (show.body && (self.DASH_TORSO || window.DASH_TORSO)) ? bodyFit() : viewR;
+    const scale = (Math.min(w, h) * 0.47) * zoom / fitR, ox = w / 2, oy = h / 2;
     const n = drawPos.length;
     if (!order.idx || order.idx.length !== n) { order.idx = new Int32Array(n); order.depth = new Float32Array(n); order.sx = new Float32Array(n); order.sy = new Float32Array(n); }
     const P = (p) => {
@@ -1599,6 +1659,7 @@
     }
     g.globalAlpha = 1;
     if (show.shell && shellMesh) drawShell(g, P, w, h, dpr);
+    if (show.body) drawBody(g, P);
     if (show.cs) drawCS(g, P, T);
     if (show.marks) drawMarks(g, P, T);
     // heart vector and its loop
@@ -2369,6 +2430,7 @@
     document.querySelectorAll('#show [data-k="' + k + '"], #quick [data-k="' + k + '"]').forEach(x => x.classList.toggle('on', on));
     order.yaw = undefined;
   }
+  if (ADMIN_TORSO && $('layBody')) $('layBody').hidden = false;
   document.querySelectorAll('#show button, #quick button').forEach(b =>
     b.addEventListener('click', () => setShow(b.dataset.k, !show[b.dataset.k])));
   document.querySelectorAll('#ecgShow button').forEach(b => b.addEventListener('click', () => {
