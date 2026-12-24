@@ -631,7 +631,9 @@
   // other pair stays, so each of the three traces can be narrowed further.
   const ecgEff = { a: 1, v: 1, dep: 1, rep: 1 };
   const hiddenChips = () => {
-    const one = $('stripLead').value !== 'ALL' && $('viewMode').querySelector('.on').dataset.v === 'mon';
+    // the list is filled in after this runs the first time, and an empty
+    // value is not a lead
+    const one = ($('stripLead').value || 'ALL') !== 'ALL' && $('viewMode').querySelector('.on').dataset.v === 'mon';
     return !one ? [] : $('splitMode').value === 'dr' ? ['dep', 'rep'] : ['a', 'v'];
   };
   function syncChips() {
@@ -2273,7 +2275,7 @@
   $('cond').addEventListener('change', () => { showBbType(); schedule(); });
   $('bbType').addEventListener('change', schedule);
   $('inf').addEventListener('change', schedule);
-  const splitShown = () => { $('splitMode').hidden = $('stripLead').value === 'ALL' || $('viewMode').querySelector('.on').dataset.v !== 'mon'; syncChips(); };
+  const splitShown = () => { $('splitMode').hidden = ($('stripLead').value || 'ALL') === 'ALL' || $('viewMode').querySelector('.on').dataset.v !== 'mon'; syncChips(); };
   $('stripLead').addEventListener('change', () => { splitShown(); if (speed === 0) drawStripStatic(); else resetStrip(); });
   $('splitMode').addEventListener('change', () => { syncChips(); if (speed === 0) drawStripStatic(); else resetStrip(); });
   splitShown();
@@ -2425,7 +2427,7 @@
     const mon = v !== 'axis';
     $('monView').hidden = !mon; $('axisView').hidden = mon;
     $('stripLead').hidden = !mon;
-    $('splitMode').hidden = !mon || $('stripLead').value === 'ALL';
+    $('splitMode').hidden = !mon || ($('stripLead').value || 'ALL') === 'ALL';
     syncChips();
     document.querySelectorAll('#viewMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'axis') !== mon));
     // the trace was not drawn while it was hidden, so start it again
