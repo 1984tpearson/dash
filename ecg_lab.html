@@ -624,7 +624,23 @@
   };
   const splitNow = () => SPLITS[$('splitMode').value] || SPLITS.av;
   const sel1 = {}, sel2 = {}, tmp1 = {}, tmp2 = {};
-  const ecgAll = () => ecgSel.a && ecgSel.v && ecgSel.dep && ecgSel.rep;
+  // What the chips actually ask for. Showing one lead splits it two ways
+  // already, so the two chips that split covers are hidden: a hidden chip
+  // counts as on, and its own setting is kept for when it comes back. The
+  // other pair stays, so each of the three traces can be narrowed further.
+  const ecgEff = { a: 1, v: 1, dep: 1, rep: 1 };
+  const hiddenChips = () => {
+    const one = $('stripLead').value !== 'ALL' && $('viewMode').querySelector('.on').dataset.v === 'mon';
+    return !one ? [] : $('splitMode').value === 'dr' ? ['dep', 'rep'] : ['a', 'v'];
+  };
+  function syncChips() {
+    const hid = hiddenChips();
+    for (const k of ['a', 'v', 'dep', 'rep']) ecgEff[k] = hid.indexOf(k) >= 0 ? 1 : ecgSel[k];
+    document.querySelectorAll('#ecgShow button').forEach(b => {
+      if (b.dataset.k !== 'noise') b.hidden = hid.indexOf(b.dataset.k) >= 0;
+    });
+  }
+  const ecgAll = () => ecgEff.a && ecgEff.v && ecgEff.dep && ecgEff.rep;
   let measAxis = null, measQT = null, fMax = 1, snap = null;
   let lastMeas = null, lastPaper = null, lastSc = null;
   const trail = [];
@@ -1314,10 +1330,10 @@
   // on the direction you are looking from (+ end at you)
   function leadVal(t, lead) {
     if (lead === 'CAM') {
-      const v = ecgAll() ? eng.vecAt(t) : eng.leadsAtSel(t, tmp, ecgSel).vec;
+      const v = ecgAll() ? eng.vecAt(t) : eng.leadsAtSel(t, tmp, ecgEff).vec;
       return camK * (v[0] * curCam[0] + v[1] * curCam[1] + v[2] * curCam[2]);
     }
-    if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgSel);
+    if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgEff);
     return tmp[lead];
   }
   // every lead the strip needs at time t, worked out once (only the parts of
@@ -1326,7 +1342,7 @@
     const base = $('stripLead').value;
     if (base === 'CAM') tmp.CAM = leadVal(t, 'CAM') + (noiseOn ? nzCam(t) : 0);
     else {
-      if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgSel);
+      if (ecgAll()) eng.leadsAt(t, tmp); else eng.leadsAtSel(t, tmp, ecgEff);
       if (noiseOn) nzAdd(t, tmp);
     }
     // the same lead made from the atria's share alone and the ventricles'
@@ -1337,10 +1353,10 @@
       // both the split and the chips keep it
       const S = splitNow();
       Object.assign(sel1, S.one); Object.assign(sel2, S.two);
-      sel1.a = S.one.a && ecgSel.a; sel1.v = S.one.v && ecgSel.v;
-      sel2.a = S.two.a && ecgSel.a; sel2.v = S.two.v && ecgSel.v;
-      sel1.dep = S.one.dep && ecgSel.dep; sel1.rep = S.one.rep && ecgSel.rep;
-      sel2.dep = S.two.dep && ecgSel.dep; sel2.rep = S.two.rep && ecgSel.rep;
+      sel1.a = S.one.a && ecgEff.a; sel1.v = S.one.v && ecgEff.v;
+      sel2.a = S.two.a && ecgEff.a; sel2.v = S.two.v && ecgEff.v;
+      sel1.dep = S.one.dep && ecgEff.dep; sel1.rep = S.one.rep && ecgEff.rep;
+      sel2.dep = S.two.dep && ecgEff.dep; sel2.rep = S.two.rep && ecgEff.rep;
       eng.leadsAtSel(t, tmp1, sel1); eng.leadsAtSel(t, tmp2, sel2);
       if (base === 'CAM') {
         const pr = v => camK * (v[0] * curCam[0] + v[1] * curCam[1] + v[2] * curCam[2]);
@@ -2256,9 +2272,10 @@
   $('cond').addEventListener('change', () => { showBbType(); schedule(); });
   $('bbType').addEventListener('change', schedule);
   $('inf').addEventListener('change', schedule);
-  const splitShown = () => { $('splitMode').hidden = $('stripLead').value === 'ALL' || $('viewMode').querySelector('.on').dataset.v !== 'mon'; };
+  const splitShown = () => { $('splitMode').hidden = $('stripLead').value === 'ALL' || $('viewMode').querySelector('.on').dataset.v !== 'mon'; syncChips(); };
   $('stripLead').addEventListener('change', () => { splitShown(); if (speed === 0) drawStripStatic(); else resetStrip(); });
-  $('splitMode').addEventListener('change', () => { if (speed === 0) drawStripStatic(); else resetStrip(); });
+  $('splitMode').addEventListener('change', () => { syncChips(); if (speed === 0) drawStripStatic(); else resetStrip(); });
+  splitShown();
   $('vfAtria').addEventListener('change', schedule);
   $('vtSinus').addEventListener('change', schedule);
   // take the beat as the slider is touched, so the drag lands inside it
@@ -2359,7 +2376,7 @@
       if (lastPaper) drawPaper(lastPaper.leads, lastPaper.marks);
       return;
     }
-    ecgSel[k] = ecgSel[k] ? 0 : 1; b.classList.toggle('on', !!ecgSel[k]);
+    ecgSel[k] = ecgSel[k] ? 0 : 1; b.classList.toggle('on', !!ecgSel[k]); syncChips();
     if (speed === 0) drawStripStatic(); else resetStrip();
   }));
   // Tools and Layers: one open at a time, closed by a tap outside or Escape
@@ -2408,6 +2425,7 @@
     $('monView').hidden = !mon; $('axisView').hidden = mon;
     $('stripLead').hidden = !mon;
     $('splitMode').hidden = !mon || $('stripLead').value === 'ALL';
+    syncChips();
     document.querySelectorAll('#viewMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'axis') !== mon));
     // the trace was not drawn while it was hidden, so start it again
     if (mon) { if (strip.static) drawStripStatic(); else resetStrip(); }
