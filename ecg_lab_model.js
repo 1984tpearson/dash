@@ -74,7 +74,11 @@
   // trimmed a little: the fit also took in the stumps of the caval veins.)
   const RA_C = [-7.34, 1.2, 0.59], RA_AX = [2.63, 4.0, 3.65];
   const LA_C = [-4.66, 4.29, -2.45], LA_AX = [4.09, 3.47, 1.66];
-  const ATR_WALL = 0.3;
+  // A real atrial wall is 2 to 3 mm, and the two atria together weigh 25 to
+  // 40 g. At 0.3 this came out two cells thick, so 5 mm and 56 g. At 0.2 the
+  // wall is one cell, 2.5 mm, and the atria weigh 39 g: both inside the real
+  // range. Measured over ten patients 26 Dec.
+  const ATR_WALL = 0.2;
   const inBlob = (p, c, ax, shrink) => {
     const d = sub(p, c); let q = 0;
     for (let k = 0; k < 3; k++) { const a = ax[k] - shrink; q += (d[k] * d[k]) / (a * a); }
