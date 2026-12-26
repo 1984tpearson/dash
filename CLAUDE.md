@@ -1959,6 +1959,17 @@ works from there. The rings come from DASH_TORSO.torso.levels, which is the
 same shape the boundary-element solve ran on, so what you see is where the
 electrodes really sit against this heart, not a drawing of one.
 
+## The note users see on opening the Lab
+
+ecg_lab.html shows #noteModal the first time a device opens it, remembered
+in localStorage under dashEcgLabNote. The "i" button beside Help opens it
+again. If localStorage is refused, as in private browsing, the note shows
+every time, which is the safer way round for a notice. It says what the
+Lab is for, that it is a model and will differ from a patient, where the
+known differences are written, and that it is for clinical educators and
+the people they teach. The page's Help list of known gaps is what it
+points at, so keep that list true when the model changes.
+
 ## Known inaccuracies in the simulated heart
 
 - **The R wave does not grow across the chest leads the way it should.**
