@@ -106,8 +106,8 @@
   const CV_ATRIA = 0.1, CV_LONG = 0.07, CV_TRANS = 0.028;
   // Purkinje fibres conduct at 2-4 m/s, but the network winds over the
   // endocardium, so the wave spreads over the inner surface more slowly.
-  const CV_PK = 0.4;
-  const PMJ_FRACTION = 0.2;        // share of sites along the Purkinje branches that join the muscle (every fibre end does)
+  const CV_PK = 0.3;
+  const PMJ_FRACTION = 1.0;        // share of sites along the Purkinje branches that join the muscle (every fibre end does)
   const PMJ_DELAY = 5, PMJ_RETRO_DELAY = 25, PMJ_RETRO_FRACTION = 0.25;
   // A wave that enters the Purkinje fibres backwards from the muscle (a beat
   // that starts in the ventricles) still runs through the network and up to
@@ -140,6 +140,9 @@
   const VF_SEEDS = [[1.5, -1.0, 1.2], [-0.5, -2.0, -1.0], [0.5, 0.5, -1.5], [-1.8, -0.5, 1.0], [2.0, 0.5, -0.5]];
   const RVS_PK = 0.3, RVOT_PK = -0.4;
   const PK_SPACING = 0.6;          // cm between Purkinje fibre ends
+  const PK_SP_APEX = 0.25;         // cm between fibre ends over the apex
+  const PK_SP_BASE = 0.45;          // cm between them near the base
+  const PK_SCATTER = 0.08;         // how much the apex-first order is jumbled
   const PK_CROSS = 0.6;            // share of touching branches that are linked (making a mesh)
   // His bundle about 1.5 m/s, left bundle and fascicles 4 m/s, right bundle 2.5 m/s
   const CV_HIS = 0.15, CV_BB = 0.4, CV_RB = 0.25;
@@ -187,6 +190,21 @@
   const inEll = (s, r, a, b) => (s * s) / (a * a) + (r * r) / (b * b) <= 1;
   const inEll3 = (s, u, w, a, bu, bw) => (s * s) / (a * a) + (u * u) / (bu * bu) + (w * w) / (bw * bw) <= 1;
 
+  // Each atrium reaches down to its own valve ring. The tricuspid ring sits
+  // about a centimetre more apical than the mitral, so the floor of the right
+  // atrium, which is where the cavotricuspid isthmus runs, lies below the
+  // plane the mitral valve sets. One flat cut for both took that floor away.
+  // A thin fibrous gap still separates each atrium from the muscle below it.
+  const AV_GAP = 0.35;
+  const LA_BASE = S_BASE - AV_GAP;
+  const RA_BASE = dot(LM.TV, AX) - AV_GAP;
+  function atria(p, s) {
+    const ra = s < RA_BASE, la = s < LA_BASE;
+    if ((ra && inBlob(p, RA_C, RA_AX, ATR_WALL)) || (la && inBlob(p, LA_C, LA_AX, ATR_WALL))) return 5;
+    if ((ra && inBlob(p, RA_C, RA_AX, 0)) || (la && inBlob(p, LA_C, LA_AX, 0))) return 1;
+    return 0;
+  }
+
   function classify(p) {
     const { s, u, w } = heartCoords(p);
     const r = Math.sqrt(u * u + w * w);
@@ -200,16 +218,13 @@
       if (lvOut) return 2;                        // LV muscle (incl. septum)
       if (rvCav || od <= RVOT_R - RVOT_WALL) return 4;   // RV blood
       if (rvOut || od <= RVOT_R) return 2;        // RV muscle
-      return 0;
+      // below the mitral plane there can still be right atrium, since its own
+      // ring sits lower
+      return atria(p, s);
     }
     if (od <= RVOT_R - RVOT_WALL) return 4;       // outflow tract above the valve plane
     if (od <= RVOT_R) return 2;
-    // a thin insulating gap (the fibrous ring) separates atria from ventricles
-    if (s < S_BASE - 0.35) {
-      if (inBlob(p, RA_C, RA_AX, ATR_WALL) || inBlob(p, LA_C, LA_AX, ATR_WALL)) return 5; // atrial blood
-      if (inBlob(p, RA_C, RA_AX, 0) || inBlob(p, LA_C, LA_AX, 0)) return 1;               // atrial muscle
-    }
-    return 0;
+    return atria(p, s);
   }
 
   // ----------------------------------------------------------- min-heap
@@ -428,6 +443,7 @@
     // of the septum, which wired the right bundle straight into the left
     // ventricle's fibres: a left bundle branch block still delivered a fast
     // wave to the left ventricle from the right.
+    const gid = t => { const g = gi[t]; return idx(g[0], g[1], g[2]); };
     const candOf = (p, rv) => nearest(p, t => pkCand[t] && !!isRV[t] === rv);
     const pkRoots = [[lbSeptPts, false], [lbAntPts, false], [lbPostPts, false],
       [rbPts, true], [modPts, true]].map(([c, rv]) => candOf(c[c.length - 1], rv));
@@ -439,16 +455,27 @@
         const L = nb[t];
         for (let q = 0; q < L.length; q += 2) {
           const m = L[q]; if (!pkCand[m]) continue;
-          const nd = dt + L[q + 1] * (0.6 + 0.8 * hash01(Math.min(t, m) * 7919 + Math.max(t, m)));
+          const nd = dt + L[q + 1] * (0.6 + 0.8 * hash01(Math.min(gid(t), gid(m)) * 7919 + Math.max(gid(t), gid(m))));
           if (nd < pkD[m]) { pkD[m] = nd; pkPar[m] = t; h.push(nd, m); }
         }
       } }
-    // fibre ends spread over the wall about PK_SPACING apart; the network is
-    // every branch from an end back to its bundle
+    // Fibre ends follow the real network rather than falling where they may:
+    // the junctions between Purkinje fibres and muscle are densest over the
+    // apex and the lower septum and thin out toward the base, which is why in
+    // a real heart the septum and apex go first and the base last
+    // (Durrer 1970, Circulation 41:899). So ends are laid down from the apex
+    // upward, closer together low down and further apart near the base, with
+    // a little scatter so the pattern is not a regular grid. Everything here
+    // is keyed to a cell's own place between base and apex and to its grid
+    // square, so adding cells elsewhere in the heart cannot redraw the tree.
     const order = []; for (let t = 0; t < N; t++) if (pkCand[t] && isFinite(pkD[t])) order.push(t);
-    order.sort((a, b) => hash01(a * 31 + 9) - hash01(b * 31 + 9));
+    const pkRank = t => (1 - sN[t]) + PK_SCATTER * hash01(gid(t) * 31 + 9);
+    order.sort((a, b) => pkRank(a) - pkRank(b));
     const ends = [];
-    for (const t of order) { const p = pos[t]; if (ends.every(e => len(sub(pos[e], p)) >= PK_SPACING)) ends.push(t); }
+    for (const t of order) {
+      const p = pos[t], sp = PK_SP_APEX + (PK_SP_BASE - PK_SP_APEX) * (1 - sN[t]);
+      if (ends.every(e => len(sub(pos[e], p)) >= sp)) ends.push(t);
+    }
     const inTree = new Uint8Array(N), isEnd = new Uint8Array(N);
     for (const e of ends) { isEnd[e] = 1; for (let t = e; t >= 0 && !inTree[t]; t = pkPar[t]) inTree[t] = 1; }
     pkRoots.forEach(r => { inTree[r] = 1; });
@@ -480,7 +507,7 @@
       for (let q = 0; q < L.length; q += 2) {
         const m = L[q]; if (m <= t || !inTree[m] || pkPar[t] === m || pkPar[m] === t) continue;
         if (!sameSide(t, m)) continue;
-        if (hash01(t * 104729 + m) < PK_CROSS) pkEdges.push(pkOf[t], pkOf[m], L[q + 1]);
+        if (hash01(gid(t) * 104729 + gid(m)) < PK_CROSS) pkEdges.push(pkOf[t], pkOf[m], L[q + 1]);
       }
     }
     // Dropping those links leaves a stretch of fibres with no way back to its
@@ -547,13 +574,42 @@
 
     // ---- fibre direction of each ventricular cell (unit vector)
     const fib = new Float32Array(3 * N);
+    // Muscle fibres wrap round the wall: they lie in the plane of the wall and
+    // turn from one layer to the next, so a wave crossing the wall always goes
+    // the slow way, across them. Taking the wall's own direction as the way
+    // the transmural fraction tf increases gives that plane everywhere,
+    // including at the apex and over the septum, where a direction measured
+    // from the long axis instead points partly through the wall. This is the
+    // rule-based approach of Bayer et al. 2012 (Ann Biomed Eng 40:2243).
+    // Where the wall is a plain cylinder this comes to exactly the same basis
+    // as before.
+    const wallDir = t => {
+      const g = [0, 0, 0];
+      for (let a = 0; a < 3; a++) for (const st of [-1, 1]) {
+        const q = gi[t].slice(); q[a] += st;
+        const gg = idx(q[0], q[1], q[2]);
+        const m = (gg >= 0 && gg < map.length) ? map[gg] : -1;
+        if (m < 0 || comp[m] !== 2) continue;
+        g[a] += st * (tf[m] - tf[t]);
+      }
+      return len(g) > 1e-4 ? norm(g) : null;
+    };
     for (let t = 0; t < N; t++) {
       if (comp[t] !== 2) continue;
       const r = sub(pos[t], mul(AX, S[t])); const rl = len(r);
       const rad = rl > 1e-6 ? mul(r, 1 / rl) : QV;
-      const circ = cross(AX, rad);
+      const nrm = wallDir(t) || rad;
+      let circ = cross(AX, nrm);
+      let lng;
+      if (len(circ) > 1e-3) {
+        circ = norm(circ);
+        lng = norm(sub(AX, mul(nrm, dot(AX, nrm))));
+      } else {                       // right at the apex the wall faces along the axis
+        circ = norm(cross(nrm, rad));
+        lng = norm(cross(circ, nrm));
+      }
       const al = (HELIX_ENDO - HELIX_SPAN * tf[t]) * Math.PI / 180;
-      let f = add(mul(circ, Math.cos(al)), mul(AX, Math.sin(al)));
+      let f = add(mul(circ, Math.cos(al)), mul(lng, Math.sin(al)));
       // in the outflow tract above the valve plane the fibres run along the funnel
       if (S[t] < S_BASE + 0.3 && segT(pos[t], RVOT_A, RVOT_B) < 0.999 && segD(pos[t], RVOT_A, RVOT_B) <= RVOT_R + 0.1) f = norm(sub(RVOT_B, RVOT_A));
       fib[3 * t] = f[0]; fib[3 * t + 1] = f[1]; fib[3 * t + 2] = f[2];
@@ -626,9 +682,9 @@
       // the branches. The other way is much harder, because a sheet of muscle
       // has to charge a thin fibre, so only the ends can be driven, only some
       // of them, and slowly.
-      if (isEnd[t] || hash01(t * 7 + 1) < PMJ_FRACTION) {
+      if (isEnd[t] || hash01(gid(t) * 7 + 1) < PMJ_FRACTION) {
         link(a, t, PMJ_DELAY, 1);
-        if (isEnd[t] && hash01(t * 13 + 5) < PMJ_RETRO_FRACTION) link(t, a, PMJ_RETRO_DELAY, 2);
+        if (isEnd[t] && hash01(gid(t) * 13 + 5) < PMJ_RETRO_FRACTION) link(t, a, PMJ_RETRO_DELAY, 2);
       }
     }
     // AV junction: atria -> AV node (3 in series) -> His; slow pathway in parallel

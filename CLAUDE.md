@@ -1973,6 +1973,16 @@ down. Keep the Help list of known gaps true all the same.
 
 ## Known inaccuracies in the simulated heart
 
+- **R in V2 and V3 is too tall.** Measured 26 Dec 2026 over ten patients,
+  after the Purkinje and fibre work went live: V2 0.59 to 1.39 mV against a
+  real 0.2 to 1.2, and V3 1.01 to 2.09 against a real 0.3 to 1.5. Every other
+  chest lead improved in the same change, and V4 and V5 came into range for
+  the first time, so this is the one that went the wrong way. It came in with
+  the denser Purkinje junctions and does not shift when the fibre network's
+  speed changes, so it is the junctions and not the speed. Best guess, not yet
+  measured: the denser junctions make the septum and the front wall fire too
+  much together, so their forces stop cancelling. Tim accepted it as a known
+  fault to fix next.
 - **The R wave does not grow across the chest leads the way it should.**
   Measured 24 Dec 2026 over ten patients, R wave medians: V1 0.62, V2 0.66,
   V3 0.52, V4 0.40, V5 1.40, V6 1.70 mV. On a real chest R grows steadily
