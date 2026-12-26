@@ -1964,11 +1964,12 @@ electrodes really sit against this heart, not a drawing of one.
 ecg_lab.html shows #noteModal the first time a device opens it, remembered
 in localStorage under dashEcgLabNote. The "i" button beside Help opens it
 again. If localStorage is refused, as in private browsing, the note shows
-every time, which is the safer way round for a notice. It says what the
-Lab is for, that it is a model and will differ from a patient, where the
-known differences are written, and that it is for clinical educators and
-the people they teach. The page's Help list of known gaps is what it
-points at, so keep that list true when the model changes.
+every time, which is the safer way round for a notice. Its wording is
+Tim's own, chosen on 26 Dec from four options: educational use in ECG
+principles only, every effort made at accuracy but a simulation may
+contain inaccuracies, intended for clinical educators. Don't lengthen it
+or add a pointer to anything; a longer version was tried and he turned it
+down. Keep the Help list of known gaps true all the same.
 
 ## Known inaccuracies in the simulated heart
 
