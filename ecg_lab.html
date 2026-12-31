@@ -1374,19 +1374,27 @@
     // a list of statements, wrapped so a long one runs onto a second line
     // rather than off the paper
     const list = (x, wide, lines, y0) => {
-      const rows = [];
-      for (const t of lines) {
-        let line = '\u2022 ' + t;
-        while (g.measureText(line).width > wide && line.indexOf(' ') > 0) {
-          let cut = line.length;
-          while (cut > 0 && g.measureText(line.slice(0, cut)).width > wide) cut = line.lastIndexOf(' ', cut - 1);
-          if (cut <= 0) break;
-          rows.push(line.slice(0, cut)); line = '\u00a0\u00a0\u00a0' + line.slice(cut + 1);
+      const build = px => {
+        g.font = px + 'px system-ui, sans-serif';
+        const rows = [];
+        for (const t of lines) {
+          let line = '\u2022 ' + t;
+          while (g.measureText(line).width > wide && line.indexOf(' ') > 0) {
+            let cut = line.length;
+            while (cut > 0 && g.measureText(line.slice(0, cut)).width > wide) cut = line.lastIndexOf(' ', cut - 1);
+            if (cut <= 0) break;
+            rows.push(line.slice(0, cut)); line = '\u00a0\u00a0\u00a0' + line.slice(cut + 1);
+          }
+          rows.push(line);
         }
-        rows.push(line);
-      }
-      const many = rows.length > 5, gap = many ? 2.7 : 3.2;
-      g.fillStyle = '#1b1414'; g.font = (many ? '10px' : '11px') + ' system-ui, sans-serif';
+        return rows;
+      };
+      // measured in the size it is drawn in, so nothing runs into the next
+      // column: a long list is set smaller, which only makes it narrower
+      let rows = build(11), px = 11;
+      if (rows.length > 5) { rows = build(10); px = 10; }
+      const gap = px === 10 ? 2.7 : 3.2;
+      g.fillStyle = '#1b1414'; g.font = px + 'px system-ui, sans-serif';
       rows.forEach((t, i) => { g.fillText(t, x, (y0 + i * gap) * mm); });
     };
     // who and when
