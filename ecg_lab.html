@@ -187,6 +187,7 @@
   .paperread { display:none; background:#0e1626; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; }
   .paperread .tag { font-size:13.5px; letter-spacing:.02em; }
   .paperread .tag.bad { color:#ff8a94; }
+  .paperread li.warn { color:#ff8a94; font-weight:600; }
   .paperread ul { margin:6px 0 0; padding-left:17px; font-size:12.5px; color:var(--text); }
   .paperread li { margin:2px 0; }
   .paperread .nums { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 10px; margin-top:8px;
@@ -1023,10 +1024,10 @@
     const plainRhythm = ['nsr', 'sarrh', 'sbrady', 'stach'].indexOf(r) >= 0;
     const clean = plainRhythm && !bbb && !cnd && !inf && !painted && !extraPm;
     const urgent = CRITICAL.indexOf(r) >= 0 || (!!inf && sc.stage !== 'old');
-    if (urgent) {
-      const tag = CRITICAL.indexOf(r) >= 0 ? '*** LIFE THREATENING RHYTHM ***' : '*** ACUTE INJURY PATTERN ***';
-      return { tag: tag, bad: true, urgent: true, lines: lines };
-    }
+    // The starred warning belongs with the findings, where it is fired by
+    // what the trace shows rather than by the setup, so this section just
+    // says the ECG is abnormal.
+    if (urgent) return { tag: 'ABNORMAL ECG', bad: true, urgent: true, lines: lines };
     if (!clean) return { tag: 'ABNORMAL ECG', bad: true, urgent: false, lines: lines };
     const inRange = rate && rate >= 60 && rate <= 100
       && m.PR !== null && m.PR >= 120 && m.PR <= 200
@@ -1175,7 +1176,16 @@
     const ageN = parseInt($('age') ? $('age').value : '', 10);
     const v23 = sexF ? 0.15 : (isFinite(ageN) && ageN < 40 ? 0.25 : 0.2);
     const upLeads = LEADS.filter(l => l !== 'aVR' && V[l].st >= ((l === 'V2' || l === 'V3') ? v23 : 0.1));
-    if (contiguous(upLeads)) out.push('ST ELEVATION IN ' + listLeads(upLeads));
+    if (contiguous(upLeads)) {
+      out.push('ST ELEVATION IN ' + listLeads(upLeads));
+      // The same measurement that puts the line above on the sheet raises the
+      // warning: ST elevation over the threshold in two leads next to each
+      // other is the definition. It fires on whatever the paper shows, so it
+      // will fire on pericarditis, a bundle branch block or a paced beat the
+      // way a real monitor does, and it will not fire on a heart that was set
+      // up with an infarct whose trace does not show one.
+      out.unshift('*** STEMI ***');
+    }
     const dnLeads = LEADS.filter(l => l !== 'aVR' && V[l].dep <= -0.05);
     if (contiguous(dnLeads)) out.push('ST DEPRESSION IN ' + listLeads(dnLeads));
     if (V.aVR.st >= 0.1) out.push('ST ELEVATION IN aVR');
@@ -1394,8 +1404,13 @@
       let rows = build(11), px = 11;
       if (rows.length > 5) { rows = build(10); px = 10; }
       const gap = px === 10 ? 2.7 : 3.2;
-      g.fillStyle = '#1b1414'; g.font = px + 'px system-ui, sans-serif';
-      rows.forEach((t, i) => { g.fillText(t, x, (y0 + i * gap) * mm); });
+      rows.forEach((t, i) => {
+        const warn = t.indexOf('***') >= 0;
+        g.fillStyle = warn ? '#9a1f2e' : '#1b1414';
+        g.font = (warn ? '600 ' : '') + px + 'px system-ui, sans-serif';
+        g.fillText(t, x, (y0 + i * gap) * mm);
+      });
+      g.font = px + 'px system-ui, sans-serif';
     };
     // who and when
     head(pad, 'RECORDING');
@@ -1461,7 +1476,8 @@
     const nums = [['Rate', m.vRate ? m.vRate + ' /min' : '\u2014'], ['PR', ms(m.PR)], ['QRS', ms(m.QRS)],
       ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '\u2014'], ['P QRS T', ax(m.pAxis) + ' ' + ax(m.axis) + ' ' + ax(m.tAxis)]];
     let html = '';
-    if (p.find) html += '<b class="tag">FINDINGS</b><ul>' + p.find.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+    if (p.find) html += '<b class="tag">FINDINGS</b><ul>'
+      + p.find.map(t => '<li' + (t.indexOf('***') >= 0 ? ' class="warn"' : '') + '>' + esc(t) + '</li>').join('') + '</ul>';
     if (p.read) html += '<b class="tag' + (p.read.bad ? ' bad' : '') + '">' + esc(p.read.tag) + '</b>'
       + '<ul>' + p.read.lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
     if (p.secs.indexOf('meas') >= 0) html += '<div class="nums">' + nums.map(([k, v]) => '<div><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>';
