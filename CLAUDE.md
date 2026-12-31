@@ -1865,6 +1865,28 @@ repo (only `generate-avatar` and `generate-featured-blurb` were tracked). If a
 function seems to be doing something the code doesn't explain, check
 `list_edge_functions` against `supabase/functions/` before assuming.
 
+### The teaser: only a checked blurb is ever saved (31 Dec 2026)
+
+Twice in Dec 2026 the front page showed the AI's own notes ("Wait, note: the
+case detail says 32yo Male but describes a pregnant patient…"). The case was a
+pregnant transgender man, which the history says plainly, but the writer was
+sent only title, category and subtitle, so it looked like a mistake; and
+whatever text came back was saved whole. `generateBlurb` now:
+- **sends the history** (`blurbSourceFor`: age, gender, pregnancy, dispatch,
+  caller and arrival history) and tells the writer the case is right as written;
+- **asks for JSON** (`output_config.format`) with `blurb` and `remarks` apart, so
+  a comment has somewhere to go. `remarks` is only logged;
+- **checks `blurb`** (`blurbProblem`: one paragraph, sane length, no markup, no
+  wording that talks about the text instead of the patient), retries once, then
+  throws `BlurbError`. **Never save text that failed the check.**
+
+On failure the weekly job features the case under its own `subtitle`; an admin
+gets the error and keeps what was saved; the popular card shows the subtitle
+until a later visit succeeds.
+
+**To test it without touching the front page**, send `generate-featured-blurb`
+`{ scenario_id, blurb_preview: true }`: it returns a blurb and saves nothing.
+
 ### The image prompt is a photograph brief, not the handover
 
 The old prompt pasted `arrival_hx` into "Photorealistic photo of the patient

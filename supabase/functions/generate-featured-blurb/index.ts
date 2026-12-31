@@ -11,11 +11,15 @@
 //     the image. image_prompt overrides the auto-built image prompt (used by
 //     the "review before regenerating" modal). Not restricted to the
 //     recent-10 pool — admin can feature anything.
+// Either caller can also send { scenario_id, blurb_preview: true }: it writes a
+// blurb for that scenario and returns it, saving nothing and making no image.
+// That is how to test the blurb writer without touching the front page.
 // Both paths generate a short AI blurb (Anthropic) and a background image
 // (Wiro) and write them into featured_case_blurbs.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   BLURB_MODEL,
+  BlurbError,
   blurbCostUsd,
   SCENARIO_SELECT,
   generateAndStoreImage,
@@ -63,8 +67,17 @@ Deno.serve(async (req: Request) => {
     let manualUserId: string | null = null;
     let imageOnly = false;
     let promptOnly = false;
+    let blurbPreview = false;
     let customImagePrompt: string | null = null;
-    if (!isCron) {
+    if (isCron) {
+      // The weekly job sends no body; only a preview does.
+      const body = await req.json().catch(() => ({}));
+      blurbPreview = body?.blurb_preview === true;
+      if (blurbPreview) {
+        requestedScenarioId = body?.scenario_id || null;
+        if (!requestedScenarioId) return json({ error: "scenario_id required" }, 400);
+      }
+    } else {
       const authHeader = req.headers.get("Authorization") || "";
       const jwt = authHeader.replace(/^Bearer\s+/i, "");
       if (!jwt) return json({ error: "Missing auth" }, 401);
@@ -85,6 +98,7 @@ Deno.serve(async (req: Request) => {
       requestedScenarioId = body?.scenario_id || null;
       imageOnly = !!body?.image_only;
       promptOnly = !!body?.prompt_only;
+      blurbPreview = body?.blurb_preview === true;
       if (typeof body?.image_prompt === "string" && body.image_prompt.trim()) {
         customImagePrompt = body.image_prompt.trim().slice(0, 1000);
       }
@@ -96,7 +110,7 @@ Deno.serve(async (req: Request) => {
 
     // Cron path only: skip if this week is already spoken for (manual or a
     // previous cron run). Manual path always regenerates on request.
-    if (isCron) {
+    if (isCron && !blurbPreview) {
       const { data: existing, error: existingErr } = await supabase
         .from("featured_case_blurbs")
         .select("week_key")
@@ -107,7 +121,7 @@ Deno.serve(async (req: Request) => {
     }
 
     let s;
-    if (isManual) {
+    if (requestedScenarioId) {
       // Admin can feature any scenario by id, regardless of the recent pool.
       const { data: chosen, error: chosenErr } = await supabase
         .from("scenarios")
@@ -134,8 +148,6 @@ Deno.serve(async (req: Request) => {
       s = recentPool[weekNum % recentPool.length];
     }
 
-    const detail = s.subtitle || s.dispatch || s.caller_hx || "";
-
     // prompt_only: build and return the image brief without generating
     // anything. The brief is written by AI now, so the admin's review modal
     // can no longer mirror it client-side the way buildFcImagePrompt() did —
@@ -144,6 +156,18 @@ Deno.serve(async (req: Request) => {
     if (promptOnly) {
       const { prompt: previewPrompt } = await resolveImagePrompt(s, supabase);
       return json({ ok: true, imagePrompt: previewPrompt });
+    }
+
+    if (blurbPreview) {
+      const built = await generateBlurb(s, await getAnthropicKey(supabase), "Featured Scenario");
+      await supabase.from("ai_usage_log").insert({
+        source: "featured-blurb-preview",
+        model: BLURB_MODEL,
+        ...built.usage,
+        cost_usd: blurbCostUsd(built.usage.input_tokens, built.usage.output_tokens),
+        label: `Featured blurb preview (not saved) — ${s.title || s.id}`
+      });
+      return json({ ok: true, preview: true, scenarioId: s.id, ...built });
     }
 
     // --- 1. Blurb (Anthropic) — skipped if image_only and a blurb for this
@@ -165,9 +189,20 @@ Deno.serve(async (req: Request) => {
 
     if (!blurb) {
       const anthropicKey = await getAnthropicKey(supabase);
-      const built = await generateBlurb(s, anthropicKey, "Featured Scenario", detail);
-      blurb = built.blurb;
-      aiUsage = built.usage;
+      try {
+        const built = await generateBlurb(s, anthropicKey, "Featured Scenario");
+        blurb = built.blurb;
+        aiUsage = built.usage;
+      } catch (blurbErr) {
+        // An admin sees the failure, keeps whatever was saved, and can retry.
+        // The weekly job gets one go, so it features the case under the case's
+        // own summary line, which is what the card shows with no blurb anyway.
+        if (isManual) throw blurbErr;
+        console.error("Weekly blurb failed — using the case's own summary:", blurbErr);
+        blurb = s.subtitle || s.dispatch || s.title;
+        if (!blurb) throw blurbErr;
+        if (blurbErr instanceof BlurbError) aiUsage = blurbErr.usage;
+      }
     }
 
     // --- 2. Background image (Wiro) ---

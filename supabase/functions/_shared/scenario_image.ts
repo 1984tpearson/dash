@@ -377,54 +377,144 @@ export async function generateAndStoreImage(
   return { imageUrl, imagePrompt, briefUsage };
 }
 
-// The card's teaser. cardName is the only thing that differed between the two
-// copies of this prompt ("Featured Scenario" vs "Most Popular Scenario").
-export async function generateBlurb(
-  s: Scenario,
-  anthropicKey: string,
-  cardName: string,
-  detail: string
-) {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": anthropicKey,
-      "anthropic-version": "2023-06-01"
+// --- The card's teaser -------------------------------------------------
+// Two weeks of Dec 2026 showed the AI's own remarks on the front page ("Wait,
+// note: the case detail says 32yo Male but describes a pregnant patient…").
+// The writer was only ever sent the title, category and subtitle, so a case
+// about a pregnant transgender man looked like a typo, and whatever text came
+// back was saved whole. Three things stop that, in this order:
+//  1. blurbSourceFor() sends the history too, so the case makes sense.
+//  2. The reply is structured: the teaser and any remarks are separate fields,
+//     and only the teaser field is ever returned to be saved.
+//  3. blurbProblem() checks that field before it is accepted. A failed check
+//     gets one more try, then BlurbError; callers never save rejected text.
+export function blurbSourceFor(s: Scenario) {
+  const pm = (s.patient_meta || {}) as Record<string, string>;
+  const pregnancy = pm.pregnancy_status;
+  return [
+    `Scenario title: ${s.title || "Untitled"}`,
+    // A library shelf, not a finding: this case sat under "Antepartum
+    // Haemorrhage" while its history says there is no heavy bleeding.
+    `Filed in the library under: ${s.category || ""} / ${s.subcategory || ""}`,
+    pm.age ? `Patient age: ${pm.age}` : "",
+    pm.gender ? `Patient gender: ${pm.gender}` : "",
+    pregnancy && !/^not /i.test(pregnancy) ? `Pregnancy: ${pregnancy}` : "",
+    s.subtitle ? `Summary: ${s.subtitle}` : "",
+    s.dispatch ? `Dispatch: ${s.dispatch}` : "",
+    s.caller_hx ? `Caller: ${s.caller_hx}` : "",
+    s.arrival_hx ? `On arrival: ${s.arrival_hx}` : ""
+  ].filter(Boolean).join("\n");
+}
+
+const blurbSystemPrompt = (cardName: string) =>
+  `You write a short, punchy teaser (2 sentences), shown on a homepage "${cardName}" card for clinical instructors and educators browsing the scenario library. ` +
+  'Write it as a vivid, standalone description of the patient and what\'s happening to them — like a case summary someone would tell a colleague. ' +
+  'Do NOT reference the assessment, the learner/student, or what needs to be figured out/managed/determined in any form — no "assess", "determine the cause", "learners must", "requires quick thinking", or similar framing. ' +
+  'Just describe the case itself. Never address the reader as "you". Plain text only, no markdown, no quotation marks. Under 40 words total. Do not invent clinical details not implied by what is given; the library category is only a filing label, not a finding.\n\n' +
+  'The case is correct as written. Patients are varied, and a gender, age or body that looks unusual beside the presentation is deliberate, never a mistake: a pregnant man is a pregnant man. ' +
+  'Describe the patient respectfully, with the gender and pronouns the case uses. If the case says the patient is transgender and that explains the presentation, say so plainly in passing. Refer to the patient by age and description, not by name.\n\n' +
+  'Put only the finished teaser in "blurb": it is published exactly as you write it. Anything you want to say about the case or the task goes in "remarks", which is never published; leave it empty if there is nothing.';
+
+const BLURB_FORMAT = {
+  type: "json_schema",
+  schema: {
+    type: "object",
+    properties: {
+      blurb: { type: "string", description: "The finished teaser and nothing else" },
+      remarks: { type: "string", description: "Anything that is not the teaser; usually empty" }
     },
-    body: JSON.stringify({
-      model: BLURB_MODEL,
-      ...THINKING_OFF,
-      max_tokens: 200,
-      system:
-        `You write a short, punchy teaser (2 sentences), shown on a homepage "${cardName}" card for clinical instructors and educators browsing the scenario library. ` +
-        'Write it as a vivid, standalone description of the patient and what\'s happening to them — like a case summary someone would tell a colleague. ' +
-        'Do NOT reference the assessment, the learner/student, or what needs to be figured out/managed/determined in any form — no "assess", "determine the cause", "learners must", "requires quick thinking", or similar framing. ' +
-        'Just describe the case itself. Never address the reader as "you". Plain text only, no markdown, no quotation marks. Under 40 words total. Do not invent clinical details not implied by what is given.',
-      messages: [
-        {
-          role: "user",
-          content:
-            `Scenario title: ${s.title || "Untitled"}\nCategory: ${s.category || ""} / ${s.subcategory || ""}\n` +
-            (detail ? `Existing dispatch/case detail: ${detail}\n` : "") +
-            `Write the teaser now.`
-        }
-      ]
-    })
-  });
-  if (!res.ok) {
-    const e = await res.json().catch(() => ({}));
-    throw new Error(e.error?.message || `Anthropic API error ${res.status}`);
+    required: ["blurb", "remarks"],
+    additionalProperties: false
   }
-  const data = await res.json();
-  throwIfDeclined(data);
-  const blurb = (data.content || [])
-    .filter((b: { type: string }) => b.type === "text")
-    .map((b: { text: string }) => b.text)
-    .join("")
-    .trim();
-  if (!blurb) throw new Error("AI returned an empty blurb");
-  return { blurb, usage: data.usage || null };
+};
+
+// Phrases that talk about the text or the task instead of the patient. Kept to
+// wording a real case description has no use for, so a good teaser is not lost.
+const BLURB_NOTE_PATTERNS = [
+  /(^|[.!?]\s+)(wait|note|nb|n\.b\.|actually|correction|disclaimer|remarks?)\s*[,:—–-]/i,
+  /\bnote that\b/i,
+  /\b(inconsisten|discrepan|contradict|typo\b|mislabel)/i,
+  /\b(as written|as provided|as given|before publish|double-check|should be (checked|verified|corrected))/i,
+  /\b(case|scenario|dispatch|source|input|clinical) (detail|details|text|data|content|information|notes?|field) (says?|states?|lists?|describes?|appears?|seems?)\b/i,
+  /\b(sex|gender|age)(\/\w+)? field\b/i,
+  /\b(teaser|blurb|word count|here is|here's)\b/i,
+  /\bI(['’](ve|m|ll|d)| (have|am|will|can|followed|assumed|kept|used|wrote))\b/
+];
+
+// Why this text can't go on a card, or null if it can. The length limit is
+// looser than the 40 words asked for: 45 good words are still a good teaser.
+export function blurbProblem(blurb: string): string | null {
+  const words = blurb.split(/\s+/).filter(Boolean).length;
+  if (words < 6) return "too short";
+  if (words > 65) return `too long (${words} words)`;
+  if (/[\r\n]/.test(blurb)) return "more than one paragraph";
+  if (/[<>{}*`#]/.test(blurb)) return "contains markup";
+  const hit = BLURB_NOTE_PATTERNS.find(p => p.test(blurb));
+  return hit ? `reads like a note, not a teaser (${hit.source})` : null;
+}
+
+type Usage = { input_tokens: number; output_tokens: number };
+
+// Carries the tokens already spent, so a failed blurb is still costed.
+export class BlurbError extends Error {
+  usage: Usage;
+  constructor(message: string, usage: Usage) {
+    super(message);
+    this.usage = usage;
+  }
+}
+
+const BLURB_ATTEMPTS = 2;
+
+// cardName is the only thing that differs between the two cards.
+export async function generateBlurb(s: Scenario, anthropicKey: string, cardName: string) {
+  const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+  let problem = "";
+  for (let attempt = 1; attempt <= BLURB_ATTEMPTS; attempt++) {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": anthropicKey,
+        "anthropic-version": "2023-06-01"
+      },
+      body: JSON.stringify({
+        model: BLURB_MODEL,
+        ...THINKING_OFF,
+        max_tokens: 600,
+        output_config: { format: BLURB_FORMAT },
+        system: blurbSystemPrompt(cardName),
+        messages: [{ role: "user", content: `${blurbSourceFor(s)}\n\nWrite the teaser now.` }]
+      })
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new BlurbError(e.error?.message || `Anthropic API error ${res.status}`, usage);
+    }
+    const data = await res.json();
+    usage.input_tokens += data.usage?.input_tokens ?? 0;
+    usage.output_tokens += data.usage?.output_tokens ?? 0;
+    if (data.stop_reason === "refusal") {
+      const cat = data.stop_details?.category;
+      throw new BlurbError(`The AI declined this request${cat ? ` (${cat})` : ""}`, usage);
+    }
+
+    let out: { blurb?: unknown; remarks?: unknown } = {};
+    try {
+      out = JSON.parse((data.content || [])
+        .filter((b: { type: string }) => b.type === "text")
+        .map((b: { text: string }) => b.text)
+        .join(""));
+    } catch { /* cut short or not JSON: blurb stays missing and is rejected below */ }
+
+    const blurb = typeof out.blurb === "string" ? out.blurb.trim() : "";
+    const remarks = typeof out.remarks === "string" ? out.remarks.trim() : "";
+    if (remarks) console.log(`Blurb remarks for ${s.id} (not published): ${remarks}`);
+    problem = data.stop_reason === "end_turn" ? (blurbProblem(blurb) || "") : `stopped early (${data.stop_reason})`;
+    if (!problem) return { blurb, remarks, attempts: attempt, usage };
+    console.warn(`Blurb attempt ${attempt} for ${s.id} rejected, ${problem}: ${blurb}`);
+  }
+  throw new BlurbError(`The AI's blurb was rejected: ${problem}`, usage);
 }
 
 export const SCENARIO_SELECT =

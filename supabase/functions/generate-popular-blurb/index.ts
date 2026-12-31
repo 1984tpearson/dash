@@ -98,8 +98,6 @@ Deno.serve(async (req: Request) => {
     if (sErr) throw sErr;
     if (!s) return json({ error: "Scenario not found" }, 404);
 
-    const detail = s.subtitle || s.dispatch || s.caller_hx || "";
-
     // prompt_only: build and return the image brief without generating
     // anything, for the admin's review modal. Same contract as
     // generate-featured-blurb.
@@ -124,7 +122,7 @@ Deno.serve(async (req: Request) => {
 
     if (!blurb) {
       const anthropicKey = await getAnthropicKey(supabase);
-      const built = await generateBlurb(s, anthropicKey, "Most Popular Scenario", detail);
+      const built = await generateBlurb(s, anthropicKey, "Most Popular Scenario");
       blurb = built.blurb;
       aiUsage = built.usage;
     }
