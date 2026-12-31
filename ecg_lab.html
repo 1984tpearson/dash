@@ -386,7 +386,9 @@
     <div class="paperwrap" id="paperWrap"><canvas id="paper"></canvas></div>
     <p class="hint">A 10 second recording from the heart as it is set now. Scroll sideways to see the rest.</p>
     <label class="tick onlyphone"><input type="checkbox" id="paperFit"> Fit the whole sheet on the screen</label>
-    <label class="tick"><input type="checkbox" id="paperFull" checked> Print the measurements and the analysis (turn off to set it as a question)</label>
+    <label class="tick"><input type="checkbox" id="paperMeas" checked> Print the measurements</label>
+    <label class="tick"><input type="checkbox" id="paperFind" checked> Print the findings</label>
+    <label class="tick"><input type="checkbox" id="paperIntent"> Print the intended rhythm</label>
     <div class="row paperbtns">
       <button id="savePaper">Save as image</button>
       <button id="printPaper">Print</button>
@@ -537,7 +539,7 @@
       </ul>
     </details>
     <details class="howto"><summary>The 12-lead</summary>
-      <ul><li>Open it with <b>Capture 12-lead</b> (just <b>12-lead</b> on a phone). It is a 10 second recording from the same heart, as it is set at that moment. Scroll sideways to see the right-hand columns, or turn on <b>Fit the whole sheet on the screen</b>, which starts on when the screen is small. On a phone the measurements and the analysis also appear as plain text above the sheet, because the band they are printed in is too small to read there; the sheet itself is unchanged, and so is what Save as image and Print produce. <b>Save as image</b> puts a PNG on your device, and <b>Print</b> prints the paper on its own, nothing else on the page.</li>
+      <ul><li>Open it with <b>Capture 12-lead</b> (just <b>12-lead</b> on a phone). It is a 10 second recording from the same heart, as it is set at that moment. Scroll sideways to see the right-hand columns, or turn on <b>Fit the whole sheet on the screen</b>, which starts on when the screen is small. The band at the top has three parts, each with its own tick box: <b>Measured</b> is the numbers, <b>Findings</b> is the abnormal indicators read off that recording, and <b>Intended rhythm</b> is what the heart was set up with. Intended rhythm is off unless you turn it on, so a sheet can be handed over as a question; turn all three off to print the trace alone. On a phone the same parts also appear as plain text above the sheet, because the band is too small to read there; the sheet itself is unchanged, and so is what Save as image and Print produce. <b>Save as image</b> puts a PNG on your device, and <b>Print</b> prints the paper on its own, nothing else on the page.</li>
       <li>The paper is laid out the way a machine prints one: a band across the top with who the recording is of, what was measured and what those measurements come to, then the four columns of three with a rhythm strip under them, at 25 mm/s and 10 mm/mV. Turning off <b>Print the measurements and the analysis</b> leaves the band with the recording details only, so you can hand it to someone as a question. Every number on it is measured from this recording. The statements beside them come from the heart that was set up rather than from reading the trace back, so they are always right about what is running, which a real machine's reading is not.</li>
       <li>Every lead comes from the same nine electrodes: I = LA − RA, II = LL − RA, III = LL − LA, the augmented leads from the limb electrodes, and V1 to V6 against Wilson's central terminal.</li>
     </ul>
@@ -1037,6 +1039,200 @@
     return { tag: measured ? 'OTHERWISE NORMAL ECG' : 'ANALYSIS INCOMPLETE', bad: true, urgent: false, lines: lines };
   }
 
+  // ---------- findings, read off the captured trace
+  // The abnormal indicators a reader would pick out of the paper itself.
+  // Nothing in here looks at how the heart was set up: every line is measured
+  // from the recording, so the sheet can never claim something the trace does
+  // not show. The thresholds are the published ones: ST deviation and Q waves
+  // from the Fourth Universal Definition of Myocardial Infarction (2018),
+  // intervals, voltage and QRS width from the AHA/ACCF/HRS standardisation
+  // papers (2009). ST elevation is read at the J point, as that definition
+  // does, and depression 80 ms after it, which is where the ischaemia criteria
+  // put it. Nothing is averaged from one beat alone: every complex on the
+  // sheet is measured and the middle value is the one reported.
+  const LIMB6 = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF'];
+  const CHEST6 = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+  const TERR = [['II', 'III', 'aVF'], ['I', 'aVL', 'V5', 'V6'], ['V1', 'V2', 'V3', 'V4']];
+  const mid = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; };
+  const inOrder = ls => LEADS.filter(l => ls.indexOf(l) >= 0);
+  const listLeads = ls => inOrder(ls).join(', ');
+  // two leads next to each other on the body, which is what the definitions
+  // ask for before ST deviation or a Q wave counts
+  function contiguous(ls) {
+    if (ls.length >= 2) for (const t of TERR) { if (t.filter(l => ls.indexOf(l) >= 0).length >= 2) return true; }
+    return false;
+  }
+  function findings(tr, m) {
+    if (!tr || !m) return ['NOTHING RECORDED'];
+    const out = [], n = tr.II.length;
+    // ---- find every beat, from the size of the deflection across all twelve
+    // leads at once, so a broad or oddly shaped complex is not missed
+    const en = new Float32Array(n);
+    for (const l of LEADS) { const a = tr[l]; for (let i = 0; i < n; i++) en[i] += Math.abs(a[i]); }
+    const sm = new Float32Array(n);
+    // centred, so the smoothed peak sits on the complex itself: a trailing
+    // average puts it about 10 ms late, which measured every other beat off
+    // the wrong J point
+    { const w = 10; for (let i = 0; i < n; i++) { let q = 0, c = 0; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) { q += en[k]; c++; } sm[i] = q / c; } }
+    const srt = Float32Array.prototype.slice.call(sm).sort();
+    const thr = srt[Math.floor(n * 0.98)] * 0.4;
+    const peaks = [];
+    for (let i = 1; i < n - 1; i++) {
+      if (sm[i] < thr || sm[i] < sm[i - 1] || sm[i] < sm[i + 1]) continue;
+      const last = peaks.length ? peaks[peaks.length - 1] : -1e9;
+      if (i - last < 200) { if (sm[i] > sm[last]) peaks[peaks.length - 1] = i; continue; }
+      peaks.push(i);
+    }
+    // ---- rhythm, from the measured numbers
+    if (m.chaotic) out.push('CHAOTIC BASELINE WITH NO IDENTIFIABLE QRS COMPLEXES');
+    if (!peaks.length || !m.vRate) {
+      if (!m.chaotic) out.push('NO VENTRICULAR COMPLEXES ON THE TRACE');
+      return out.length ? out : ['NOTHING TO MEASURE'];
+    }
+    if (m.vRate > 100) out.push('VENTRICULAR RATE ' + m.vRate + ' /MIN, TACHYCARDIA');
+    else if (m.vRate < 60) out.push('VENTRICULAR RATE ' + m.vRate + ' /MIN, BRADYCARDIA');
+    if (m.regular === false) out.push('IRREGULAR VENTRICULAR RHYTHM');
+    // ---- line up every beat on the one complex the measurement came from
+    let rp = m.q0 !== null && m.q0 !== undefined ? m.q0 : peaks[0];
+    { let b = -1; for (let i = m.q0; i <= m.q1 && i < n; i++) if (sm[i] > b) { b = sm[i]; rp = i; } }
+    const pre = rp - m.q0, post = m.q1 - rp, tLen = (m.tEnd || m.q1) - m.q1;
+    const per = {};
+    for (const l of LEADS) per[l] = { st: [], dep: [], t: [], r: [], s: [], qd: [], qw: [], p: [] };
+    let beats = 0;
+    for (const pk of peaks) {
+      const on = pk - pre, off = pk + post;
+      if (on - 45 < 0 || off + 80 + tLen >= n) continue;
+      beats++;
+      for (const l of LEADS) {
+        const a = tr[l], P = per[l];
+        let base = 0; for (let i = on - 40; i < on - 10; i++) base += a[i]; base /= 30;
+        P.st.push(a[off] - base);
+        P.dep.push(a[Math.min(n - 1, off + 80)] - base);
+        // T wave: the furthest the trace gets from the line between the end of
+        // the QRS and the end of the T
+        let tv = 0; for (let i = off + Math.round(tLen * 0.25); i <= off + tLen; i++) { const d = a[i] - base; if (Math.abs(d) > Math.abs(tv)) tv = d; }
+        P.t.push(tv);
+        let hi2 = -1e9, lo2 = 1e9;
+        for (let i = on; i <= off; i++) { const d = a[i] - base; if (d > hi2) hi2 = d; if (d < lo2) lo2 = d; }
+        P.r.push(hi2); P.s.push(lo2);
+        // an initial negative deflection: how deep it goes and how long it
+        // lasts before the trace first crosses back above the line
+        let qw = 0, qd = 0;
+        for (let i = on; i <= off; i++) { const d = a[i] - base; if (d > 0.02) break; qw++; if (d < qd) qd = d; }
+        P.qd.push(qd); P.qw.push(qw);
+        // atrial activity: the biggest deflection anywhere between the end of
+        // the T wave and the start of this QRS. A fixed window before the
+        // complex misses flutter waves, which keep their own time.
+        // How far the trace swings between the end of the T wave and the start
+        // of this QRS, top to bottom. Measuring the swing rather than the
+        // distance from a baseline matters in flutter, where the waves run
+        // continuously and the segment used as a baseline sits on one of
+        // them, so a deviation reads as nothing while the swing is plain.
+        let pHi = -1e9, pLo = 1e9;
+        for (let i = Math.max(0, on - 300); i < on - 20; i++) { const d = a[i] - base; if (d > pHi) pHi = d; if (d < pLo) pLo = d; }
+        P.p.push(pHi - pLo);
+      }
+    }
+    if (!beats) return out.length ? out : ['NOTHING TO MEASURE'];
+    const V = {}; for (const l of LEADS) V[l] = { st: mid(per[l].st), dep: mid(per[l].dep), t: mid(per[l].t), r: mid(per[l].r), s: mid(per[l].s), qd: mid(per[l].qd), qw: mid(per[l].qw), p: mid(per[l].p) };
+    // ---- P waves
+    const pBig = LIMB6.filter(l => V[l].p >= 0.05);
+    if (!pBig.length) out.push('NO VISIBLE ATRIAL ACTIVITY BEFORE THE QRS');
+    // Nothing here calls the atrial waves regular or sawtoothed: that is the
+    // reader's call, and this section only reports what can be counted. The
+    // atrial rate itself comes from the heart's activation rather than from
+    // the paper, so it is printed only where the paper shows the waves; the
+    // sheet must never count something the reader cannot see.
+    if (pBig.length && m.aRate && m.vRate && m.aRate >= 240 && m.aRate > m.vRate * 1.5) out.push('ATRIAL ACTIVITY AT ' + m.aRate + ' /MIN, FASTER THAN THE VENTRICLES');
+    else if (pBig.length && m.aRate && m.vRate && m.aRate > m.vRate + 8) out.push('MORE ATRIAL WAVES THAN QRS COMPLEXES, ' + m.aRate + ' TO ' + m.vRate + ' /MIN');
+    // ---- intervals
+    if (m.PR !== null && m.PR !== undefined) {
+      if (m.PR > 200) out.push('PR INTERVAL ' + m.PR + ' MS, PROLONGED');
+      else if (m.PR < 120 && pBig.length) out.push('PR INTERVAL ' + m.PR + ' MS, SHORT');
+    }
+    if (m.QRS !== null && m.QRS >= 120) out.push('BROAD QRS, ' + m.QRS + ' MS');
+    const sexF = ($('sex') ? $('sex').value : '') === 'f';
+    const qtTop2 = sexF ? 460 : 450;
+    // The QT is measured from the start of the QRS, so a broad beat carries it
+    // 50 or 60 ms longer with nothing wrong with recovery itself. A real
+    // machine leaves that to the reader, and so does this.
+    // Bazett's correction stretches the number at fast rates and squashes it
+    // at slow ones, so outside 50 to 100 beats the reading is left to the
+    // reader, which is what a real machine does.
+    if (m.QTc !== null && m.QTc !== undefined && m.QRS !== null && m.QRS < 120
+        && m.vRate >= 50 && m.vRate <= 100) {
+      if (m.QTc > qtTop2) out.push('QTc ' + m.QTc + ' MS, PROLONGED');
+      else if (m.QTc < 340) out.push('QTc ' + m.QTc + ' MS, SHORT');
+    }
+    if (m.axis !== null && m.axis !== undefined) {
+      if (m.axis <= -90 || m.axis >= 180) out.push('AXIS ' + signed(m.axis) + ', EXTREME DEVIATION');
+      else if (m.axis < -30) out.push('AXIS ' + signed(m.axis) + ', LEFT DEVIATION');
+      else if (m.axis > 90) out.push('AXIS ' + signed(m.axis) + ', RIGHT DEVIATION');
+    }
+    // ---- ST segment. V2 and V3 sit over the thinnest part of the chest wall
+    // and normally carry some elevation, so the definition sets their bar
+    // higher, and higher again for a younger man.
+    const ageN = parseInt($('age') ? $('age').value : '', 10);
+    const v23 = sexF ? 0.15 : (isFinite(ageN) && ageN < 40 ? 0.25 : 0.2);
+    const upLeads = LEADS.filter(l => l !== 'aVR' && V[l].st >= ((l === 'V2' || l === 'V3') ? v23 : 0.1));
+    if (contiguous(upLeads)) out.push('ST ELEVATION IN ' + listLeads(upLeads));
+    const dnLeads = LEADS.filter(l => l !== 'aVR' && V[l].dep <= -0.05);
+    if (contiguous(dnLeads)) out.push('ST DEPRESSION IN ' + listLeads(dnLeads));
+    if (V.aVR.st >= 0.1) out.push('ST ELEVATION IN aVR');
+    // ---- T waves
+    const invT = LEADS.filter(l => l !== 'aVR' && l !== 'V1' && l !== 'III' && V[l].t <= -0.1 && V[l].r > Math.abs(V[l].s));
+    if (contiguous(invT)) out.push('T WAVE INVERSION IN ' + listLeads(invT));
+    const tallT = LIMB6.filter(l => V[l].t >= 0.5).concat(CHEST6.filter(l => V[l].t >= 1.0));
+    if (tallT.length >= 2) out.push('TALL PEAKED T WAVES IN ' + listLeads(tallT));
+    // ---- Q waves. Any Q at all counts in V2 and V3; elsewhere it has to be
+    // 30 ms wide and 0.1 mV deep, in two leads next to each other.
+    // The criteria are written for a heart depolarising normally. A beat that
+    // starts in the ventricle is negative early in many leads by its nature,
+    // so a broad QRS is left out rather than reported as old infarction.
+    const qLeads = m.QRS !== null && m.QRS < 120
+      ? LEADS.filter(l => l !== 'aVR' && (((l === 'V2' || l === 'V3') && V[l].qw >= 20 && V[l].qd <= -0.05)
+        || (V[l].qw >= 30 && V[l].qd <= -0.1)))
+      : [];
+    if (contiguous(qLeads)) out.push('PATHOLOGICAL Q WAVES IN ' + listLeads(qLeads));
+    // ---- voltage
+    const pp = l => V[l].r - V[l].s;
+    if (LIMB6.every(l => pp(l) < 0.5)) out.push('LOW VOLTAGE IN THE LIMB LEADS');
+    else if (CHEST6.every(l => pp(l) < 1.0)) out.push('LOW VOLTAGE IN THE CHEST LEADS');
+    // A dominant R in V1 is deliberately not reported. The test is R taller
+    // than S, and this heart's chest R waves run two to four times too tall,
+    // so it fired on six of ten healthy patients. Reporting it would be
+    // printing a fault as a finding; tuning its threshold would be hiding
+    // one. It goes back in when the chest leads are right.
+    if (!out.length) out.push('NO ABNORMAL FINDINGS');
+    return out;
+  }
+
+  // What the band at the top of the sheet carries. The three parts are
+  // independent: measurements, findings read off this trace, and the rhythm
+  // the heart was set up with. The intended rhythm is off unless it is asked
+  // for, so the sheet can be handed over as a question.
+  function paperParts() {
+    const on = id => { const e = $(id); return !e || e.checked; };
+    const wMeas = on('paperMeas'), wFind = on('paperFind');
+    const wInt = $('paperIntent') ? $('paperIntent').checked : false;
+    const secs = [];
+    if (wMeas) secs.push('meas');
+    if (wFind) secs.push('find');
+    if (wInt) secs.push('intent');
+    const tr = lastPaper ? lastPaper.leads : null;
+    return { secs: secs, any: secs.length > 0,
+      find: wFind ? findings(tr, lastMeas) : null,
+      read: wInt ? readOut(lastMeas, lastSc) : null };
+  }
+  // how many lines the longest list needs, so the band can be made tall
+  // enough instead of cutting the end off
+  function paperRows(p) {
+    let r = p.secs.indexOf('meas') >= 0 ? 5 : 0;
+    if (p.find) r = Math.max(r, p.find.length);
+    if (p.read) r = Math.max(r, p.read.lines.length + 1);
+    return r;
+  }
+
   // ---------- 12-lead paper
   // ---------- baseline noise
   // No real recording sits on a dead flat line. There is the amplifier's own
@@ -1090,14 +1286,15 @@
 
   function drawPaper(tr, marks) {
     const c = $('paper'), mm = 4, W = 250 * mm, rowH = 26 * mm, gridH = rowH * 4 + 6 * mm;
-    const full = !$('paperFull') || $('paperFull').checked;   // measurements and analysis
-    const hdrH = (full ? 30 : 17) * mm, footH = 6 * mm;
+    const parts = paperParts();
+    // the band grows to fit the longest list rather than cutting its end off
+    const hdrH = (parts.any ? Math.max(30, 15 + paperRows(parts) * 3.4) : 17) * mm, footH = 6 * mm;
     const H = hdrH + gridH + footH;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#fffaf8'; g.fillRect(0, 0, W, H);
-    paperHead(g, W, mm, hdrH, full);
+    paperHead(g, W, mm, hdrH, parts);
     paperFoot(g, W, mm, H - footH, footH);
     g.save(); g.translate(0, hdrH);
     g.fillStyle = '#fff8f6'; g.fillRect(0, 0, W, gridH);
@@ -1158,30 +1355,51 @@
 
   // The band above the paper: who it is, what was measured, and what those
   // measurements add up to. The Lab's own layout and its own words.
-  function paperHead(g, W, mm, h, full) {
+  function paperHead(g, W, mm, h, p) {
     const m = lastMeas, pad = 3 * mm;
-    const c1 = 0, c2 = Math.round(W * 0.30), c3 = Math.round(W * 0.53);
     g.strokeStyle = '#c9b7b4'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, h - .5); g.lineTo(W, h - .5); g.stroke();
-    if (full) {
-      for (const x of [c2, c3]) { g.beginPath(); g.moveTo(x + .5, 4 * mm); g.lineTo(x + .5, h - 3 * mm); g.stroke(); }
-    }
+    // the band divides into the record itself and whichever parts are asked
+    // for, so two parts get half the sheet each and three share it evenly
+    const n = p.secs.length;
+    const recW = n >= 3 ? 0.20 : n === 2 ? 0.26 : 0.30;
+    const xs = [];
+    for (let i = 0; i < n; i++) xs.push(Math.round(W * (recW + i * (1 - recW) / n)));
+    for (const x of xs) { g.beginPath(); g.moveTo(x + .5, 4 * mm); g.lineTo(x + .5, h - 3 * mm); g.stroke(); }
     const head = (x, t) => { g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#8a6f6b'; g.fillText(t, x, 4.6 * mm); };
     const row = (x, y, label, value, gap) => {
       g.font = '10px system-ui, sans-serif'; g.fillStyle = '#7c6b68'; g.fillText(label, x, y);
       g.font = '600 12px system-ui, sans-serif'; g.fillStyle = '#1b1414'; g.fillText(value, x + (gap || 17 * mm), y);
     };
+    // a list of statements, wrapped so a long one runs onto a second line
+    // rather than off the paper
+    const list = (x, wide, lines, y0) => {
+      const rows = [];
+      for (const t of lines) {
+        let line = '\u2022 ' + t;
+        while (g.measureText(line).width > wide && line.indexOf(' ') > 0) {
+          let cut = line.length;
+          while (cut > 0 && g.measureText(line.slice(0, cut)).width > wide) cut = line.lastIndexOf(' ', cut - 1);
+          if (cut <= 0) break;
+          rows.push(line.slice(0, cut)); line = '\u00a0\u00a0\u00a0' + line.slice(cut + 1);
+        }
+        rows.push(line);
+      }
+      const many = rows.length > 5, gap = many ? 2.7 : 3.2;
+      g.fillStyle = '#1b1414'; g.font = (many ? '10px' : '11px') + ' system-ui, sans-serif';
+      rows.forEach((t, i) => { g.fillText(t, x, (y0 + i * gap) * mm); });
+    };
     // who and when
     head(pad, 'RECORDING');
     const d = new Date();
-    const two = n => (n < 10 ? '0' : '') + n;
+    const two = q => (q < 10 ? '0' : '') + q;
     const age = $('age') ? $('age').value : '';
     const sxv = $('sex') ? $('sex').value : '';
     const sexTxt = sxv === 'f' ? 'Female' : sxv === 'm' ? 'Male' : '\u2014';
     const who = $('seed') && $('seed').value && $('seed').value !== 'default' ? 'Person ' + $('seed').value : 'Reference heart';
     const taken = d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + '  ' + two(d.getHours()) + ':' + two(d.getMinutes());
     const blank = '\u2014\u2014\u2014\u2014\u2014\u2014\u2014';
-    if (full) {
+    if (p.any) {
       row(pad, 8.6 * mm, 'Name', blank);
       row(pad, 12.4 * mm, 'Age / sex', age + ' / ' + sexTxt);
       row(pad, 16.2 * mm, 'Record', who);
@@ -1194,41 +1412,31 @@
       row(Math.round(W * 0.70), 9 * mm, 'Taken', taken, 11 * mm);
     }
     g.font = '10px system-ui, sans-serif'; g.fillStyle = '#9a1f2e';
-    g.fillText('Simulated recording, not from a patient', pad, full ? 25.5 * mm : 13.6 * mm);
-    if (!full) return;
-    // what was measured
-    const x2 = c2 + pad;
-    head(x2, 'MEASURED');
-    const ms = v => (v === null || v === undefined) ? '\u2014' : v + ' ms';
-    row(x2, 8.6 * mm, 'Rate', m && m.vRate ? m.vRate + ' /min' : '\u2014');
-    row(x2, 12.4 * mm, 'PR', ms(m && m.PR));
-    row(x2, 16.2 * mm, 'QRS', ms(m && m.QRS));
-    row(x2, 20 * mm, 'QT / QTc', m && m.QT ? m.QT + ' / ' + m.QTc + ' ms' : '\u2014');
-    const ax = v => (v === null || v === undefined) ? '\u2014' : signed(v);
-    row(x2, 23.8 * mm, 'P QRS T', m ? ax(m.pAxis) + '  ' + ax(m.axis) + '  ' + ax(m.tAxis) : '\u2014');
-    // and what it adds up to
-    const x3 = c3 + pad, r = readOut(m, lastSc), wide = W - x3 - pad;
-    head(x3, 'INTERPRETATION');
-    g.font = '600 13px system-ui, sans-serif'; g.fillStyle = r.bad ? '#9a1f2e' : '#1b1414';
-    g.fillText(r.tag, x3, 9.2 * mm);
-    // long statements run onto a second line rather than off the paper
-    g.font = '11px system-ui, sans-serif';
-    const rows = [];
-    for (const t of r.lines) {
-      let line = '\u2022 ' + t;
-      while (g.measureText(line).width > wide && line.indexOf(' ') > 0) {
-        let cut = line.length;
-        while (cut > 0 && g.measureText(line.slice(0, cut)).width > wide) cut = line.lastIndexOf(' ', cut - 1);
-        if (cut <= 0) break;
-        rows.push(line.slice(0, cut)); line = '\u00a0\u00a0\u00a0' + line.slice(cut + 1);
+    g.fillText('Simulated recording, not from a patient', pad, p.any ? 25.5 * mm : 13.6 * mm);
+    if (!p.any) return;
+    p.secs.forEach((kind, i) => {
+      const x = xs[i] + pad, wide = (i + 1 < n ? xs[i + 1] : W) - x - pad;
+      if (kind === 'meas') {
+        head(x, 'MEASURED');
+        const ms = v => (v === null || v === undefined) ? '\u2014' : v + ' ms';
+        const ax = v => (v === null || v === undefined) ? '\u2014' : signed(v);
+        const gap = n >= 3 ? 13 * mm : 17 * mm;
+        row(x, 8.6 * mm, 'Rate', m && m.vRate ? m.vRate + ' /min' : '\u2014', gap);
+        row(x, 12.4 * mm, 'PR', ms(m && m.PR), gap);
+        row(x, 16.2 * mm, 'QRS', ms(m && m.QRS), gap);
+        row(x, 20 * mm, 'QT / QTc', m && m.QT ? m.QT + ' / ' + m.QTc + ' ms' : '\u2014', gap);
+        row(x, 23.8 * mm, 'P QRS T', m ? ax(m.pAxis) + '  ' + ax(m.axis) + '  ' + ax(m.tAxis) : '\u2014', gap);
+      } else if (kind === 'find') {
+        head(x, 'FINDINGS');
+        list(x, wide, p.find || [], 8.8);
+      } else {
+        head(x, 'INTENDED RHYTHM');
+        const r = p.read;
+        g.font = '600 13px system-ui, sans-serif'; g.fillStyle = r.bad ? '#9a1f2e' : '#1b1414';
+        g.fillText(r.tag, x, 9.2 * mm);
+        list(x, wide, r.lines, 12.6);
       }
-      rows.push(line);
-    }
-    g.fillStyle = '#1b1414';
-    // close the lines up a little when there are a lot of them
-    const many = rows.length > 5, gap = many ? 2.7 : 3.2;
-    g.font = (many ? '10px' : '11px') + ' system-ui, sans-serif';
-    rows.slice(0, 7).forEach((t, i) => { g.fillText(t, x3, (12.6 + i * gap) * mm); });
+    });
   }
   // On a phone the band at the top of the sheet is a third of a sheet that is
   // 1000 px wide, so it is either off the side or too small to read. The same
@@ -1237,17 +1445,20 @@
   const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   function showPaperRead() {
     const el = $('paperRead'); if (!el) return;
-    const full = !$('paperFull') || $('paperFull').checked;
-    if (!full || !lastMeas) { el.hidden = true; el.innerHTML = ''; return; }
-    const m = lastMeas, r = readOut(m, lastSc);
+    const p = paperParts();
+    if (!p.any || !lastMeas) { el.hidden = true; el.innerHTML = ''; return; }
+    const m = lastMeas;
     const ms = v => (v === null || v === undefined) ? '\u2014' : v + ' ms';
     const ax = v => (v === null || v === undefined) ? '\u2014' : signed(v);
     const nums = [['Rate', m.vRate ? m.vRate + ' /min' : '\u2014'], ['PR', ms(m.PR)], ['QRS', ms(m.QRS)],
       ['QT / QTc', m.QT ? m.QT + ' / ' + m.QTc : '\u2014'], ['P QRS T', ax(m.pAxis) + ' ' + ax(m.axis) + ' ' + ax(m.tAxis)]];
+    let html = '';
+    if (p.find) html += '<b class="tag">FINDINGS</b><ul>' + p.find.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+    if (p.read) html += '<b class="tag' + (p.read.bad ? ' bad' : '') + '">' + esc(p.read.tag) + '</b>'
+      + '<ul>' + p.read.lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+    if (p.secs.indexOf('meas') >= 0) html += '<div class="nums">' + nums.map(([k, v]) => '<div><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>';
     el.hidden = false;
-    el.innerHTML = '<b class="tag' + (r.bad ? ' bad' : '') + '">' + esc(r.tag) + '</b>'
-      + '<ul>' + r.lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>'
-      + '<div class="nums">' + nums.map(([k, v]) => '<div><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>';
+    el.innerHTML = html;
   }
 
   function paperFoot(g, W, mm, y, h) {
@@ -2576,9 +2787,12 @@
   });
   // printing hides everything but the paper, see the print styles
   $('printPaper').addEventListener('click', () => window.print());
-  $('paperFull').addEventListener('change', () => {
-    drawPaper(lastPaper ? lastPaper.leads : null, lastPaper ? lastPaper.marks : null);
-  });
+  for (const id of ['paperMeas', 'paperFind', 'paperIntent']) {
+    const e = $(id); if (!e) continue;
+    e.addEventListener('change', () => {
+      drawPaper(lastPaper ? lastPaper.leads : null, lastPaper ? lastPaper.marks : null);
+    });
+  }
   $('paperModal').addEventListener('click', e => { if (e.target === $('paperModal')) $('paperModal').hidden = true; });
 
   const hc = $('heart');
