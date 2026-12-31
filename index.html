@@ -303,7 +303,30 @@ body.snav-active #content { padding-left: 60px; }
   padding-bottom: 40px;
   min-height: calc(100vh - var(--topbar-h));
 }
-.home-inner { max-width: 80%; margin: 0 auto; padding: 24px 16px 0; }
+.home-inner { position: relative; max-width: 80%; margin: 0 auto; padding: 24px 16px 0; }
+
+/* Home backdrop: the About page's fixed grid and two slow glows, in this
+   page's own blues (--hero-*, so it follows the themes). Sticky inside
+   #home-screen rather than position:fixed, so it stops at the footer and is
+   hidden with the home screen. The glows are gradients, not blur filters, to
+   keep the page light. .home-inner is position:relative so it paints on top. */
+#home-bg { position: absolute; inset: 0; pointer-events: none; }
+#home-bg .hb-view { position: sticky; top: 0; height: 100vh; overflow: hidden; background: linear-gradient(135deg, var(--hero-1) 0%, var(--hero-2) 75%); }
+#home-bg .hb-glow { --g: color-mix(in srgb, var(--hero-3) 85%, white); position: absolute; border-radius: 50%; background: radial-gradient(closest-side, var(--g), color-mix(in srgb, var(--g) 78%, transparent) 25%, color-mix(in srgb, var(--g) 42%, transparent) 50%, color-mix(in srgb, var(--g) 13%, transparent) 75%, transparent); }
+#home-bg .g1 { width: 84vmax; height: 84vmax; top: -34vmax; right: -44vmax; opacity: 0.6; animation: homeGlow1 22s ease-in-out infinite; }
+#home-bg .g2 { width: 68vmax; height: 68vmax; bottom: -36vmax; left: -34vmax; opacity: 0.45; animation: homeGlow2 28s ease-in-out infinite; }
+@keyframes homeGlow1 { 50% { transform: translate(-6vmax, 10vmax); } }
+@keyframes homeGlow2 { 50% { transform: translate(10vmax, -6vmax); } }
+#home-bg .hb-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.11) 1px, transparent 1px);
+  background-size: 40px 40px;
+  -webkit-mask-image: radial-gradient(circle at 50% 40%, black, transparent 85%);
+  mask-image: radial-gradient(circle at 50% 40%, black, transparent 85%);
+}
+@media (prefers-reduced-motion: reduce) { #home-bg .hb-glow { animation: none; } }
 
 /* Action buttons */
 
@@ -1140,6 +1163,7 @@ body.student-mode [onclick^="goToGenerator"] { display: none !important; }
 <div id="main-wrapper">
   <div id="content">
     <div id="home-screen">
+      <div id="home-bg" aria-hidden="true"><div class="hb-view"><div class="hb-glow g1"></div><div class="hb-glow g2"></div><div class="hb-grid"></div></div></div>
       <div class="home-inner">
       <div class="dash-hero">
         <div class="dash-ecg-clip"><div id="dash-hero-ecg-mount"></div></div>

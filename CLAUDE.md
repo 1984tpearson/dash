@@ -40,6 +40,11 @@ accurate or "real" ECG engine (see the ECG accuracy TODO). The ECG toy is
 full width with no box, five rhythms (sinus, AF, VT, VF, inferior STEMI),
 no Surprise me.
 
+**Front page backdrop** (`#home-bg` in `index.html`, Dec 2026): the About
+page's fixed grid and drifting glows, in the front page's own blues (Tim's
+ask: About's style, front page's colour). It uses `--hero-*`, so it follows
+the themes, and it only exists inside `#home-screen`.
+
 **User-facing format names (Tim's choice, Dec 2026):** **Verbal Scenario**
 (`index.html`'s fixed one-pass assessment view), **Live Simulation** (the
 real-time sim, `sim_control.html` + `sim_patient.html`; formerly shown as
