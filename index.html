@@ -311,17 +311,17 @@ body.snav-active #content { padding-left: 60px; }
    hidden with the home screen. The glows are gradients, not blur filters, to
    keep the page light. .home-inner is position:relative so it paints on top. */
 #home-bg { position: absolute; inset: 0; pointer-events: none; }
-#home-bg .hb-view { position: sticky; top: 0; height: 100vh; overflow: hidden; background: linear-gradient(135deg, var(--hero-1) 0%, var(--hero-2) 75%); }
-#home-bg .hb-glow { --g: color-mix(in srgb, var(--hero-3) 85%, white); position: absolute; border-radius: 50%; background: radial-gradient(closest-side, var(--g), color-mix(in srgb, var(--g) 78%, transparent) 25%, color-mix(in srgb, var(--g) 42%, transparent) 50%, color-mix(in srgb, var(--g) 13%, transparent) 75%, transparent); }
-#home-bg .g1 { width: 84vmax; height: 84vmax; top: -34vmax; right: -44vmax; opacity: 0.6; animation: homeGlow1 22s ease-in-out infinite; }
-#home-bg .g2 { width: 68vmax; height: 68vmax; bottom: -36vmax; left: -34vmax; opacity: 0.45; animation: homeGlow2 28s ease-in-out infinite; }
+#home-bg .hb-view { position: sticky; top: 0; height: 100vh; overflow: hidden; background: linear-gradient(135deg, var(--hero-1), color-mix(in srgb, var(--hero-2) 60%, var(--hero-1))); }
+#home-bg .hb-glow { --g: color-mix(in srgb, var(--hero-3) 85%, white); position: absolute; border-radius: 50%; background: radial-gradient(closest-side, var(--g) 35%, color-mix(in srgb, var(--g) 78%, transparent) 50%, color-mix(in srgb, var(--g) 45%, transparent) 65%, color-mix(in srgb, var(--g) 16%, transparent) 80%, transparent); }
+#home-bg .g1 { width: 80vmax; height: 80vmax; top: -32vmax; right: -34vmax; opacity: 0.62; animation: homeGlow1 22s ease-in-out infinite; }
+#home-bg .g2 { width: 62vmax; height: 62vmax; bottom: -30vmax; left: -27vmax; opacity: 0.42; animation: homeGlow2 28s ease-in-out infinite; }
 @keyframes homeGlow1 { 50% { transform: translate(-6vmax, 10vmax); } }
 @keyframes homeGlow2 { 50% { transform: translate(10vmax, -6vmax); } }
 #home-bg .hb-grid {
   position: absolute; inset: 0;
   background-image:
-    linear-gradient(rgba(255,255,255,0.11) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.11) 1px, transparent 1px);
+    linear-gradient(rgba(255,255,255,0.15) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.15) 1px, transparent 1px);
   background-size: 40px 40px;
   -webkit-mask-image: radial-gradient(circle at 50% 40%, black, transparent 85%);
   mask-image: radial-gradient(circle at 50% 40%, black, transparent 85%);
@@ -373,7 +373,7 @@ body.snav-active #content { padding-left: 60px; }
   .home-panels-row.row-a { grid-template-columns: 1fr 1.35fr; }
   .home-panels-row.row-b { grid-template-columns: 1.5fr 1fr; }
 }
-.home-panel { background: rgba(255,255,255,0.6); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+.home-panel { background: rgba(255,255,255,0.7); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
 .home-panel-col { display: flex; flex-direction: column; }
 .home-panel-col .home-panel { flex: 1; }
 
